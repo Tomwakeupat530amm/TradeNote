@@ -4,7 +4,7 @@
  * - hardstop-banner-no-close     (P4-AC4a)
  * - useHardStop-hook             (new trade + new trading day)
  * - hardstop-form-lock           (TradeEditForm on a locked day, P4-AC1/AC2)
- * - cooldown-dismiss             (Drawer cooldown dismissable, does not release the lock, D-5)
+ * - drawer-hardstop-lock         (Drawer on a locked day: banner, save disabled)
  * - no-default-psychology        (QuickLog / Drawer start UNRATED, P4-AC5)
  * - trade-form-save-failure-component-test (QuickLog / TradeEditForm / Drawer keep values, P4-AC8)
  */
@@ -247,26 +247,11 @@ async function renderDrawer() {
 }
 const drawerSave = () => document.querySelector('button[form="drawer-trade-form"]') as HTMLButtonElement;
 
-describe("cooldown-dismiss", () => {
-  it("cooldown banner is dismissable and the save button stays enabled when Hard Stop is not locked", async () => {
-    localStorage.setItem("tradenote_cooldown_until", String(Date.now() + 10 * 60_000));
-    await renderDrawer();
-    const dismiss = await screen.findByText("Cooldown.dismiss");
-    expect(drawerSave()).not.toBeDisabled();
-    fireEvent.click(dismiss);
-    expect(screen.queryByText("Cooldown.dismiss")).toBeNull();
-    expect(drawerSave()).not.toBeDisabled();
-  });
-
-  it("dismissing the cooldown does NOT release the Hard Stop lock", async () => {
+describe("drawer-hardstop-lock", () => {
+  it("Drawer on a locked day shows the banner and disables save", async () => {
     const s = await stores();
     s.useTradeStore.setState({ trades: lockedTrades() });
-    localStorage.setItem("tradenote_cooldown_until", String(Date.now() + 10 * 60_000));
     await renderDrawer();
-    expect(screen.getByTestId("hard-stop-banner")).toBeInTheDocument();
-    expect(drawerSave()).toBeDisabled();
-    fireEvent.click(await screen.findByText("Cooldown.dismiss"));
-    expect(screen.getByTestId("hard-stop-banner")).toBeInTheDocument();
     expect(screen.getByTestId("hard-stop-banner").querySelectorAll("button").length).toBe(0);
     expect(drawerSave()).toBeDisabled();
   });

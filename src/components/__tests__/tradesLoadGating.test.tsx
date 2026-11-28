@@ -2,7 +2,7 @@
 /**
  * P6 B4/B5: full-history gating. RTL: load-error banner + retry, loading label, AI Coach send
  * disabled until the active account's full history is loaded. Static guards: simulator run gate,
- * per-page banners (dashboard, analytics, daily-review, journal, CommandPaletteModal), journal B5.
+ * per-page banners (dashboard, analytics, daily-review, journal), journal B5.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
@@ -98,7 +98,6 @@ describe("static wiring guards (B4/B5)", () => {
     "src/app/[locale]/analytics/page.tsx",
     "src/app/[locale]/daily-review/page.tsx",
     "src/app/[locale]/journal/page.tsx",
-    "src/components/CommandPaletteModal.tsx",
     "src/components/AICoachModal.tsx",
     "src/app/[locale]/simulator/page.tsx",
   ])("%s renders the load banner", (rel) => {

@@ -1,0 +1,145 @@
+"use client";
+
+import { AlertTriangle, Coffee, Flame, ShieldAlert } from "lucide-react";
+import clsx from "clsx";
+import { useTranslations } from "next-intl";
+import type { Trade } from "@/store/useTradeStore";
+import type { Account } from "@/store/useAccountStore";
+import { useTradingDay } from "@/hooks/useTradingDay";
+import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
+import { accountResetOverride } from "@/lib/propRisk";
+import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
+import { isRatedForR, rMultiple } from "@/lib/risk";
+import { EMPTY_VALUE, formatMoney } from "@/lib/format";
+
+interface TodayRiskPanelProps {
+  account: Account;
+  trades: Trade[];
+  viewUnit: "USD" | "R";
+}
+
+const TONES = {
+  rose: { box: "bg-rose-500/15 border-rose-500/30", title: "text-rose-300", desc: "text-rose-200/80" },
+  amber: { box: "bg-amber-500/15 border-amber-500/30", title: "text-amber-300", desc: "text-amber-200/80" },
+  indigo: { box: "bg-indigo-500/15 border-indigo-500/30", title: "text-indigo-300", desc: "text-indigo-200/80" },
+  plain: { box: "bg-white/5 border-white/10", title: "text-gray-200", desc: "text-gray-400" },
+};
+
+function Banner({ tone, icon: Icon, title, desc }: { tone: keyof typeof TONES; icon: typeof Flame; title: string; desc: string }) {
+  const c = TONES[tone];
+  return (
+    <div role="alert" className={clsx("p-4 rounded-2xl border flex items-start gap-3", c.box)}>
+      <Icon className={clsx("w-5 h-5 shrink-0 mt-0.5", c.title)} />
+      <div>
+        <h4 className={clsx("text-sm font-bold", c.title)}>{title}</h4>
+        <p className={clsx("text-xs mt-1 leading-relaxed", c.desc)}>{desc}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Today's PnL, Hard Stop distance, daily-loss bullets and the discipline warnings. */
+export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProps) {
+  const t = useTranslations("Cockpit");
+  const tradingDay = useTradingDay();
+
+  // Day-based output waits for preferences: no tz, no "today" trades.
+  const resetOverride = accountResetOverride(account);
+  const todayKey = tradingDay.ready ? tradingDay.key(new Date(), resetOverride) : null;
+  const todayTrades =
+    todayKey && tradingDay.tz
+      ? tradesOfTradingDay(trades, todayKey, tradingDay.tz, resetOverride).sort(
+          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+        )
+      : null;
+
+  const count = todayTrades?.length ?? 0;
+  const wins = todayTrades?.filter((x) => x.pnl > 0).length ?? 0;
+  const losses = todayTrades?.filter((x) => x.pnl < 0).length ?? 0;
+  const pnl = todayTrades?.reduce((sum, x) => sum + x.pnl, 0) ?? 0;
+  // Only rated trades contribute to R.
+  const totalR =
+    todayTrades?.reduce((sum, x) => sum + ((isRatedForR(x) ? rMultiple(x.pnl, x.riskAmount) : null) ?? 0), 0) ?? 0;
+
+  // Same decision as the store guard. The warning shows even when enforcement is off.
+  const hardStop = evaluateHardStop({ trades, account, tz: tradingDay.tz, prefsLoaded: tradingDay.ready });
+  const limit = hardStop.limit ?? 0;
+  const buffer = limit > 0 ? Math.max(0, limit - hardStop.lossToday) : null;
+  const oneR = calculateAccount1RRisk(account).riskDollar;
+  const bullets = buffer !== null && oneR > 0 ? calculateRemainingBullets(buffer, oneR) : null;
+  const breached = hardStop.state === "breach";
+  const warned = hardStop.state === "warn";
+  const twoLosses = count >= 2 && todayTrades![0].pnl < 0 && todayTrades![1].pnl < 0;
+
+  const shown = viewUnit === "R" ? totalR : pnl;
+  const pnlText = !todayTrades
+    ? EMPTY_VALUE
+    : viewUnit === "R"
+      ? `${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`
+      : formatMoney(Math.round(pnl), { decimals: 0, sign: "always" });
+
+  return (
+    <div data-testid="today-risk-panel" className="mb-6 pb-6 border-b border-white/5 space-y-4">
+      {breached ? (
+        <Banner tone="rose" icon={ShieldAlert} title={t("hard_stop_breached_title")}
+          desc={t("hard_stop_breached_desc", { limit: limit.toLocaleString() })} />
+      ) : warned ? (
+        <Banner tone="amber" icon={AlertTriangle} title={t("warning_loss_title", { percent: hardStop.pct.toFixed(0) })}
+          desc={t("warning_loss_desc", { buffer: (buffer ?? 0).toLocaleString(), bullets: bullets ?? 0 })} />
+      ) : twoLosses ? (
+        <Banner tone="indigo" icon={Coffee} title={t("cool_down_title")} desc={t("cool_down_desc")} />
+      ) : count >= 5 ? (
+        <Banner tone="plain" icon={Flame} title={t("high_freq_title", { count })} desc={t("high_freq_desc")} />
+      ) : null}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
+          <span className="text-xs font-semibold text-gray-400">{t("pnl_today")}</span>
+          <div data-testid="today-pnl" className={clsx("my-2 text-3xl font-bold font-mono tracking-tight",
+            shown > 0 ? "text-emerald-400" : shown < 0 ? "text-rose-400" : "text-gray-300")}>
+            {pnlText}
+          </div>
+          {todayTrades && (
+            <span className="text-xs text-gray-400">
+              {count === 0 ? t("no_trades_today") : t("trades_win_loss", { wins, losses })}
+            </span>
+          )}
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-gray-400">{t("hard_stop_dist")}</span>
+            <span className={clsx("text-[10px] font-bold font-mono",
+              !hardStop.configured ? "text-gray-500" : breached ? "text-rose-400" : warned ? "text-amber-400" : "text-emerald-400")}>
+              {hardStop.configured ? t("percent_used", { percent: hardStop.pct.toFixed(0) }) : t("not_set")}
+            </span>
+          </div>
+
+          {buffer === null ? (
+            <div className="my-2 text-sm text-gray-500">{t("no_daily_limit")}</div>
+          ) : (
+            <>
+              <div data-testid="hard-stop-distance" className="mt-2 text-3xl font-bold font-mono text-white">
+                {formatMoney(Math.round(buffer), { decimals: 0 })}
+              </div>
+              <div role="progressbar" aria-label={t("hard_stop_dist")} aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={Math.round(Math.min(hardStop.pct, 100))}
+                className="w-full bg-gray-950/60 rounded-full h-1.5 overflow-hidden border border-white/5 mt-2">
+                <div style={{ width: `${Math.min(hardStop.pct, 100)}%` }}
+                  className={clsx("h-full transition-all duration-500", breached ? "bg-rose-500" : warned ? "bg-amber-500" : "bg-emerald-500")} />
+              </div>
+            </>
+          )}
+
+          {bullets !== null && (
+            <div data-testid="daily-bullets" className="mt-2 flex items-center justify-between gap-2 text-xs text-gray-400">
+              <span>{t("daily_bullets")}</span>
+              <span className={clsx("font-bold font-mono",
+                bullets >= 5 ? "text-emerald-400" : bullets >= 2 ? "text-amber-400" : "text-rose-400")}>{t("bullets_avail", { bullets })}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 // P7 Step B (AC2): the AST i18n scan (scripts/i18n_hardcoded_scan.mjs, = npm run test:i18n) passes, and the
-// Meta / Cooldown / Draft namespaces have EN = VI parity. Mutants P7-M1 (Vietnamese literal re-inserted into a
+// Meta / Draft namespaces have EN = VI parity. Mutants P7-M1 (Vietnamese literal re-inserted into a
 // scanned component) and P7-M2 (a Meta key removed in one locale) must make this file fail.
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -24,10 +24,10 @@ describe("i18n-scan", () => {
     expect(out).toMatch(/i18n scan OK/);
   });
 
-  it("Meta, Cooldown and Draft namespaces have the same keys in en and vi (non-empty strings)", () => {
+  it("Meta and Draft namespaces have the same keys in en and vi (non-empty strings)", () => {
     const en = json("messages/en.json");
     const vi = json("messages/vi.json");
-    for (const ns of ["Meta", "Cooldown", "Draft"]) {
+    for (const ns of ["Meta", "Draft"]) {
       expect(Object.keys(en[ns] ?? {}).sort(), ns).toEqual(Object.keys(vi[ns] ?? {}).sort());
       for (const v of [...Object.values(en[ns] ?? {}), ...Object.values(vi[ns] ?? {})]) expect(typeof v === "string" && v.trim().length > 0).toBe(true);
     }

@@ -1,4 +1,4 @@
-// Real stores against a recording Supabase stub: review upserts, addAccount, notification read marks.
+// Real stores against a recording Supabase stub: review upserts, addAccount.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({ calls: [] as unknown[][], row: {} as Record<string, unknown> }));
@@ -27,7 +27,6 @@ vi.mock("@/lib/supabase", () => {
 import { useAuthStore } from "@/store/useAuthStore";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useReviewStore } from "@/store/useReviewStore";
-import { useNotificationStore } from "@/store/useNotificationStore";
 
 const call = (table: string, op: string) => h.calls.find((c) => c[0] === table && c[1] === op)?.slice(2);
 
@@ -63,16 +62,4 @@ describe("store writes", () => {
     expect(useAccountStore.getState().activeAccountId).toBe("a2");
   });
 
-  it("notifications: markAsRead and markAllAsRead write is_read and update the unread count", async () => {
-    useNotificationStore.setState({
-      notifications: [{ id: "n1", isRead: false }, { id: "n2", isRead: false }] as never,
-      unreadCount: 2,
-    });
-    await useNotificationStore.getState().markAsRead("n1");
-    expect(call("notifications", "update")).toEqual([{ is_read: true }]);
-    expect(useNotificationStore.getState().unreadCount).toBe(1);
-    await useNotificationStore.getState().markAllAsRead();
-    expect(h.calls).toContainEqual(["notifications", "eq", "user_id", "u1"]);
-    expect(useNotificationStore.getState().unreadCount).toBe(0);
-  });
 });

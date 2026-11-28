@@ -88,7 +88,6 @@ async function loadStores(opts: LoadOptions = {}) {
   const { useAuthStore } = await import("@/store/useAuthStore");
   const { useAccountStore } = await import("@/store/useAccountStore");
   const { usePreferenceStore } = await import("@/store/usePreferenceStore");
-  const { useNotificationStore } = await import("@/store/useNotificationStore");
   const hardStop = await import("@/lib/hardStop");
   useAuthStore.setState({ user: { id: "user-1" } as never });
   useAccountStore.setState({ accounts: opts.accounts ?? [ACC_A, ACC_B], activeAccountId: opts.activeAccountId ?? "acc-A" });
@@ -105,21 +104,7 @@ async function loadStores(opts: LoadOptions = {}) {
     prefsLoaded: opts.prefsLoaded ?? true,
   });
   tradeMod.useTradeStore.setState({ trades: opts.trades ?? [trade()] });
-
-  // Notification store: in-memory add (pushes to state) + fetch spy, counted.
-  const addNotification = vi.fn(async (n: { title: string; message: string; type: string }) => {
-    useNotificationStore.setState((s) => ({
-      notifications: [
-        { id: `n-${s.notifications.length + 1}`, userId: "user-1", title: n.title, message: n.message, type: n.type as "warning", isRead: false, createdAt: NOW },
-        ...s.notifications,
-      ],
-    }));
-  });
-  const fetchNotifications = vi.fn(async () => {
-    useNotificationStore.setState({ notificationsLoaded: true });
-  });
-  useNotificationStore.setState({ notifications: [], notificationsLoaded: true, addNotification, fetchNotifications });
-  return { ...tradeMod, useNotificationStore, useAccountStore, hardStop, db: mock.current.state, addNotification, fetchNotifications };
+  return { ...tradeMod, useAccountStore, hardStop, db: mock.current.state };
 }
 
 async function rejection(p: Promise<unknown>): Promise<unknown> {
@@ -285,86 +270,5 @@ describe("non-active-account-target", () => {
     await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, accountId: "acc-B" });
     expect(s.db.windowCalls).toHaveLength(0);
     expect(s.db.insertCalls).toHaveLength(1);
-  });
-});
-
-describe("notification-failure-isolated", () => {
-  it("addTrade resolves and keeps the new trade when addNotification rejects", async () => {
-    const s = await loadStores({ trades: [] });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    s.addNotification.mockImplementation(async () => {
-      throw new Error("notifications insert failed");
-    });
-    s.db.insertResult = { data: insertedRow({ pnl: -1000, mistake: "Moved SL" }), error: null };
-    await expect(s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -1000, mistake: "Moved SL" })).resolves.toBeUndefined();
-    expect(s.useTradeStore.getState().trades.map((t) => t.id)).toEqual(["t-new"]);
-    expect(s.addNotification).toHaveBeenCalledTimes(2); // Rule Broken + Max Daily Loss, both awaited
-    expect(warn).toHaveBeenCalled();
-  });
-});
-
-describe("notification-dedupe", () => {
-  it("creates the Max Daily Loss notification once, keyed daily-loss:{accountId}:{tradingDay}", async () => {
-    vi.setSystemTime(new Date("2026-03-09T17:30:00Z")); // 00:30 on 03-10 in UTC+7
-    const s = await loadStores({ trades: [], tz: "Asia/Ho_Chi_Minh" });
-    s.db.insertResult = { data: insertedRow({ pnl: -1000, date: "2026-03-09T17:30:00Z" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -1000 });
-    expect(s.addNotification).toHaveBeenCalledTimes(1);
-    const n = s.addNotification.mock.calls[0][0];
-    expect(n.title).toBe("Max Daily Loss Exceeded!");
-    expect(n.message).toContain("[daily-loss:acc-A:2026-03-10]");
-  });
-
-  it("skips when the key already exists", async () => {
-    const s = await loadStores({ trades: [trade({ pnl: -300 })] });
-    s.useNotificationStore.setState({
-      notifications: [{ id: "n0", userId: "user-1", title: "Max Daily Loss Exceeded!", message: "x [daily-loss:acc-A:2026-03-10]", type: "error", isRead: false, createdAt: NOW }],
-    });
-    s.db.insertResult = { data: insertedRow({ pnl: -700 }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -700 });
-    expect(s.addNotification).not.toHaveBeenCalled();
-  });
-
-  it("Approaching warning is created once per account and trading day", async () => {
-    const s = await loadStores({ trades: [] });
-    s.db.insertResult = { data: insertedRow({ id: "n1", pnl: -800 }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -800 });
-    s.db.insertResult = { data: insertedRow({ id: "n2", pnl: -50 }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -50 });
-    expect(s.addNotification).toHaveBeenCalledTimes(1);
-    expect(s.addNotification.mock.calls[0][0].title).toBe("Approaching Max Daily Loss");
-    expect(s.addNotification.mock.calls[0][0].message).toContain("[daily-loss:acc-A:2026-03-10:warn]");
-  });
-
-  it("loads notifications once before the dedupe check when not loaded yet", async () => {
-    const s = await loadStores({ trades: [] });
-    s.useNotificationStore.setState({ notificationsLoaded: false });
-    s.db.insertResult = { data: insertedRow({ pnl: -1000 }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -1000 });
-    expect(s.fetchNotifications).toHaveBeenCalledTimes(1);
-    expect(s.addNotification).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("notification-off-when-disabled", () => {
-  it("no daily-loss notification when Hard Stop is off", async () => {
-    const off = { ...ACC_A, rules: { ...RULES, enableHardStop: false } };
-    const s = await loadStores({ accounts: [off], trades: [] });
-    s.db.insertResult = { data: insertedRow({ pnl: -1000 }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: -1000 });
-    expect(s.addNotification).not.toHaveBeenCalled();
-  });
-
-  it("Rule Broken only for a rated trade with a real mistake", async () => {
-    const s = await loadStores({ trades: [] });
-    s.db.insertResult = { data: insertedRow({ pnl: 10, mistake: "Moved SL", emotion: "Unrated" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: 10, mistake: "Moved SL", emotion: "Unrated" });
-    s.db.insertResult = { data: insertedRow({ id: "t2", pnl: 10, mistake: "Unrated" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: 10, mistake: "Unrated" });
-    expect(s.addNotification).not.toHaveBeenCalled();
-    s.db.insertResult = { data: insertedRow({ id: "t3", pnl: 10, mistake: "Moved SL" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, pnl: 10, mistake: "Moved SL" });
-    expect(s.addNotification).toHaveBeenCalledTimes(1);
-    expect(s.addNotification.mock.calls[0][0].title).toBe("Rule Broken!");
   });
 });

@@ -3,13 +3,11 @@
 import { useState } from "react";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useTradeStore } from "@/store/useTradeStore";
-import { Target, ShieldAlert, TrendingUp, TrendingDown, Activity, Wallet, Percent, AlertTriangle, Globe, Loader2 } from "lucide-react";
-import { EconomicCalendarWidget } from "@/components/EconomicCalendarWidget";
-import { PreMarketRoutineWidget } from "@/components/PreMarketRoutineWidget";
+import { Target, ShieldAlert, TrendingUp, TrendingDown, Activity, Wallet, Percent, AlertTriangle, Loader2 } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
-import { TodaySessionCockpit } from "@/components/TodaySessionCockpit";
+import { TodayRiskPanel } from "@/components/TodayRiskPanel";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR, formatAvgR, winRate as computeWinRate } from "@/lib/stats";
 import { computeConsistency, computePropRiskSnapshot, resolveDrawdownMode } from "@/lib/propRisk";
@@ -332,30 +330,13 @@ export default function Dashboard() {
         variants={containerVariants}
         initial="hidden"
         animate="show"
-        className="mt-6"
-      >
-        <motion.div variants={itemVariants}>
-          <TodaySessionCockpit
-            activeAccount={activeAccount}
-            trades={accountTrades}
-            viewUnit={viewUnit}
-          />
-        </motion.div>
-      </motion.div>
-
-      {!propRisk ? (
-        <div className="mt-6 flex items-center justify-center rounded-3xl border border-white/5 bg-gray-900/40 p-10" aria-busy="true">
-          <Loader2 className="w-6 h-6 text-gray-500 animate-spin" />
-        </div>
-      ) : (
-      <motion.div 
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
         className={clsx("mt-6 grid grid-cols-1 gap-6", hasConsistencyRule ? "lg:grid-cols-2" : "w-full")}
       >
         {/* Drawdown Monitor */}
-        <motion.div variants={itemVariants} className={clsx("relative overflow-hidden rounded-3xl border backdrop-blur-xl p-6 shadow-2xl transition-colors", drawdownPercentage > 80 ? 'border-red-500/30 bg-red-950/20' : 'border-white/5 bg-gray-900/40 hover:bg-gray-900/60')}>
+        <motion.div data-testid="drawdown-card" variants={itemVariants} className={clsx("relative overflow-hidden rounded-3xl border backdrop-blur-xl p-6 shadow-2xl transition-colors", drawdownPercentage > 80 ? 'border-red-500/30 bg-red-950/20' : 'border-white/5 bg-gray-900/40 hover:bg-gray-900/60')}>
+          {/* Not gated on propRisk: today's risk shows for every account, even before preferences load. */}
+          <TodayRiskPanel account={activeAccount} trades={accountTrades} viewUnit={viewUnit} />
+
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
               <div className={clsx("p-2 rounded-xl", drawdownPercentage > 80 ? 'bg-red-500/20' : 'bg-white/5')}>
@@ -371,6 +352,12 @@ export default function Dashboard() {
             </span>
           </div>
 
+          {!propRisk ? (
+            <div className="flex items-center justify-center p-10" aria-busy="true">
+              <Loader2 className="w-6 h-6 text-gray-500 animate-spin" />
+            </div>
+          ) : (
+          <>
           <div className="flex items-baseline justify-between mb-3">
             <div>
               <span className="text-4xl font-bold tracking-tight text-white">
@@ -419,11 +406,13 @@ export default function Dashboard() {
                   liveBulletsRemaining >= 8 ? "bg-amber-500/20 border-amber-500/40 text-amber-300" :
                   "bg-rose-500/20 border-rose-500/40 text-rose-300 animate-pulse"
                 )}>
-                  {t('bullets_left', { count: liveBulletsRemaining })}
+                  {t('drawdown_bullets')} {t('bullets_left', { count: liveBulletsRemaining })}
                 </span>
               </div>
             </div>
           </div>
+          </>
+          )}
 
           {drawdownPercentage > 80 && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex gap-3">
@@ -486,49 +475,6 @@ export default function Dashboard() {
             )}
           </motion.div>
         )}
-      </motion.div>
-      )}
-
-      {/* Pre-Market Routine Widget (Full Width Standalone Row) */}
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="mt-6 w-full"
-      >
-        <motion.div variants={itemVariants}>
-          <PreMarketRoutineWidget />
-        </motion.div>
-      </motion.div>
-
-      {/* Economic Calendar Widget (Full Width Standalone Row - High Impact Events) */}
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="mt-6 w-full"
-      >
-        <motion.div variants={itemVariants} className="relative overflow-hidden rounded-3xl border border-white/5 bg-gray-900/40 backdrop-blur-xl p-6 shadow-2xl h-[460px] hover:bg-gray-900/60 transition-colors">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-sky-500/10 border border-sky-500/20">
-                <Globe className="w-6 h-6 text-sky-400" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-white">{t('upcoming_events')}</h3>
-                <p className="text-sm text-gray-400">{t('stay_ahead')}</p>
-              </div>
-            </div>
-            <div className="hidden sm:flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-xs text-sky-300 font-medium">
-                {t('econ_news_title')}
-              </span>
-            </div>
-          </div>
-          <div className="h-[calc(100%-4.5rem)] rounded-2xl overflow-hidden bg-gray-950/60 border border-white/5">
-            <EconomicCalendarWidget height="100%" importanceFilter="0,1" />
-          </div>
-        </motion.div>
       </motion.div>
     </div>
   );

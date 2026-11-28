@@ -43,7 +43,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const tHardStop = useTranslations("HardStop");
   const tPsych = useTranslations("Psych");
   const tDraft = useTranslations("Draft");
-  const tCooldown = useTranslations("Cooldown");
   const { accounts, activeAccountId } = useAccountStore();
   const { addTrade } = useTradeStore();
   const { playbooks, fetchPlaybooks } = usePlaybookStore();
@@ -88,32 +87,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       }, 60);
       return () => clearTimeout(timer);
     }
-  }, [isOpen]);
-
-  // Discipline Shield Cooldown Check
-  const [cooldownRemaining, setCooldownRemaining] = useState<number | null>(null);
-  const [hasDismissedCooldown, setHasDismissedCooldown] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = setTimeout(() => {
-      try {
-        const stored = localStorage.getItem("tradenote_cooldown_until");
-        if (stored) {
-          const diffMs = parseInt(stored, 10) - Date.now();
-          if (diffMs > 0) {
-            setCooldownRemaining(Math.ceil(diffMs / 60000));
-          } else {
-            setCooldownRemaining(null);
-          }
-        } else {
-          setCooldownRemaining(null);
-        }
-      } catch {
-        setCooldownRemaining(null);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
   }, [isOpen]);
 
   // Synchronize default risk when active account switches
@@ -408,26 +381,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            {/* Intentional Friction Cooldown Banner */}
-            {cooldownRemaining && !hasDismissedCooldown && (
-              <div className="mx-6 mt-4 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs space-y-2.5 shadow-lg">
-                <div className="flex items-center gap-2 font-bold text-amber-300">
-                  <span className="text-base">🛡️</span>
-                  <span>{tCooldown("activeTitle", { minutes: cooldownRemaining })}</span>
-                </div>
-                <p className="text-amber-200/80 leading-relaxed text-[11px]">
-                  {tCooldown("prompt")}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setHasDismissedCooldown(true)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-100 font-semibold cursor-pointer transition-all text-xs"
-                >
-                  {tCooldown("dismiss")}
-                </button>
-              </div>
-            )}
 
             {/* Form Body */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5">

@@ -17,25 +17,10 @@
       "reason": "AI Coach branches on locale for these strings"
     },
     {
-      "file": "src/components/DisciplineShieldModal.tsx",
-      "kind": "vi",
-      "reason": "quoteVi data: Vietnamese quote variants selected by locale"
-    },
-    {
-      "file": "src/components/UserGuideModal.tsx",
-      "kind": "all",
-      "reason": "user guide i18n deferred (D8), backlog userguide-modal-i18n_NOTE_29-10-26.md"
-    },
-    {
       "file": "src/lib/analyticsMath.ts",
       "kind": "vi",
       "reason": "data comparison against a stored legacy emotion value, not display text",
       "contains": "Bình tĩnh"
-    },
-    {
-      "file": "src/lib/positionCalculator.ts",
-      "kind": "vi",
-      "reason": "calculator recommendation text, legacy pure-math module covered by runner copy tests; out of P7 screens"
     },
     {
       "file": "src/lib/riskEngine.ts",
@@ -65,24 +50,6 @@
       "kind": "en",
       "contains": "1R Risk",
       "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/TodaySessionCockpit.tsx",
-      "kind": "en",
-      "contains": "SOS Zen",
-      "reason": "trading term / product label kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/TodaySessionCockpit.tsx",
-      "kind": "en",
-      "contains": "Net PnL",
-      "reason": "trading term / product label kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/TodaySessionCockpit.tsx",
-      "kind": "en",
-      "contains": "Winrate",
-      "reason": "trading term / product label kept identical in EN and VI"
     },
     {
       "file": "src/components/TradeCardsView.tsx",
@@ -151,11 +118,6 @@
       "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
     },
     {
-      "file": "src/components/DisciplineShieldModal.tsx",
-      "kind": "en",
-      "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
-    },
-    {
       "file": "src/components/Header.tsx",
       "kind": "en",
       "contains": "Zen Shield",
@@ -193,12 +155,6 @@
       "kind": "en",
       "contains": "Standard",
       "reason": "fallback account name when the active account has no name (data placeholder); deferred K5 backlog i18n-english-residual_NOTE_29-10-26.md (review E17 m1 new finding)"
-    },
-    {
-      "file": "src/components/TodaySessionCockpit.tsx",
-      "kind": "en",
-      "contains": "Setup",
-      "reason": "fallback label when a trade has no setup (data placeholder); deferred K5 backlog i18n-english-residual_NOTE_29-10-26.md (review E17 m1 new finding)"
     },
     {
       "file": "src/components/AICoachModal.tsx",

@@ -12,23 +12,19 @@ const ROOT = process.cwd();
 const HAND_MADE = /\$\$\{/g;
 const SIGN_AFTER_SYMBOL = /\$-\$\{/g;
 
-const CEILING = 66;
+const CEILING = 35;
 const PER_FILE: Record<string, number> = {
   "src/app/[locale]/accounts/page.tsx": 1,
   "src/app/[locale]/analytics/page.tsx": 8,
   "src/app/[locale]/journal/page.tsx": 2,
   "src/app/[locale]/page.tsx": 3,
   "src/app/[locale]/simulator/page.tsx": 2,
-  "src/components/CommandPaletteModal.tsx": 2,
   "src/components/DailyExecutiveReportCard.tsx": 1,
   "src/components/HardStopBanner.tsx": 1,
   "src/components/JournalCalendarView.tsx": 6,
   "src/components/MatrixCorrelationAnalytics.tsx": 2,
-  "src/components/PositionSizeCalculator.tsx": 1,
   "src/components/ShareTradeModal.tsx": 2,
-  "src/components/TodaySessionCockpit.tsx": 6,
   "src/components/VisualRRBox.tsx": 1,
-  "src/lib/positionCalculator.ts": 22,
   "src/lib/riskEngine.ts": 6,
 };
 

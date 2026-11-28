@@ -22,7 +22,6 @@ import { useAccountStore } from "@/store/useAccountStore";
 import { usePlaybookStore } from "@/store/usePlaybookStore";
 import { detectSession, TradingSession, SESSIONS } from "@/lib/sessionUtils";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
-import { playSuccessChime } from "@/lib/soundEngine";
 import { processClipboardImage } from "@/lib/imageCompressor";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
 import { sanitizeDraftScreenshot, getHeldScreenshot, writeDrawerDraft, clearDrawerDraft, removeDraftScreenshot } from "@/lib/draftScreenshotHolder";
@@ -51,7 +50,6 @@ export function TradeSlideOverDrawer({
 }: TradeSlideOverDrawerProps) {
   const t = useTranslations("SlideOverDrawer");
   const tDraft = useTranslations("Draft");
-  const tCooldown = useTranslations("Cooldown");
   const c = useTranslations("Common");
   const tRisk = useTranslations("Risk");
   const tTrade = useTranslations("Trade");
@@ -129,41 +127,6 @@ export function TradeSlideOverDrawer({
     if (!matchingPlaybook || matchingPlaybook.rules.length === 0) return false;
     return matchingPlaybook.rules.every((rule) => checklistResults[rule] === true);
   }, [matchingPlaybook, checklistResults]);
-
-  // Sound chime when achieving A+ status
-  const prevAplusRef = useRef(false);
-  useEffect(() => {
-    if (isAplusSetup && !prevAplusRef.current) {
-      playSuccessChime();
-    }
-    prevAplusRef.current = isAplusSetup;
-  }, [isAplusSetup]);
-
-  // Discipline Shield Cooldown Check
-  const [cooldownRemaining, setCooldownRemaining] = useState<number | null>(null);
-  const [hasDismissedCooldown, setHasDismissedCooldown] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = setTimeout(() => {
-      try {
-        const stored = localStorage.getItem("tradenote_cooldown_until");
-        if (stored) {
-          const diffMs = parseInt(stored, 10) - Date.now();
-          if (diffMs > 0) {
-            setCooldownRemaining(Math.ceil(diffMs / 60000));
-          } else {
-            setCooldownRemaining(null);
-          }
-        } else {
-          setCooldownRemaining(null);
-        }
-      } catch {
-        setCooldownRemaining(null);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [isOpen]);
 
   // Load playbooks on open
   useEffect(() => {
@@ -659,32 +622,12 @@ export function TradeSlideOverDrawer({
               </div>
             )}
 
-            {/* Hard Stop: non-dismissable (cooldown below stays dismissable, D-5) */}
+            {/* Hard Stop: non-dismissable */}
             <HardStopBanner state={hardStop} className="mx-6 mt-3" />
             {editRestricted && (
               <p className="mx-6 mt-2 text-[11px] text-rose-300" data-testid="hard-stop-edit-restricted">
                 {tHardStop("editRestricted")}
               </p>
-            )}
-
-            {/* Intentional Friction Cooldown Banner */}
-            {cooldownRemaining && !hasDismissedCooldown && (
-              <div className="mx-6 mt-3 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs space-y-2 shadow-lg">
-                <div className="flex items-center gap-2 font-bold text-amber-300">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>{tCooldown("activeTitle", { minutes: cooldownRemaining })}</span>
-                </div>
-                <p className="text-amber-200/80 leading-relaxed text-[11px]">
-                  {tCooldown("prompt")}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setHasDismissedCooldown(true)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-100 font-semibold cursor-pointer transition-all text-xs"
-                >
-                  {tCooldown("dismiss")}
-                </button>
-              </div>
             )}
 
             {/* Tabs Header */}

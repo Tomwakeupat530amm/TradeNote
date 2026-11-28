@@ -8,7 +8,6 @@ import { winRate } from "@/lib/stats";
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(`../../../${rel}`, import.meta.url)), "utf8");
 
 const SITES = [
-  "src/components/TodaySessionCockpit.tsx",
   "src/app/[locale]/journal/page.tsx",
   "src/app/[locale]/simulator/page.tsx",
   "src/app/[locale]/page.tsx",

@@ -2,14 +2,12 @@ import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from './useAuthStore';
 import { useAccountStore } from './useAccountStore';
-import { useNotificationStore } from './useNotificationStore';
 import { usePreferenceStore } from './usePreferenceStore';
 import { compressScreenshot } from '@/lib/imageCompressor';
 import { SCREENSHOT_BUCKET, buildScreenshotPath } from '@/lib/screenshotStorage';
 import { rMultiple as computeRMultiple } from '@/lib/risk';
-import { assertMutationAllowed, effectiveLimit, evaluateHardStop, HardStopError, type HardStopTrade } from '@/lib/hardStop';
+import { assertMutationAllowed, effectiveLimit, HardStopError, type HardStopTrade } from '@/lib/hardStop';
 import { serverHardStopHint, toServerHardStopError } from '@/lib/hardStopServerError';
-import { isRated } from '@/lib/psychology';
 import { defaultQueueStore, enqueueOrphanPaths, removeOrQueueStorageObjects } from '@/lib/orphanScreenshots';
 
 // The Hard Stop error lives in the pure lib (E-3); re-exported for the forms.
@@ -142,25 +140,23 @@ function hardStopPrefs() {
 
 /**
  * Hard Stop guard (P4 client convenience guard, D-2/D-14): runs FIRST in add/update/delete.
- * Returns the trades used (for the notification step) or null when the guard did not apply.
  */
 async function guardHardStop(
   op: 'add' | 'update' | 'delete',
   accountId: string | undefined,
   before: Trade | undefined,
   after: Record<string, unknown> | undefined,
-): Promise<HardStopTrade[] | null> {
-  if (!accountId) return null;
+): Promise<void> {
+  if (!accountId) return;
   const account = useAccountStore.getState().accounts.find(a => a.id === accountId);
-  if (!account || effectiveLimit(account.rules, account.initialBalance) === null) return null;
+  if (!account || effectiveLimit(account.rules, account.initialBalance) === null) return;
   const trades = await loadHardStopTrades([accountId]);
-  if (!trades) return null;
+  if (!trades) return;
   const decision = assertMutationAllowed({ op, accountId, account, before, after, trades, now: new Date(), ...hardStopPrefs() });
   if (!decision.allowed) {
     const ev = decision.evaluation;
     throw new HardStopError('HARD_STOP', { dayKey: ev.dayKey, lossToday: ev.lossToday, limit: ev.limit });
   }
-  return trades;
 }
 
 /**
@@ -191,35 +187,6 @@ async function removeScreenshotsOrQueue(userId: string | undefined, paths: strin
   if (paths.length === 0) return;
   const { failedPaths } = await removeOrQueueStorageObjects(supabase.storage.from(SCREENSHOT_BUCKET), defaultQueueStore(), userId, paths);
   if (failedPaths.length > 0) console.warn('Could not remove screenshot(s) from storage; queued for cleanup:', failedPaths.length);
-}
-
-/** Never lets a notification failure escape the trade mutation (B3-v2 c). */
-async function notifySafely(notification: { title: string; message: string; type: 'warning' | 'error' }): Promise<void> {
-  try {
-    await useNotificationStore.getState().addNotification(notification);
-  } catch (err) {
-    console.warn('[notifications] could not create notification:', err);
-  }
-}
-
-let notificationsLoadPromise: Promise<void> | null = null;
-
-/** Dedupe lookup: loads notifications once when they were never fetched in this session. */
-async function hasNotificationKey(key: string): Promise<boolean> {
-  const store = useNotificationStore.getState();
-  if (!store.notificationsLoaded) {
-    notificationsLoadPromise ??= store
-      .fetchNotifications()
-      .catch((err) => {
-        console.warn('[notifications] could not load notifications for dedupe:', err);
-      })
-      .finally(() => {
-        notificationsLoadPromise = null;
-      });
-    await notificationsLoadPromise;
-  }
-  const tag = `[${key}]`;
-  return useNotificationStore.getState().notifications.some(n => n.message.includes(tag) || n.title.includes(tag));
 }
 
 /** P6: keyset page size; correctness does not depend on the server max_rows (stops on an EMPTY page). */
@@ -360,7 +327,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
     if (!user) return;
 
     // --- Hard Stop guard (FIRST, before any upload/insert) ---
-    const guardTrades = await guardHardStop('add', trade.accountId, undefined, {
+    await guardHardStop('add', trade.accountId, undefined, {
       accountId: trade.accountId,
       pnl: trade.pnl,
       date: trade.date,
@@ -455,49 +422,6 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       set(state => ({
         trades: [newTrade, ...state.trades.filter(t => t.id !== newTrade.id)]
       }));
-
-      // --- Rule Checking & Notifications (awaited, isolated; never fail the save) ---
-      const account = useAccountStore.getState().accounts.find(a => a.id === data.account_id);
-      if (account) {
-        // Rule Broken only for a rated trade with a real mistake.
-        if (isRated(newTrade) && newTrade.mistake !== "None") {
-          await notifySafely({
-            title: "Rule Broken!",
-            message: `You recorded a mistake: ${newTrade.mistake} on ${newTrade.asset}. Stick to your plan!`,
-            type: "warning"
-          });
-        }
-
-        // Max Daily Loss: only when Hard Stop is enforced; trading day (not UTC); once per account and day.
-        if (effectiveLimit(account.rules, account.initialBalance) !== null) {
-          const tradesForDay: HardStopTrade[] = guardTrades
-            ? [newTrade, ...guardTrades.filter(t => t.id !== newTrade.id)]
-            : get().trades;
-          const ev = evaluateHardStop({ trades: tradesForDay, account, now: new Date(), ...hardStopPrefs() });
-          const { rules } = account;
-          if (ev.enforced && ev.state !== "ok") {
-            const key = `daily-loss:${account.id}:${ev.dayKey}`;
-            if (ev.state === "breach") {
-              if (!(await hasNotificationKey(key))) {
-                await notifySafely({
-                  title: "Max Daily Loss Exceeded!",
-                  message: `You have hit your max daily loss limit of ${rules.maxDailyLossType === '%' ? rules.maxDailyLoss + '%' : '$' + rules.maxDailyLoss}. Stop trading for today! [${key}]`,
-                  type: "error"
-                });
-              }
-            } else {
-              const warnKey = `${key}:warn`;
-              if (!(await hasNotificationKey(key)) && !(await hasNotificationKey(warnKey))) {
-                await notifySafely({
-                  title: "Approaching Max Daily Loss",
-                  message: `You are at ${rules.dailyLossAlertThreshold ?? 80}% of your max daily loss limit. Be careful! [${warnKey}]`,
-                  type: "warning"
-                });
-              }
-            }
-          }
-        }
-      }
     }
   },
 

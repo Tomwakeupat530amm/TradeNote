@@ -77,11 +77,6 @@ describe("hotkey-n static wiring", () => {
     expect(header).toMatch(/shouldOpenQuickLog\(e,\s*useFormOverlayStore\.getState\(\)\.isAnyOpen\)/);
     expect(header).not.toMatch(/setIsQuickLogOpen\(\s*prev\s*=>\s*!prev\s*\)/);
   });
-  it("Header registers its other modals (calculator, palette, shield, guide)", () => {
-    for (const id of ["calculator", "command-palette", "discipline-shield", "user-guide"]) {
-      expect(header).toContain(`useFormOverlayRegistration("${id}"`);
-    }
-  });
   it("Hard Stop lock does not gate the N hotkey (QuickLog still opens with its banner)", () => {
     const handler = header.slice(header.indexOf("const handleKeyDown"), header.indexOf('window.addEventListener("keydown"'));
     expect(handler).not.toMatch(/hardStop/);
