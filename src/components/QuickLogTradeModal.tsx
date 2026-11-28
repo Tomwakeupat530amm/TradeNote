@@ -7,7 +7,7 @@ import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
-import { usePlaybookStore } from "@/store/usePlaybookStore";
+import { setupOptions } from "@/lib/setupOptions";
 import { detectSession, TradingSession } from "@/lib/sessionUtils";
 import { classifyRiskInput, formRMultiple, suggestedRiskInput, toPositiveNumber, finiteOrZero } from "@/lib/risk";
 import { 
@@ -32,7 +32,6 @@ interface QuickLogTradeModalProps {
 }
 
 const QUICK_ASSETS = ["MNQ", "NQ", "MES", "ES", "XAUUSD", "EURUSD"];
-const DEFAULT_SETUPS: SetupTag[] = ["Breakout", "Pullback", "Reversal", "Continuation", "Other"];
 
 export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: QuickLogTradeModalProps) {
   const router = useRouter();
@@ -44,18 +43,12 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const tPsych = useTranslations("Psych");
   const tDraft = useTranslations("Draft");
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade } = useTradeStore();
-  const { playbooks, fetchPlaybooks } = usePlaybookStore();
+  const { addTrade, trades } = useTradeStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
   const hardStop = useHardStop(activeAccount?.id ?? null);
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("quick-log", isOpen);
-
-  // Dynamic setups from Playbook
-  const dynamicSetups = useMemo(() => {
-    return Array.from(new Set([...playbooks.map((p) => p.title), ...DEFAULT_SETUPS]));
-  }, [playbooks]);
 
   // Form State
   const [asset, setAsset] = useState("MNQ");
@@ -95,12 +88,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     setRiskAmount(suggestedRiskInput(activeAccount));
     setRiskBadInput(false);
   }
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchPlaybooks();
-    }
-  }, [isOpen, fetchPlaybooks]);
 
   // Esc key to close
   useEffect(() => {
@@ -558,7 +545,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   <option value={UNRATED} className="bg-gray-900 text-gray-400">
                     {tPsych("chooseSetup")}
                   </option>
-                  {dynamicSetups.map((s) => (
+                  {setupOptions(trades, setup).map((s) => (
                     <option key={s} value={s} className="bg-gray-900 text-white">
                       {s}
                     </option>

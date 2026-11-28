@@ -7,7 +7,7 @@
  *   is client-writable, so a retry re-applies the name allow-list, the `{userId}/` prefix and the
  *   "not referenced by any trade/playbook" check BEFORE any `remove`.
  * - Orphan scan: list storage FIRST, then compute the in-use set (all trades of the user across all
- *   accounts, keyset paged, cross-checked against the DB count; mismatch or any query error cancels).
+ *   accounts, keyset paged, cross-checked against the DB count; mismatch or any query error cancels; sole exception: the `playbooks` table does not exist).
  *   Only two strict name shapes under `{userId}/` are candidates: names produced by
  *   `buildScreenshotPath` (`{ms}-{8 hex}.{ext}`) and the legacy upload names
  *   (`{10-14 digits}.{png|jpg|jpeg|webp}`); avatars, `playbook_*` and anything else are never
@@ -26,6 +26,8 @@ export const ORPHAN_DELETE_BATCH = 100;
 export const ORPHAN_LIST_PAGE = 100;
 export const USED_PAGE_SIZE = 500;
 const MAX_PAGES = 1000;
+/** "Table does not exist": Postgres 42P01, PostgREST PGRST205. */
+const MISSING_TABLE_CODES: readonly string[] = ['42P01', 'PGRST205'];
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -238,7 +240,7 @@ export async function loadUsedPaths(client: OrphanClient, userId: string, mapLeg
   let cursor: { date: string; id: string } | null = null;
   let finished = false;
   // Patch 090 dropped the legacy URL column on PROD: the used set comes from screenshot_path only
-  // (plus playbook image_url below). Any query error cancels the scan.
+  // (plus playbook image_url below). Any query error cancels the scan (except a missing playbooks table).
   for (let page = 0; page < MAX_PAGES; page++) {
     let q = client.from('trades').select('id, date, screenshot_path').eq('user_id', userId);
     if (cursor) q = q.or(`date.lt."${cursor.date}",and(date.eq."${cursor.date}",id.lt.${cursor.id})`);
@@ -262,6 +264,8 @@ export async function loadUsedPaths(client: OrphanClient, userId: string, mapLeg
   if (counted.count !== seen) throw new OrphanScanError('trades count mismatch');
 
   const playbooks = await client.from('playbooks').select('image_url').eq('user_id', userId);
+  // The playbooks feature is removed: before the table is dropped its images stay in use, after it there are none.
+  if (playbooks.error && MISSING_TABLE_CODES.includes(playbooks.error.code ?? '')) return used;
   if (playbooks.error || !playbooks.data) throw new OrphanScanError('playbooks query failed');
   for (const r of playbooks.data) addPath(used, r.image_url, mapLegacyUrl);
   return used;

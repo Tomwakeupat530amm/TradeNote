@@ -12,9 +12,9 @@ const block = sidebar.slice(sidebar.indexOf("const navigation = ["), sidebar.ind
 const items = [...block.matchAll(/\{\s*id:\s*"([^"]+)",\s*href:\s*"([^"]+)"/g)].map((m) => ({ id: m[1], href: m[2] }));
 
 describe("sidebar-links-complete", () => {
-  it("lists the 8 D3 items in order", () => {
+  it("lists the 5 D3 items in order", () => {
     expect(items.map((i) => i.id)).toEqual([
-      "dashboard", "journal", "analytics", "playbook", "daily_review", "economic_calendar", "simulator", "accounts",
+      "dashboard", "journal", "analytics", "simulator", "accounts",
     ]);
   });
   it.each(["en", "vi"])("every id is a Navigation key in %s", (locale) => {

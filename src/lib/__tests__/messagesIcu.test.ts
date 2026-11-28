@@ -56,13 +56,10 @@ const L3_L4_FILES = [
   "src/components/MobileBottomNav.tsx",
   "src/components/TradeDetailsModal.tsx",
   "src/components/VisualRRBox.tsx",
-  "src/components/DailyExecutiveReportCard.tsx",
-  "src/components/EconomicCalendarWidget.tsx",
   "src/components/TradingViewMiniChart.tsx",
   "src/components/TradeViewDetails.tsx",
   "src/components/TradeEditForm.tsx",
   "src/components/TimezoneSuggestionBanner.tsx",
-  "src/app/[locale]/daily-review/page.tsx",
   "src/app/[locale]/settings/page.tsx",
 ];
 

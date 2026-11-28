@@ -12,14 +12,13 @@ const ROOT = process.cwd();
 const HAND_MADE = /\$\$\{/g;
 const SIGN_AFTER_SYMBOL = /\$-\$\{/g;
 
-const CEILING = 35;
+const CEILING = 34;
 const PER_FILE: Record<string, number> = {
   "src/app/[locale]/accounts/page.tsx": 1,
   "src/app/[locale]/analytics/page.tsx": 8,
   "src/app/[locale]/journal/page.tsx": 2,
   "src/app/[locale]/page.tsx": 3,
   "src/app/[locale]/simulator/page.tsx": 2,
-  "src/components/DailyExecutiveReportCard.tsx": 1,
   "src/components/HardStopBanner.tsx": 1,
   "src/components/JournalCalendarView.tsx": 6,
   "src/components/MatrixCorrelationAnalytics.tsx": 2,

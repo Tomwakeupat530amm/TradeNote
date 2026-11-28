@@ -117,11 +117,6 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
               <span className="inline-flex items-center rounded-md bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 text-xs font-semibold text-blue-400">
                 {tTag(trade.setup)}
               </span>
-              {trade.checklistResults && Object.keys(trade.checklistResults).length > 0 && Object.values(trade.checklistResults).every(Boolean) && (
-                <span className="inline-flex items-center rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-bold text-emerald-300">
-                  {t("a_plus_setup")}
-                </span>
-              )}
               {trade.confluences?.map(c => (
                 <span key={c} className="inline-flex items-center rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 text-xs font-semibold text-indigo-400">
                   {tTag(c)}
@@ -136,23 +131,6 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
                 </span>
               )}
             </div>
-
-            {/* Playbook Checklist Result if present */}
-            {trade.checklistResults && Object.keys(trade.checklistResults).length > 0 && (
-              <div className="border-t border-gray-800/80 pt-3 space-y-1.5">
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t("playbook_rules")}</div>
-                <div className="space-y-1">
-                  {Object.entries(trade.checklistResults).map(([rule, passed]) => (
-                    <div key={rule} className="flex items-center gap-2 text-xs">
-                      <span className={passed ? "text-emerald-400 font-bold" : "text-gray-500"}>
-                        {passed ? "✓" : "✗"}
-                      </span>
-                      <span className={passed ? "text-gray-300" : "text-gray-500 line-through"}>{rule}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Notes Card */}

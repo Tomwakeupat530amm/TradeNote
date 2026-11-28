@@ -79,12 +79,10 @@ beforeEach(async () => {
   const { usePreferenceStore } = await import("@/store/usePreferenceStore");
   const { useAccountStore } = await import("@/store/useAccountStore");
   const { useTradeStore } = await import("@/store/useTradeStore");
-  const { usePlaybookStore } = await import("@/store/usePlaybookStore");
   useAuthStore.setState({ user: { id: "user-1" } as never });
   usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
   useAccountStore.setState({ accounts: [ACC], activeAccountId: "acc-1" });
   useTradeStore.setState({ trades: [] });
-  usePlaybookStore.setState({ playbooks: [], fetchPlaybooks: vi.fn(async () => {}) } as never);
 });
 
 describe("trade image zone", () => {

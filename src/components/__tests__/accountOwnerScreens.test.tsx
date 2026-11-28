@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Settings account block, orphan cleanup card, account delete confirmation and the playbook image paste zone. */
+/** Settings account block, orphan cleanup card and account delete confirmation. */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
@@ -53,12 +53,10 @@ beforeEach(async () => {
   const { usePreferenceStore } = await import("@/store/usePreferenceStore");
   const { useAccountStore } = await import("@/store/useAccountStore");
   const { useTradeStore } = await import("@/store/useTradeStore");
-  const { usePlaybookStore } = await import("@/store/usePlaybookStore");
   useAuthStore.setState({ user: { id: "user-1", email: "a@b.c" } as never });
   usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
   useAccountStore.setState({ accounts: [ACC], activeAccountId: "acc-1" });
   useTradeStore.setState({ trades: [] });
-  usePlaybookStore.setState({ playbooks: [], fetchPlaybooks: vi.fn(async () => {}) } as never);
 });
 
 describe("account owner screens", () => {
@@ -148,12 +146,4 @@ describe("account owner screens", () => {
     expect(toast.error).toHaveBeenCalledWith("Common.failed_delete");
   });
 
-  it("Playbook modal: has the image paste zone", async () => {
-    const { default: PlaybookPage } = await import("@/app/[locale]/playbook/page");
-    render(<PlaybookPage />);
-    await settle();
-    fireEvent.click(screen.getAllByText(/Playbook\.(new_playbook|create|add)/)[0]);
-    await settle();
-    expect(screen.queryByText("Playbook.click_paste") !== null).toBe(true);
-  });
 });

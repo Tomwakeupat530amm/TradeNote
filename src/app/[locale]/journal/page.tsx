@@ -3,14 +3,14 @@
 import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/routing";
-import { useTradeStore, SetupTag, Trade, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, Trade, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { accountResetOverride } from "@/lib/propRisk";
 import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
-import { usePlaybookStore } from "@/store/usePlaybookStore";
+import { setupOptions } from "@/lib/setupOptions";
 import { detectSession, getSessionBadgeColor, TradingSession } from "@/lib/sessionUtils";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import TradeDetailsModal from "@/components/TradeDetailsModal";
@@ -19,7 +19,7 @@ import { JournalCalendarView } from "@/components/JournalCalendarView";
 import { TradeSlideOverDrawer } from "@/components/TradeSlideOverDrawer";
 import { TradeCardsView } from "@/components/TradeCardsView";
 import { ShareTradeModal } from "@/components/ShareTradeModal";
-import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, BookOpen, RotateCcw, AlertTriangle, Lock, LayoutList, LayoutGrid, Edit3, Image as ImageIcon, FileText } from "lucide-react";
+import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, RotateCcw, AlertTriangle, Lock, LayoutList, LayoutGrid, Edit3, Image as ImageIcon, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -31,7 +31,6 @@ import { ESTIMATED_RISK_PARAM, isEstimatedRiskFilterOn, isEstimatedTrade } from 
 import { EstimatedRiskBadge } from "@/components/EstimatedRiskBadge";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 
-const SETUPS: SetupTag[] = ["Breakout", "Pullback", "Reversal", "Continuation", "Other"];
 const SESSIONS: TradingSession[] = ["Asian", "London", "London-NY Overlap", "New York"];
 
 function JournalContent() {
@@ -39,7 +38,6 @@ function JournalContent() {
   const { trades, deleteTrade } = useTradeStore();
   const tradesLoading = useTradeStore(s => s.isLoading);
   const { fetchPreferences } = usePreferenceStore();
-  const { playbooks, fetchPlaybooks } = usePlaybookStore();
   const [isAdding, setIsAdding] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "calendar">("table");
   const [layoutMode, setLayoutMode] = useState<"table" | "cards">("table");
@@ -88,9 +86,6 @@ function JournalContent() {
   const tRisk = useTranslations("Risk");
   // `?estimatedRisk=1` (from the Accounts banner) narrows the list to estimated-risk trades.
   const estimatedOnly = isEstimatedRiskFilterOn(searchParams?.get(ESTIMATED_RISK_PARAM));
-
-  // Dynamic setups: merge user Playbooks with defaults
-  const dynamicSetups = Array.from(new Set([...playbooks.map(p => p.title), ...SETUPS]));
 
   // Multi-dimensional filters
   const [filterResult, setFilterResult] = useState<string>("All");
@@ -185,8 +180,7 @@ function JournalContent() {
 
   useEffect(() => {
     fetchPreferences();
-    fetchPlaybooks();
-  }, [fetchPreferences, fetchPlaybooks]);
+  }, [fetchPreferences]);
 
   // Support pre-fill from Position Size Calculator via URL parameters
   const [prevParamsKey, setPrevParamsKey] = useState(() => searchParams.toString());
@@ -274,7 +268,7 @@ function JournalContent() {
           </p>
         </motion.div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* View Mode Toggle: Bảng Lệnh <-> Lịch PnL <-> Playbook Setups */}
+          {/* View Mode Toggle: Bảng Lệnh <-> Lịch PnL */}
           <div className="flex items-center bg-gray-950/80 border border-white/10 rounded-xl p-1 shadow-inner">
             <button
               type="button"
@@ -302,13 +296,6 @@ function JournalContent() {
               <CalendarIcon className="w-3.5 h-3.5" />
               <span>{t('view_calendar')}</span>
             </button>
-            <Link
-              href="/playbook"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-gray-400 hover:text-purple-300 hover:bg-purple-500/10"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-purple-400" />
-              <span>{t('tab_playbook_setups')}</span>
-            </Link>
           </div>
 
           <motion.button
@@ -453,7 +440,7 @@ function JournalContent() {
                   className="w-full md:w-auto bg-gray-900 border border-white/10 rounded-xl px-3 py-2 pr-8 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer"
                 >
                   <option value="All">{t('filter_setup_all')}</option>
-                  {dynamicSetups.map(s => (
+                  {setupOptions(accountTrades, filterSetup === "All" ? undefined : filterSetup).map(s => (
                     <option key={s} value={s}>{tTag(s)}</option>
                   ))}
                 </select>
@@ -626,11 +613,6 @@ function JournalContent() {
                                 <span className="inline-flex items-center rounded-md bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-300">
                                   {tTag(trade.setup)}
                                 </span>
-                                {trade.checklistResults && Object.keys(trade.checklistResults).length > 0 && Object.values(trade.checklistResults).every(Boolean) && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                                    ⭐ A+
-                                  </span>
-                                )}
                                 {trade.screenshotPath && (
                                   <span title={t('has_screenshot')} className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
                                     <ImageIcon className="w-3 h-3" />

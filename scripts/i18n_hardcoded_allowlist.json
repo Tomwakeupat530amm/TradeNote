@@ -108,11 +108,6 @@
       "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
     },
     {
-      "file": "src/app/[locale]/playbook/page.tsx",
-      "kind": "en",
-      "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
-    },
-    {
       "file": "src/app/[locale]/simulator/page.tsx",
       "kind": "en",
       "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"

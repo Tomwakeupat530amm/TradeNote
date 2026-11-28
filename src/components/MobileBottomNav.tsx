@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { 
   LayoutDashboard, BookOpen, BarChart3, Plus, MoreHorizontal, X,
-  Users, Bookmark, Dice5, CalendarDays, Radio, Settings, LogOut
+  Users, Dice5, Settings, LogOut
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import clsx from "clsx";
@@ -27,7 +27,7 @@ export function MobileBottomNav() {
   const isJournal = pathname.startsWith("/journal");
   const isAnalytics = pathname.startsWith("/analytics");
   const isSecondaryActive = [
-    "/accounts", "/playbook", "/simulator", "/daily-review", "/economic-calendar", "/settings"
+    "/accounts", "/simulator", "/settings"
   ].some(route => pathname.startsWith(route));
 
   if (!user) {
@@ -168,22 +168,6 @@ export function MobileBottomNav() {
                 </Link>
 
                 <Link
-                  href="/playbook"
-                  onClick={() => setIsActionSheetOpen(false)}
-                  className={clsx(
-                    "flex items-center gap-3 p-3 rounded-xl border transition-all text-xs font-semibold",
-                    pathname.startsWith("/playbook")
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                      : "bg-white/5 border-white/5 text-gray-300 hover:bg-white/10"
-                  )}
-                >
-                  <div className="p-1.5 rounded-lg bg-purple-500/20 text-purple-400">
-                    <Bookmark className="w-4 h-4" />
-                  </div>
-                  <span>{t("sheet_playbook")}</span>
-                </Link>
-
-                <Link
                   href="/simulator"
                   onClick={() => setIsActionSheetOpen(false)}
                   className={clsx(
@@ -197,38 +181,6 @@ export function MobileBottomNav() {
                     <Dice5 className="w-4 h-4" />
                   </div>
                   <span>{t("sheet_simulator")}</span>
-                </Link>
-
-                <Link
-                  href="/daily-review"
-                  onClick={() => setIsActionSheetOpen(false)}
-                  className={clsx(
-                    "flex items-center gap-3 p-3 rounded-xl border transition-all text-xs font-semibold",
-                    pathname.startsWith("/daily-review")
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                      : "bg-white/5 border-white/5 text-gray-300 hover:bg-white/10"
-                  )}
-                >
-                  <div className="p-1.5 rounded-lg bg-teal-500/20 text-teal-400">
-                    <CalendarDays className="w-4 h-4" />
-                  </div>
-                  <span>{t("sheet_review")}</span>
-                </Link>
-
-                <Link
-                  href="/economic-calendar"
-                  onClick={() => setIsActionSheetOpen(false)}
-                  className={clsx(
-                    "flex items-center gap-3 p-3 rounded-xl border transition-all text-xs font-semibold",
-                    pathname.startsWith("/economic-calendar")
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                      : "bg-white/5 border-white/5 text-gray-300 hover:bg-white/10"
-                  )}
-                >
-                  <div className="p-1.5 rounded-lg bg-yellow-500/20 text-yellow-400">
-                    <Radio className="w-4 h-4" />
-                  </div>
-                  <span>{t("sheet_economic")}</span>
                 </Link>
 
                 <Link

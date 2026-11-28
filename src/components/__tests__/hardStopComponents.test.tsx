@@ -71,8 +71,7 @@ async function stores() {
   const { usePreferenceStore } = await import("@/store/usePreferenceStore");
   const { useAccountStore } = await import("@/store/useAccountStore");
   const { useTradeStore } = await import("@/store/useTradeStore");
-  const { usePlaybookStore } = await import("@/store/usePlaybookStore");
-  return { useAuthStore, usePreferenceStore, useAccountStore, useTradeStore, usePlaybookStore };
+  return { useAuthStore, usePreferenceStore, useAccountStore, useTradeStore };
 }
 
 let original: Record<string, unknown> = {};
@@ -93,7 +92,6 @@ beforeEach(async () => {
   s.usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
   s.useAccountStore.setState({ accounts: [ACC], activeAccountId: "acc-1" });
   s.useTradeStore.setState({ trades: [], ...original });
-  s.usePlaybookStore.setState({ playbooks: [], fetchPlaybooks: vi.fn(async () => {}) } as never);
   mock.toast?.error.mockClear();
   mock.toast?.warning.mockClear();
   mock.toast?.success.mockClear();

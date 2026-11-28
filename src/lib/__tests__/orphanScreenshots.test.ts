@@ -40,6 +40,8 @@ interface FakeOpts {
   playbooks?: Row[];
   countDelta?: number;
   fail?: "list" | "trades" | "count" | "playbooks";
+  /** PostgREST/Postgres code carried by the `fail` error. */
+  code?: string;
   removeError?: boolean;
   maxRows?: number;
 }
@@ -63,11 +65,11 @@ function fakeClient(o: FakeOpts = {}) {
           const settle = () => {
             if (table === "trades" && opts?.head) {
               log.push("count");
-              if (o.fail === "count") return { data: null, error: { message: "x" } };
+              if (o.fail === "count") return { data: null, error: { message: "x", code: o.code } };
               return { data: null, error: null, count: rows().length + (o.countDelta ?? 0) };
             }
             log.push(table);
-            if (o.fail === "playbooks" && table === "playbooks") return { data: null, error: { message: "x" } };
+            if (o.fail === "playbooks" && table === "playbooks") return { data: null, error: { message: "x", code: o.code } };
             return { data: rows(), error: null };
           };
           const q = {
@@ -84,7 +86,7 @@ function fakeClient(o: FakeOpts = {}) {
             },
             limit(n: number) {
               log.push("trades-page");
-              if (o.fail === "trades") return Promise.resolve({ data: null, error: { message: "x" } });
+              if (o.fail === "trades") return Promise.resolve({ data: null, error: { message: "x", code: o.code } });
               return Promise.resolve({ data: sortKeysetDesc(rows()).slice(0, Math.min(n, o.maxRows ?? Infinity)), error: null });
             },
             then<A, B>(ok?: ((v: ReturnType<typeof settle>) => A) | null, ko?: ((e: unknown) => B) | null) {
@@ -255,6 +257,34 @@ describe("orphan-detection: scanOrphans", () => {
     await expect(deleteOrphans({ ...opts(client), paths: [p(1)] })).rejects.toBeInstanceOf(OrphanScanError);
     expect(removed).toHaveLength(0);
   });
+});
+
+describe("orphan-detection: playbooks table dropped", () => {
+  const objects = [p(1), p(2)].map((x) => ({ name: x.slice(U.length + 1) }));
+  const trades = [trade("t1", { screenshot_path: p(1) })];
+
+  for (const code of ["42P01", "PGRST205"]) {
+    it(`${code} on playbooks is ignored; trade images stay in use`, async () => {
+      const { client } = fakeClient({ objects, trades, fail: "playbooks", code });
+      expect((await scanOrphans(opts(client))).candidates).toEqual([p(2)]);
+    });
+
+    for (const fail of ["trades", "count"] as const) {
+      it(`${code} on the ${fail} query still cancels`, async () => {
+        const { client, removed } = fakeClient({ objects, trades, fail, code });
+        await expect(deleteOrphans({ ...opts(client), paths: [p(2)] })).rejects.toBeInstanceOf(OrphanScanError);
+        expect(removed).toHaveLength(0);
+      });
+    }
+  }
+
+  for (const code of ["42501", "42703", "PGRST200", "PGRST204", "PGRST301", "42p01", ""]) {
+    it(`playbooks error code "${code}" cancels; nothing is removed`, async () => {
+      const { client, removed } = fakeClient({ objects, trades, fail: "playbooks", code });
+      await expect(deleteOrphans({ ...opts(client), paths: [p(2)] })).rejects.toBeInstanceOf(OrphanScanError);
+      expect(removed).toHaveLength(0);
+    });
+  }
 });
 
 describe("orphan-detection: removeStorageObjects + queue", () => {

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useAccountStore, Account } from "@/store/useAccountStore";
-import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Sparkles, BookOpen, Cpu } from "lucide-react";
+import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Sparkles, Cpu } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import { PROP_FIRM_PRESETS, PropFirmPreset } from "@/lib/propPresets";
@@ -202,19 +202,12 @@ export default function AccountsPage() {
 
   return (
     <div className="space-y-6">
-      {/* System Subtabs: Accounts, Playbook, Simulator */}
+      {/* System Subtabs: Accounts, Simulator */}
       <div className="flex items-center gap-2 border-b border-white/5 pb-4">
         <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-bold">
           <ShieldCheck className="w-3.5 h-3.5" />
           {t('header_title')}
         </div>
-        <Link
-          href="/playbook"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          {t('link_playbook')}
-        </Link>
         <Link
           href="/simulator"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors"

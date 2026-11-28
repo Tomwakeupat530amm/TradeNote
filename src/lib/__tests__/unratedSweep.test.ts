@@ -7,7 +7,6 @@ import { UNRATED, isRated, isReservedTagName } from "@/lib/psychology";
 import { calculateEmotionBreakdown, calculateMistakeLeakage } from "@/lib/analyticsMath";
 import { calculateEmotionExpectancyMatrix } from "@/lib/matrixAnalytics";
 import { aggregateTradingHabits } from "@/lib/aiCoachAggregator";
-import { calculateDailyDisciplineScore } from "@/lib/disciplineScore";
 import { aiCoachPayloadSchema } from "@/lib/aiCoachSchema";
 import { winRate } from "@/lib/stats";
 import type { Trade } from "@/store/useTradeStore";
@@ -101,14 +100,5 @@ describe("unrated-sentinel-sweep", () => {
     expect(Object.keys(agg.setupPerformance)).toEqual(["Breakout"]);
     const parsed = aiCoachPayloadSchema.safeParse({ ...agg, locale: "en" });
     expect(parsed.success).toBe(true);
-  });
-
-  it("disciplineScore: an UNRATED setup earns no playbook points (same as no setup)", () => {
-    const rated = calculateDailyDisciplineScore([trade({ setup: "Breakout", pnl: 50 })], null, "2026-10-05", "UTC");
-    const unrated = calculateDailyDisciplineScore([trade({ setup: UNRATED, pnl: 50, emotion: UNRATED })], null, "2026-10-05", "UTC");
-    expect(rated.pillars.playbook.score).toBe(75);
-    expect(unrated.pillars.playbook.score).toBe(25);
-    expect(unrated.unratedCount).toBe(1);
-    expect(rated.unratedCount).toBe(0);
   });
 });

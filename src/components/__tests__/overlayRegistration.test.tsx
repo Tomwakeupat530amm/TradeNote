@@ -51,11 +51,8 @@ describe("hotkey-n static wiring: every modal overlay registers", () => {
     ["components/TradeDetailsModal.tsx", 'useFormOverlayRegistration("trade-details", isOpen && !!trade)'],
     ["components/ShareTradeModal.tsx", 'useFormOverlayRegistration("share-trade", isOpen && !!trade)'],
     ["components/AICoachModal.tsx", 'useFormOverlayRegistration("ai-coach", isOpen)'],
-    ["components/PlaybookRenameDialog.tsx", 'useFormOverlayRegistration("playbook-rename", true)'],
     ["components/TradeCardsView.tsx", 'useFormOverlayRegistration("cards-lightbox", !!lightboxSrc)'],
     ["components/MatrixCorrelationAnalytics.tsx", 'useFormOverlayRegistration("matrix-drilldown", !!selectedCell)'],
-    ["app/[locale]/playbook/page.tsx", 'useFormOverlayRegistration("playbook-view", !!viewingPlaybook)'],
-    ["app/[locale]/playbook/page.tsx", 'useFormOverlayRegistration("playbook-edit", isModalOpen)'],
   ];
   it.each(cases)("%s registers its overlay", (file, call) => {
     expect(src(file)).toContain(call);

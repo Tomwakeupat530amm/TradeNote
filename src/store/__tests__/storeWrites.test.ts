@@ -1,4 +1,4 @@
-// Real stores against a recording Supabase stub: review upserts, addAccount.
+// Real stores against a recording Supabase stub: addAccount.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({ calls: [] as unknown[][], row: {} as Record<string, unknown> }));
@@ -26,7 +26,6 @@ vi.mock("@/lib/supabase", () => {
 
 import { useAuthStore } from "@/store/useAuthStore";
 import { useAccountStore } from "@/store/useAccountStore";
-import { useReviewStore } from "@/store/useReviewStore";
 
 const call = (table: string, op: string) => h.calls.find((c) => c[0] === table && c[1] === op)?.slice(2);
 
@@ -37,23 +36,6 @@ beforeEach(() => {
 });
 
 describe("store writes", () => {
-  it("daily review upserts on (user_id, date)", async () => {
-    h.row = { id: "r1", date: "2026-11-27", rating: 4 };
-    await useReviewStore.getState().saveReview({ date: "2026-11-27", rating: 4 } as never);
-    const [payload, opts] = call("daily_reviews", "upsert")!;
-    expect(payload).toMatchObject({ user_id: "u1", date: "2026-11-27", rating: 4 });
-    expect(opts).toEqual({ onConflict: "user_id, date" });
-    expect(useReviewStore.getState().currentReview?.id).toBe("r1");
-  });
-
-  it("periodic review upserts on (user_id, period_type, start_date) and replaces by id", async () => {
-    h.row = { id: "p1", user_id: "u1", period_type: "week", start_date: "2026-11-23", rating: 5 };
-    useReviewStore.setState({ periodicReviews: [{ id: "p1", rating: 1 } as never] });
-    await useReviewStore.getState().savePeriodicReview({ periodType: "week", startDate: "2026-11-23" } as never);
-    expect(call("periodic_reviews", "upsert")![1]).toEqual({ onConflict: "user_id, period_type, start_date" });
-    expect(useReviewStore.getState().periodicReviews.map((r) => r.rating)).toEqual([5]);
-  });
-
   it("addAccount inserts for the signed-in user and selects the new account", async () => {
     h.row = { id: "a2", name: "New", type: "Personal", initial_balance: 1000, rules: {} };
     useAccountStore.setState({ accounts: [], activeAccountId: null });
@@ -61,5 +43,4 @@ describe("store writes", () => {
     expect(call("accounts", "insert")![0]).toEqual([expect.objectContaining({ user_id: "u1", initial_balance: 1000 })]);
     expect(useAccountStore.getState().activeAccountId).toBe("a2");
   });
-
 });

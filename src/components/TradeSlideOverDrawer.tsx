@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { format } from "date-fns";
 import { 
-  X, Zap, Calendar, Clock, Check, Star,
+  X, Zap, Calendar, Clock, Star,
   TrendingUp, Upload, Trash2, AlertCircle,
   Sparkles, Loader2, Image as ImageIcon
 } from "lucide-react";
@@ -19,7 +19,7 @@ import { HardStopBanner } from "@/components/HardStopBanner";
 import { UNRATED } from "@/lib/psychology";
 import { classifyRiskInput, formRMultiple, suggestedRiskInput, toPositiveNumber, finiteOrZero } from "@/lib/risk";
 import { useAccountStore } from "@/store/useAccountStore";
-import { usePlaybookStore } from "@/store/usePlaybookStore";
+import { setupOptions } from "@/lib/setupOptions";
 import { detectSession, TradingSession, SESSIONS } from "@/lib/sessionUtils";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { processClipboardImage } from "@/lib/imageCompressor";
@@ -36,7 +36,6 @@ interface TradeSlideOverDrawerProps {
 }
 
 const QUICK_ASSETS = ["MNQ", "NQ", "MES", "ES", "XAUUSD", "EURUSD"];
-const DEFAULT_SETUPS: SetupTag[] = ["Breakout", "Pullback", "Reversal", "Continuation", "Other"];
 const DEFAULT_EMOTIONS: EmotionTag[] = ["Calm", "FOMO", "Greedy", "Fearful", "Revenge", "Confident", "Hesitant"];
 const DEFAULT_MISTAKES: MistakeTag[] = ["None", "Moved SL", "Early Entry", "Late Entry", "Overleveraged", "Forced Trade", "Chasing", "Early Exit"];
 const COMMON_CONFLUENCES = ["Key Level S/R", "VWAP", "Fair Value Gap", "Liquidity Sweep", "Trendline Break", "EMA 20/50", "Session Open"];
@@ -58,8 +57,7 @@ export function TradeSlideOverDrawer({
   const tTag = useTagTranslation();
 
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade, updateTrade } = useTradeStore();
-  const { playbooks, fetchPlaybooks } = usePlaybookStore();
+  const { addTrade, updateTrade, trades } = useTradeStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
   const hardStop = useHardStop(tradeToEdit?.accountId ?? activeAccount?.id ?? null);
@@ -82,7 +80,6 @@ export function TradeSlideOverDrawer({
   const [tradeDate, setTradeDate] = useState(() => format(new Date(), "yyyy-MM-dd'T'HH:mm"));
   const [session, setSession] = useState<TradingSession>("New York");
   const [setup, setSetup] = useState<string>(UNRATED);
-  const [checklistResults, setChecklistResults] = useState<Record<string, boolean>>({});
   const [confluences, setConfluences] = useState<string[]>([]);
   const [emotion, setEmotion] = useState<EmotionTag>(UNRATED);
   const [mistake, setMistake] = useState<MistakeTag>(UNRATED);
@@ -112,29 +109,6 @@ export function TradeSlideOverDrawer({
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("trade-drawer", isOpen);
 
-  // Dynamic setups from Playbook
-  const dynamicSetups = useMemo(() => {
-    return Array.from(new Set([...playbooks.map((p) => p.title), ...DEFAULT_SETUPS]));
-  }, [playbooks]);
-
-  // Matching Playbook for rules checklist
-  const matchingPlaybook = useMemo(() => {
-    return playbooks.find((p) => p.title.toLowerCase() === setup.toLowerCase());
-  }, [playbooks, setup]);
-
-  // Calculate A+ status (100% rules checked)
-  const isAplusSetup = useMemo(() => {
-    if (!matchingPlaybook || matchingPlaybook.rules.length === 0) return false;
-    return matchingPlaybook.rules.every((rule) => checklistResults[rule] === true);
-  }, [matchingPlaybook, checklistResults]);
-
-  // Load playbooks on open
-  useEffect(() => {
-    if (isOpen) {
-      fetchPlaybooks();
-    }
-  }, [isOpen, fetchPlaybooks]);
-
   const handleClose = useCallback(() => {
     setHasRestoredDraft(false);
     onClose();
@@ -160,7 +134,6 @@ export function TradeSlideOverDrawer({
         setTradeDate(format(new Date(tradeToEdit.date), "yyyy-MM-dd'T'HH:mm"));
         setSession((tradeToEdit.session as TradingSession) || detectSession(new Date(tradeToEdit.date)));
         setSetup(tradeToEdit.setup);
-        setChecklistResults(tradeToEdit.checklistResults || {});
         setConfluences(tradeToEdit.confluences || []);
         setEmotion(tradeToEdit.emotion || UNRATED);
         setMistake(tradeToEdit.mistake || UNRATED);
@@ -231,7 +204,6 @@ export function TradeSlideOverDrawer({
           setTradeDate(format(now, "yyyy-MM-dd'T'HH:mm"));
           setSession(detectSession(now));
           setSetup(UNRATED);
-          setChecklistResults({});
           setConfluences([]);
           setEmotion(UNRATED);
           setMistake(UNRATED);
@@ -423,13 +395,6 @@ export function TradeSlideOverDrawer({
     );
   };
 
-  const handleToggleRule = (rule: string) => {
-    setChecklistResults((prev) => ({
-      ...prev,
-      [rule]: !prev[rule],
-    }));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeAccount) {
@@ -454,14 +419,13 @@ export function TradeSlideOverDrawer({
       if (tradeToEdit) {
         const screenshotPatch = screenshotRemoved ? null : (screenshot && screenshot.startsWith("data:") ? screenshot : undefined);
         if (editRestricted) {
-          // Locked trading day: only the allow-listed fields (notes/tags/screenshot/checklist).
+          // Locked trading day: only the allow-listed fields (notes/tags/screenshot).
           await updateTrade(tradeToEdit.id, {
             setup: setup as SetupTag,
             confluences,
             emotion,
             mistake,
             notes,
-            checklistResults,
             screenshotFile: screenshotPatch,
           });
           toast.success(t("toast_saved_success"));
@@ -483,7 +447,6 @@ export function TradeSlideOverDrawer({
           date: new Date(tradeDate).toISOString(),
           riskAmount: parsedRisk,
           session,
-          checklistResults,
           screenshotFile: screenshotPatch,
         });
         toast.success(t("toast_saved_success"));
@@ -503,7 +466,6 @@ export function TradeSlideOverDrawer({
           date: new Date(tradeDate).toISOString(),
           riskAmount: parsedRisk,
           session,
-          checklistResults,
           screenshotFile: screenshot && screenshot.startsWith("data:") ? screenshot : undefined,
         });
 
@@ -555,7 +517,6 @@ export function TradeSlideOverDrawer({
             onDrop={handleDrop}
             className={clsx(
               "relative w-full max-w-xl h-full bg-gray-950/95 border-l border-white/10 shadow-2xl flex flex-col z-50 text-white overflow-hidden transition-all duration-500",
-              isAplusSetup && "border-amber-400/80 shadow-[0_0_35px_rgba(251,191,36,0.35)] ring-1 ring-amber-400/50",
               isDragging && "ring-2 ring-emerald-500/50"
             )}
           >
@@ -583,10 +544,7 @@ export function TradeSlideOverDrawer({
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-gray-900/50 backdrop-blur-md shrink-0">
               <div>
                 <h3 className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-                  <div className={clsx(
-                    "p-1.5 rounded-lg transition-colors",
-                    isAplusSetup ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"
-                  )}>
+                  <div className="p-1.5 rounded-lg transition-colors bg-emerald-500/20 text-emerald-400">
                     <Zap className="w-4 h-4" />
                   </div>
                   {tradeToEdit ? t("title_edit") : t("title_new")}
@@ -655,15 +613,12 @@ export function TradeSlideOverDrawer({
                     : "border-transparent text-gray-400 hover:text-gray-200"
                 )}
               >
-                <Star className={clsx("w-3.5 h-3.5", isAplusSetup ? "text-amber-400 fill-amber-400" : "")} />
+                <Star className="w-3.5 h-3.5" />
                 <span>{t("tab_psychology")}</span>
                 {hasImage && (
                   <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono border border-emerald-500/40 flex items-center gap-1">
                     📷 {t("has_image_badge")}
                   </span>
-                )}
-                {isAplusSetup && (
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                 )}
               </button>
             </div>
@@ -829,7 +784,7 @@ export function TradeSlideOverDrawer({
                   </div>
                 </div>
               ) : (
-                /* TAB 2: PSYCHOLOGY & PLAYBOOK */
+                /* TAB 2: PSYCHOLOGY */
                 <div className="space-y-5">
                   {/* Setup Picker */}
                   <div>
@@ -837,11 +792,6 @@ export function TradeSlideOverDrawer({
                       <label className="text-xs font-semibold uppercase tracking-wider text-gray-300">
                         {t("setup_label")}
                       </label>
-                      {isAplusSetup && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.3)] animate-pulse">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> {t("aplus_badge")}
-                        </span>
-                      )}
                     </div>
                     <select
                       value={setup}
@@ -849,57 +799,11 @@ export function TradeSlideOverDrawer({
                       className="w-full rounded-xl border border-white/10 bg-gray-900 px-3.5 py-2 text-sm text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all cursor-pointer"
                     >
                       <option value={UNRATED}>{tPsych("chooseSetup")}</option>
-                      {dynamicSetups.map((s) => (
+                      {setupOptions(trades, setup).map((s) => (
                         <option key={s} value={s}>{tTag(s)}</option>
                       ))}
                     </select>
                   </div>
-
-                  {/* Playbook Rules Checklist */}
-                  {matchingPlaybook && matchingPlaybook.rules.length > 0 && (
-                    <div className={clsx(
-                      "p-3.5 rounded-xl bg-gray-900/60 border transition-all duration-300 space-y-2.5",
-                      isAplusSetup
-                        ? "border-amber-400/80 bg-amber-950/20 shadow-[0_0_20px_rgba(251,191,36,0.25)] ring-1 ring-amber-400/40"
-                        : "border-white/10"
-                    )}>
-                      <div className="flex items-center justify-between">
-                        <span className={clsx(
-                          "text-xs font-bold uppercase tracking-wider flex items-center gap-1.5",
-                          isAplusSetup ? "text-amber-300" : "text-purple-300"
-                        )}>
-                          <Check className="w-3.5 h-3.5" /> {t("playbook_rules_title")}
-                        </span>
-                        <span className="text-[10px] text-gray-400 font-mono">
-                          {matchingPlaybook.rules.filter((r) => checklistResults[r]).length}/{matchingPlaybook.rules.length}
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {matchingPlaybook.rules.map((rule) => {
-                          const isChecked = !!checklistResults[rule];
-                          return (
-                            <label
-                              key={rule}
-                              className={clsx(
-                                "flex items-start gap-2.5 p-2 rounded-lg border text-xs cursor-pointer transition-all select-none",
-                                isChecked
-                                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
-                                  : "bg-white/[0.02] border-white/5 text-gray-400 hover:border-white/10 hover:text-gray-300"
-                              )}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => handleToggleRule(rule)}
-                                className="mt-0.5 rounded border-white/20 bg-gray-900 text-emerald-500 focus:ring-0 cursor-pointer"
-                              />
-                              <span className="flex-1 leading-snug">{rule}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Confluences Chips */}
                   <div>
