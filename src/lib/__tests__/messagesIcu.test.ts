@@ -90,3 +90,11 @@ describe("L3/L4 components resolve every static t() key in both locales", () => 
     });
   }
 });
+
+describe("messages EN/VI parity", () => {
+  it("en and vi have exactly the same keys", () => {
+    const [en, vi] = LOCALES.map((loc) => flatten(load(loc)).map(([k]) => k).sort());
+    expect(en.length).toBeGreaterThan(1000);
+    expect(vi).toEqual(en);
+  });
+});

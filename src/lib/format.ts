@@ -45,7 +45,7 @@ export function formatCompactMoney(value: number | null | undefined, opts: { max
   if (!isUsable(value)) return EMPTY_VALUE;
   return numberFormatter({
     style: "currency", currency: "USD", notation: "compact",
-    maximumFractionDigits: opts.maxFractionDigits ?? 1, signDisplay: "negative",
+    minimumFractionDigits: 0, maximumFractionDigits: opts.maxFractionDigits ?? 1, signDisplay: "negative",
   }).format(value);
 }
 

@@ -1282,11 +1282,6 @@
     "friction_override": "Tôi Đã Bình Tĩnh - Tiếp Tục Ghi Lệnh",
     "close_shield": "Đóng Khiên"
   },
-  "SoundFX": {
-    "sound_enabled": "Âm Thanh Đang Bật",
-    "sound_disabled": "Âm Thanh Đang Tắt",
-    "toggle_tooltip": "Bật/Tắt hiệu ứng âm thanh"
-  },
   "VisualRR": {
     "title": "Cấu Trúc Tỷ Lệ Rủi Ro / Lợi Nhuận",
     "risk_box": "Hộp Rủi Ro 1R",
@@ -1526,9 +1521,6 @@
     "chooseMistake": "Chọn lỗi",
     "chooseSetup": "Chọn setup",
     "reservedTag": "\"Unrated\" là tên dành riêng."
-  },
-  "Preferences": {
-    "loadFailed": "Không tải được tùy chọn của bạn. Tạm thời hiển thị giá trị mặc định."
   },
   "OrphanCleanup": {
     "title": "Dọn ảnh mồ côi",

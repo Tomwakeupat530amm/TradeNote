@@ -41,3 +41,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# agent tooling (local only)
+.claude/
+.codex/
+.agents/
+process/
+docs/agents/
+.vc-version
+.vc-installed-files
+.vibecode-backup*/

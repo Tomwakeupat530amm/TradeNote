@@ -535,7 +535,6 @@ async function main() {
 }
 
 // ---------------------------------------------------------------- AI quota (P2, patch 020)
-// Cùng logic với scripts/ai_quota_prod_check.mjs (giữ đồng bộ nếu sửa).
 
 const QUOTA_TEST_LIMIT = 3;
 const QUOTA_TEST_CALLS = 8;

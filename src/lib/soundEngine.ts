@@ -134,36 +134,3 @@ export function playSuccessChime(): void {
     // Graceful fallback
   }
 }
-
-/**
- * Plays a major triad fanfare chord (C5 - E5 - G5 - C6) for target completion.
- */
-export function playFanfareChime(): void {
-  if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
-
-    notes.forEach((freq, idx) => {
-      const noteTime = now + idx * 0.09;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, noteTime);
-
-      gain.gain.setValueAtTime(0.0001, noteTime);
-      gain.gain.linearRampToValueAtTime(0.1, noteTime + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, noteTime + 0.5);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(noteTime);
-      osc.stop(noteTime + 0.55);
-    });
-  } catch {
-    // Graceful fallback
-  }
-}

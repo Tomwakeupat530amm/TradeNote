@@ -32,49 +32,6 @@ export interface GoldCalculationResult {
 }
 
 /**
- * Calculate MNQ (Micro E-mini Nasdaq-100 Futures) contracts
- * Specification: $2.00 per 1.0 Index Point ($0.50 per 0.25 tick)
- */
-export function calculateMNQPosition(input: MNQCalculationInput, locale: string = "en"): MNQCalculationResult {
-  const isVi = locale === "vi";
-  const dollarRisk = input.riskType === 'percent'
-    ? input.balance * (input.riskValue / 100)
-    : input.riskValue;
-
-  if (input.stopLossPoints <= 0 || dollarRisk <= 0) {
-    return {
-      contracts: 0,
-      dollarRisk: 0,
-      actualRisk: 0,
-      pointValue: 2,
-      recommendation: isVi ? "Vui lòng nhập Stop Loss hợp lệ (> 0 points)" : "Please enter a valid Stop Loss (> 0 points)"
-    };
-  }
-
-  // Contract calculation: Math.floor(dollarRisk / (SL_points * $2))
-  const rawContracts = dollarRisk / (input.stopLossPoints * 2);
-  const contracts = Math.floor(rawContracts);
-  const actualRisk = Number((contracts * input.stopLossPoints * 2).toFixed(2));
-
-  let recommendation = isVi
-    ? `Đi ${contracts} Hợp đồng MNQ để giữ rủi ro trong khoảng $${dollarRisk.toFixed(0)}`
-    : `Execute ${contracts} MNQ contracts to keep risk near $${dollarRisk.toFixed(0)}`;
-  if (contracts === 0) {
-    recommendation = isVi
-      ? `Rủi ro $${dollarRisk.toFixed(0)} quá nhỏ so với SL ${input.stopLossPoints} pts (Tối thiểu 1 HĐ = $${(input.stopLossPoints * 2).toFixed(0)})`
-      : `Risk $${dollarRisk.toFixed(0)} is too small for SL ${input.stopLossPoints} pts (Min 1 contract = $${(input.stopLossPoints * 2).toFixed(0)})`;
-  }
-
-  return {
-    contracts,
-    dollarRisk: Number(dollarRisk.toFixed(2)),
-    actualRisk,
-    pointValue: 2,
-    recommendation
-  };
-}
-
-/**
  * Calculate Gold (XAUUSD) Lot size
  * Specification: 1 Standard Lot = 100 oz ($1.00 move in gold = $100 per lot, $1 per 0.01 lot)
  */

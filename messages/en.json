@@ -1282,11 +1282,6 @@
     "friction_override": "I Am Calm - Proceed To Trade",
     "close_shield": "Close Shield"
   },
-  "SoundFX": {
-    "sound_enabled": "Sound Effects Enabled",
-    "sound_disabled": "Sound Effects Muted",
-    "toggle_tooltip": "Toggle sound effects"
-  },
   "VisualRR": {
     "title": "Risk / Reward Architecture",
     "risk_box": "1R Risk Box",
@@ -1526,9 +1521,6 @@
     "chooseMistake": "Choose mistake",
     "chooseSetup": "Choose setup",
     "reservedTag": "\"Unrated\" is a reserved name."
-  },
-  "Preferences": {
-    "loadFailed": "Could not load your preferences. Defaults are shown for now."
   },
   "OrphanCleanup": {
     "title": "Clean up orphan screenshots",

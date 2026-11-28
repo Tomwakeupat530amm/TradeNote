@@ -9,8 +9,6 @@ Mọi SQL của dự án nằm ở thư mục này. Repo gốc `TradeNote/` khô
 | `probes/*.sql` | SQL chỉ-đọc để chạy trong SQL Editor (baseline, đếm dữ liệu bẩn). |
 | `baseline/baseline_<ngày>.md` (+ `probe_<env>_<ngày>.json`) | Kết quả probe user dán lại (không chứa secret) + dữ liệu thô. |
 | `tests/` | Dữ liệu/kỳ vọng cho kiểm thử SQL. `tests/grants_matrix.expected.json` = ma trận quyền kỳ vọng sau 011 (so với probe 11). |
-| `legacy/*.sql` | 3 file SQL cũ, chỉ để tham chiếu. Không chạy lại. |
-| `seeds/mock_data.sql` | Dữ liệu mẫu (chuyển từ repo gốc). Chỉ dùng cho project TEST/local. |
 
 ## Quy trình áp patch (6 bước, áp tay trong Supabase Dashboard)
 
@@ -70,7 +68,7 @@ Probe 12 chạy TỪNG khối `DO $$`; mỗi khối kết thúc `RAISE EXCEPTION
 |---|---|---|
 | 1 | Backup + áp `020_ai_coach_usage.sql` trên PROD (pg client ngoài app, credential từ env) | TRƯỚC khi deploy route mới |
 | 2 | `probes/11_p1_grants_matrix.sql` so `tests/grants_matrix.expected.json` (version `p2-after-020`, bỏ `_doc`) | Lệch -> chạy `020_ai_coach_usage.down.sql` |
-| 3 | `node scripts/ai_quota_prod_check.mjs --confirm-prod` (env `PROD_DB_URL`, `PG_MODULE_PATH`) | 2 user throwaway, tự xóa; kịch bản `ai-quota-atomic`, `ai-quota-foreign`, `ai-quota-cleanup` |
+| 3 | Kiểm hạn mức bằng 2 user thử (script một lần đã xoá, xem lịch sử git) | `ai-quota-atomic`, `ai-quota-foreign`, `ai-quota-cleanup` |
 | 4 | Deploy route | Sau bước 1-3 |
 
 Lùi (route fail closed, nên thứ tự quan trọng): (1) revert route (git) và deploy, (2) `020_ai_coach_usage.down.sql`, (3) `delete from public.schema_migrations where version = '020';`.
@@ -80,13 +78,13 @@ Lùi (route fail closed, nên thứ tự quan trọng): (1) revert route (git) v
 - `030_risk_nullable_estimated`: idempotent; `ADD COLUMN IF NOT EXISTS` cho `risk_amount numeric`, `r_multiple numeric`, `session text`, `checklist_results jsonb DEFAULT '{}'`; `risk_amount` DROP NOT NULL / DROP DEFAULT có guard (no-op trên PROD: đã nullable, không default); thêm `risk_is_estimated boolean` NULLABLE, KHÔNG default (NULL = chưa phân loại, true = 500 cũ, false = rủi ro thật do client mới ghi). Không đổi dữ liệu. Down: `DROP COLUMN risk_is_estimated` + xóa dòng `schema_migrations` 030.
 - `031_backfill_flag_estimated`: KHÔNG mốc thời gian (PROD `trades` không có `created_at`); `UPDATE ... SET risk_is_estimated = true WHERE risk_amount = 500 AND risk_is_estimated IS NULL` - idempotent, chạy lại cập nhật 0 hàng, hàng cờ false không bị đụng. Down: mọi cờ true -> NULL (GIỚI HẠN: không phân biệt cờ true do user xác nhận tay) + xóa dòng 030/031 tương ứng.
 - Probe `probes/30_p3_estimated_counts.sql` (chỉ đọc): chạy được TRƯỚC 030 (đọc cờ qua `to_jsonb(t)`); theo account + TOTAL: invariants `total`, `risk_500`, `sum_pnl`, `sum_risk`, `sum_r` và `est_null/true/false`, `est_true_not_500`.
-- Áp PROD: `node scripts/p3_prod_apply.mjs --confirm-prod --backup-dir <ngoài repo>` (env `PROD_DB_URL`, `PG_MODULE_PATH`): preflight -> sao lưu (id, risk_amount, pnl, r_multiple [+ cờ nếu đã có]) ra JSON NGOÀI repo -> 030 -> probe (invariants phải bằng) -> 031 -> cờ true = số lệnh 500, chạy lại 031 = 0 hàng -> evidence đã che secret `harness/p3/d0-prod-apply.txt`. Lệch -> tự rollback 031.down rồi 030.down (chỉ patch áp trong phiên). Client mới KHÔNG push trước khi 030 áp.
+- Đã áp PROD bằng script một lần (đã xoá, xem lịch sử git): preflight -> sao lưu (id, risk_amount, pnl, r_multiple [+ cờ nếu đã có]) ra JSON NGOÀI repo -> 030 -> probe (invariants phải bằng) -> 031 -> cờ true = số lệnh 500, chạy lại 031 = 0 hàng -> evidence đã che secret `harness/p3/d0-prod-apply.txt`. Lệch -> tự rollback 031.down rồi 030.down (chỉ patch áp trong phiên). Client mới KHÔNG push trước khi 030 áp.
 - Harness `npm run test:rls` có kịch bản `backfill-flag-migration` (cần TEST project đã áp 030; không có -> SKIPPED, residual `backfill-flag-migration-test-project`).
-- KHÔNG chạy lại `legacy/supabase_patch_enhancements.sql` (COALESCE risk_amount 500).
+- KHÔNG chạy lại SQL cũ `supabase_patch_enhancements.sql` trong lịch sử git (COALESCE risk_amount 500).
 
 ## Phase 05 (050-053): Hard Stop phía server
 
-ĐÃ ÁP TRÊN PROD 29-10-26 (`schema_migrations` có 050, 051, 052, 053) bằng `scripts/p5_prod_apply.mjs --stage 0..6`
+ĐÃ ÁP TRÊN PROD 29-10-26 (`schema_migrations` có 050, 051, 052, 053) bằng script một lần (đã xoá, xem lịch sử git)
 (evidence đã che secret: `process/.../hardening-security-data-integrity_11-10-26/harness/p5/gd*-prod.txt`).
 
 - `050_trading_day_fn`: `public.trading_day(timestamptz, text, time, text)` - ngày giao dịch (cùng quy ước `src/lib/tradingDay.ts`).
@@ -94,8 +92,7 @@ Lùi (route fail closed, nên thứ tự quan trọng): (1) revert route (git) v
 - `052_hard_stop_trigger`: `trg_hard_stop` BEFORE INSERT/UPDATE/DELETE ON `public.trades`; chặn ghi vào NGÀY GIAO DỊCH HIỆN TẠI khi đã khóa (`P0001`, HINT `HARD_STOP`, DETAIL JSON `dayKey/lossToday/limit`). Notes/tag/ảnh vẫn sửa được.
 - `053_hard_stop_config_lock`: `trg_hard_stop_config_accounts` (accounts) + `trg_hard_stop_config_prefs` (user_preferences, UPDATE/DELETE): nới lỏng cấu hình khi đang khóa -> `HARD_STOP_CONFIG_LOCKED`.
 - Mọi hàm: `SET search_path = ''`, `REVOKE ALL ... FROM PUBLIC, anon, authenticated` (không gọi được qua RPC). Chỉ mục `(account_id, date)` đã có sẵn (`idx_trades_account_date`) -> không tạo thêm.
-- Thứ tự áp: 050 -> 051 -> 052 -> 053. Thứ tự gỡ: **053 -> 052 -> 051 -> 050** (plpgsql không tạo phụ thuộc nên gỡ sai thứ tự không báo lỗi nhưng làm trigger hỏng). Gỡ toàn bộ tự động: `node scripts/p5_prod_apply.mjs --confirm-prod --rollback-all` (DISABLE trigger trước rồi `.down.sql`).
-- Smoke lại (idempotent, tự dọn, user thử `p5-probe-*@example.invalid`): `node scripts/p5_prod_smoke.mjs --confirm-prod --suite all` (env `PROD_DB_URL`, `PG_MODULE_PATH`).
+- Thứ tự áp: 050 -> 051 -> 052 -> 053. Thứ tự gỡ: **053 -> 052 -> 051 -> 050** (plpgsql không tạo phụ thuộc nên gỡ sai thứ tự không báo lỗi nhưng làm trigger hỏng). Khi gỡ: DISABLE trigger trước rồi chạy `.down.sql`.
 
 ### Công tắc khẩn (không cần gỡ patch)
 
@@ -116,7 +113,7 @@ WHERE tgname IN ('trg_hard_stop','trg_hard_stop_config_accounts','trg_hard_stop_
 -- 'O' = bật, 'D' = tắt
 ```
 
-Tắt `trg_user_preferences_ensure_row` (051): `auth.users` thuộc `supabase_auth_admin`, nên `postgres` KHÔNG DISABLE được (`42501 must be owner of table users`, diễn tập PROD 29-10-26). Cách tắt: `DROP TRIGGER IF EXISTS trg_user_preferences_ensure_row ON auth.users;` hoặc chạy `patches/051_user_preferences_ensure_row.down.sql`. Bật lại: chạy lại patch 051. Diễn tập công tắc khẩn trong giao dịch tự ROLLBACK: `node scripts/p5_prod_apply.mjs --confirm-prod --rehearse-disable`.
+Tắt `trg_user_preferences_ensure_row` (051): `auth.users` thuộc `supabase_auth_admin`, nên `postgres` KHÔNG DISABLE được (`42501 must be owner of table users`, diễn tập PROD 29-10-26). Cách tắt: `DROP TRIGGER IF EXISTS trg_user_preferences_ensure_row ON auth.users;` hoặc chạy `patches/051_user_preferences_ensure_row.down.sql`. Bật lại: chạy lại patch 051.
 
 Hành vi theo loại lỗi: lỗi chờ khóa `lock_not_available` (`55P03`) bên trong hàm trigger bị bắt bởi khối fail-open -> **cho ghi** (`RAISE WARNING`); `statement_timeout` (`57014`, hủy câu lệnh) **không** fail-open -> câu lệnh ghi bị hủy (fail-closed).
 
@@ -137,19 +134,18 @@ CẢNH BÁO: chạy lại patch 051/052/053 (DROP TRIGGER IF EXISTS + CREATE TRI
 - Không kiểm qua HTTP PostgREST/GoTrue (KG3): smoke mô phỏng phiên bằng `SET LOCAL ROLE authenticated` + `request.jwt.claims`.
 - P5 KHÔNG áp patch 090 (DROP COLUMN, thuộc P7). Điều kiện tiên quyết cho P7: backup đầy đủ + mọi hàng có ảnh đã có `screenshot_path`.
 
-## Phase 07 (090): bỏ cột `trades.screenshot_url` - ĐÃ VIẾT, CHƯA ÁP TRÊN PROD
+## Phase 07 (090): bỏ cột `trades.screenshot_url` - ĐÃ ÁP TRÊN PROD
 
-- Trạng thái (29-10-26): `patches/090_drop_trades_screenshot_url.sql` (+ `.down.sql`), probe 90 và `scripts/p7_prod_apply.mjs` đã có; PROD vẫn ở `schema_migrations` = 000, 001, 010-013, 020, 030, 031, 050-053. Chưa áp vì K1 INCONCLUSIVE (hook chặn đọc env PROD trong phiên agent).
-- Client đã ngừng đọc/ghi `screenshot_url` (chỉ dùng `screenshot_path`), nên áp 090 sau khi bản client mới đã deploy; áp trước thì client cũ lỗi.
+- Trạng thái: đã áp trên PROD 30-10-26 theo commit `720a074` và comment trong `schema.snapshot.sql`. Xác nhận bằng `schema_migrations` trước khi đổi DB.
+- (Lưu ý cho DB khác chưa áp) Client đã ngừng đọc/ghi `screenshot_url` (chỉ dùng `screenshot_path`), nên áp 090 sau khi bản client mới đã deploy; áp trước thì client cũ lỗi.
 - Patch có guard phá hủy (dừng nếu còn hàng có url mà thiếu path) và cần backup đầy đủ trước khi chạy.
-- Điều kiện áp, cửa sổ rollout và lệnh chính xác: `process/general-plans/active/hardening-security-data-integrity_11-10-26/harness/p7/prod-commands.txt`. Bằng chứng cục bộ (PGlite 31/31): `harness/p7/local-pglite-verification.txt`.
 
 ## Project TEST (cho harness 2 user)
 
 1. Tạo một Supabase project MỚI (không phải production).
-2. SQL Editor: chạy `schema.snapshot.sql`, rồi `legacy/supabase_patch_enhancements.sql`, `legacy/supabase_scale_indexes.sql`, `legacy/supabase_grant_permissions.sql` (mô phỏng DB hiện tại).
+2. SQL Editor: chạy `schema.snapshot.sql`, rồi `patches/000_schema_migrations.sql` (snapshot không tạo bảng `schema_migrations`).
 3. Authentication -> Users -> Add user: tạo user A và user B (email + mật khẩu, auto-confirm).
 4. Sao chép `.env.test.example` thành `.env.test.local`, điền URL + anon key của project TEST và thông tin A, B. KHÔNG dùng `service_role`.
-5. `npm run test:rls -- --expect-red` để ghi baseline (trên DB cũ kỳ vọng VULNERABLE).
+5. `npm run test:rls`.
 
 Harness từ chối chạy nếu `TEST_SUPABASE_URL` trùng URL production trong `.env.local`.

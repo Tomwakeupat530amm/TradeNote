@@ -64,8 +64,8 @@ Next.js 16.2.9 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS 4, Zu
 Yêu cầu: Node.js 18 trở lên và một project Supabase.
 
 ```bash
-cd trade-note-app
-npm install
+cd TradeNote                 # thư mục bạn vừa clone
+npm ci
 cp .env.example .env.local   # rồi điền giá trị thật
 npm run dev                  # http://localhost:3000
 ```
@@ -88,9 +88,7 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 
 | Lệnh | Nội dung |
 |---|---|
-| `npm run test:unit` | Vitest: thư viện, store, component (RTL) |
-| `npm test` | Runner `scripts/test_enhancements_runner.mjs` (risk engine, HWM, i18n parity, grants...) |
-| `node scripts/mutation_check.mjs` | Mutation check; chạy riêng một mình |
+| `npm test` / `npm run test:unit` | Vitest: thư viện, store, component (RTL) |
 | `npm run test:i18n` | Quét chuỗi UI hard-code (AST) |
 | `npm run test:hygiene` | Kiểm tra vệ sinh repo (env, `.gitattributes`, CRLF) |
 | `npm run lint:sql` | Lint các patch SQL |
@@ -105,8 +103,8 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 - `src/store/`: các Zustand store
 - `src/lib/`: logic thuần (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`...) và `src/lib/guest/` cho demo
 - `messages/`: từ điển `en.json`, `vi.json`
-- `supabase/`: schema, patches, probes, seeds
-- `scripts/`: runner kiểm thử và script kiểm tra
+- `supabase/`: schema, patches, probes
+- `scripts/`: script kiểm tra
 - `docs/images/`: ảnh chụp dùng trong README
 
 ### Ghi chú
@@ -174,8 +172,8 @@ Next.js 16.2.9 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS 4, Zu
 Requirements: Node.js 18+ and a Supabase project.
 
 ```bash
-cd trade-note-app
-npm install
+cd TradeNote                 # your clone folder
+npm ci
 cp .env.example .env.local   # then fill in real values
 npm run dev                  # http://localhost:3000
 ```
@@ -188,9 +186,7 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 
 ### Testing
 
-- `npm run test:unit`: Vitest (libs, stores, RTL component tests)
-- `npm test`: the `scripts/test_enhancements_runner.mjs` runner (risk engine, HWM, i18n parity, grants, and more)
-- `node scripts/mutation_check.mjs`: mutation check; run it alone
+- `npm test` / `npm run test:unit`: Vitest (libs, stores, RTL component tests)
 - `npm run test:i18n`: AST scan for hard-coded UI strings
 - `npm run test:hygiene`: repo hygiene check
 - `npm run lint:sql`: SQL patch lint
@@ -205,8 +201,8 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 - `src/store/`: Zustand stores
 - `src/lib/`: pure logic (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`) and `src/lib/guest/` for the demo
 - `messages/`: `en.json` and `vi.json` dictionaries
-- `supabase/`: schema, patches, probes, seeds
-- `scripts/`: test runners and check scripts
+- `supabase/`: schema, patches, probes
+- `scripts/`: check scripts
 - `docs/images/`: screenshots used in this README
 
 ### Notes

@@ -1,7 +1,7 @@
 /**
  * P7 E1: the client stops reading/writing `trades.screenshot_url` BEFORE patch 090 drops the column
  * (PostgREST rejects writes to a missing column; an explicit select of it would fail).
- * Controlled static scan: production sources under src/ and scripts/p6_prod_smoke.mjs.
+ * Controlled static scan: production sources under src/ and scripts/gen_sql_golden.mjs.
  * Allowed exceptions (with reason):
  *  - test files (`__tests__/`, `*.test.ts(x)`): negative assertions / legacy fixtures on purpose;
  *  - SQL patches, probes, golden JSON and schema snapshot live outside src/ (trigger 052 `c_allowed`
@@ -38,11 +38,6 @@ describe("P7 E1: client no longer references trades.screenshot_url", () => {
       .filter((f) => PATTERN.test(fs.readFileSync(f, "utf8")))
       .map((f) => path.relative(APP, f).replace(/\\/g, "/"));
     expect(hits).toEqual([]);
-  });
-
-  it("scripts/p6_prod_smoke.mjs no longer reads the column (raw SQL)", () => {
-    const code = fs.readFileSync(path.join(APP, "scripts/p6_prod_smoke.mjs"), "utf8");
-    expect(code).not.toMatch(PATTERN);
   });
 
   it("the golden generator no longer maps a client screenshotUrl field", () => {
