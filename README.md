@@ -6,28 +6,6 @@ Tiếng Việt | [English](#english)
 
 **TradeNote** là nhật ký giao dịch dành cho trader prop firm (Futures, Forex, Crypto), tập trung vào kỷ luật tâm lý: bảo vệ vốn trước drawdown, hạn chế tilt và ghi lệnh thật nhanh. Ứng dụng dùng Next.js 16 (App Router), Supabase (PostgreSQL + Auth + Storage) và có giao diện song ngữ Anh - Việt.
 
-### Ảnh chụp màn hình
-
-Ảnh chụp từ bản cũ với dữ liệu mẫu; thanh thông báo, nút thoát và tên người dùng mẫu trên ảnh không còn trong ứng dụng.
-
-![Dashboard](docs/images/dashboard-en.jpg)
-*Dashboard: số dư, tỉ lệ thắng, tiến độ mục tiêu lợi nhuận, khoảng cách Hard Stop và số Bullets còn lại.*
-
-![Journal](docs/images/journal-en.jpg)
-*Nhật ký giao dịch: bảng chi tiết, bộ lọc, session, R-multiple, cảm xúc và thẻ kỷ luật.*
-
-![Analytics](docs/images/analytics-en.jpg)
-*Phân tích: Net PnL, Profit Factor, Expectancy, đường vốn và cảnh báo rò rỉ vốn do sai lầm lặp lại.*
-
-![Accounts](docs/images/accounts-en.jpg)
-*Tài khoản prop firm: drawdown, quy tắc nhất quán, chuẩn 1R, số Bullets và Hard Stop.*
-
-![Dashboard tiếng Việt](docs/images/dashboard-vi.jpg)
-*Giao diện tiếng Việt (`/vi`).*
-
-![Dashboard trên điện thoại](docs/images/dashboard-mobile.jpg)
-*Giao diện di động (390x844).*
-
 ### Tính năng
 
 - **Drawdown High Water Mark (HWM)**: trailing drawdown kiểu Intraday và End-of-Day.
@@ -90,7 +68,6 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 - `messages/`: từ điển `en.json`, `vi.json`
 - `supabase/`: schema, patches, probes
 - `scripts/`: script kiểm tra
-- `docs/images/`: ảnh chụp dùng trong README
 
 ### Ghi chú
 
@@ -103,25 +80,6 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 ## English
 
 **TradeNote** is a trading journal for prop-firm traders (Futures, Forex, Crypto) built around psychological discipline: protecting capital from drawdown breaches, curbing tilt, and logging trades in seconds. It runs on Next.js 16 (App Router) and Supabase (PostgreSQL, Auth, Storage) with a fully bilingual English / Vietnamese UI.
-
-### Screenshots
-
-Screenshots come from an earlier version with sample data; the top notice bar, exit button and sample user name shown in them no longer exist.
-
-![Dashboard](docs/images/dashboard-en.jpg)
-*Dashboard: balance, win rate, profit-target progress, Hard Stop distance and remaining bullets.*
-
-![Journal](docs/images/journal-en.jpg)
-*Journal: detailed trade table with filters, session, R-multiple, emotion and discipline tags.*
-
-![Analytics](docs/images/analytics-en.jpg)
-*Analytics: net PnL, profit factor, expectancy, equity curve and mistake-leakage alerts.*
-
-![Accounts](docs/images/accounts-en.jpg)
-*Prop-firm accounts: drawdown, consistency rule, 1R baseline, bullets and Hard Stop.*
-
-![Mobile dashboard](docs/images/dashboard-mobile.jpg)
-*Mobile layout (390x844).*
 
 ### Features
 
@@ -175,7 +133,6 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 - `messages/`: `en.json` and `vi.json` dictionaries
 - `supabase/`: schema, patches, probes
 - `scripts/`: check scripts
-- `docs/images/`: screenshots used in this README
 
 ### Notes
 
