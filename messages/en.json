@@ -169,6 +169,8 @@
     "drawdown_bullets": "Drawdown:"
   },
   "Journal": {
+    "edit_trade": "Edit",
+    "open_trade_details": "Open trade details: {asset}, {date}",
     "title": "Trading Journal",
     "subtitle": "Log, review, and analyze your trades.",
     "log_trade": "Log Trade",
@@ -338,12 +340,8 @@
     "default_risk_display": "Default 1R",
     "no_accounts": "No accounts found",
     "get_started_new_account": "Get started by creating a new account.",
-    "preset_applied_toast": "Applied {preset} prop firm parameters automatically!",
-    "preset_personal": "Personal Account",
     "header_title": "Accounts & Prop Firm Rules",
     "link_simulator": "Prop Simulator",
-    "presets_title": "1-Click Prop Presets",
-    "presets_desc": "Automatically populates 100% rules and parameters for top prop firms",
     "risk_1r_target": "Default 1R Risk Target",
     "risk_1r_desc": "Determines how many bullets (consecutive losses) you have before breaching",
     "risk_base_label": "Risk Base",
@@ -505,7 +503,6 @@
     "r_multiple": "R-Multiple",
     "session": "Trading Session",
     "risk_amount": "Risk Amount ($)",
-    "share": "Share",
     "clipboard_pasted": "Screenshot pasted & compressed ({ratio}% saved)!",
     "drag_drop_hint": "Drop image here or press Ctrl + V",
     "drop_active": "Release to attach screenshot",
@@ -860,14 +857,6 @@
       "AI_UNAVAILABLE": "AI Coach is temporarily unavailable. Please try again in a few minutes."
     }
   },
-  "ShareModal": {
-    "title": "Share Trade Card",
-    "subtitle": "Export trade execution details for community discussion",
-    "anon_mode": "Anonymous Mode (Hide dollar PnL, show R only)",
-    "copy_summary": "Copy Summary (Discord/Telegram)",
-    "copied": "Copied!",
-    "close": "Close"
-  },
   "QuickLog": {
     "modal_title": "Fast Trade Log",
     "account_label": "Account",
@@ -953,22 +942,6 @@
     "aria_nav": "Mobile navigation",
     "aria_quick_log": "Quick log trade"
   },
-  "JournalCards": {
-    "view_table": "Detailed Table",
-    "view_cards": "Visual Cards",
-    "view_details": "Details",
-    "edit_trade": "Edit",
-    "delete_trade": "Delete",
-    "share_trade": "Share",
-    "no_screenshot": "No chart screenshot",
-    "click_to_zoom": "Click to expand chart",
-    "setup_unspecified": "General Trade",
-    "confirmDelete": "Delete this trade?",
-    "cancel": "Cancel",
-    "delete": "Delete",
-    "expandedChartAlt": "Expanded trade chart",
-    "closeLightbox": "Close image preview"
-  },
   "VisualRR": {
     "title": "Risk / Reward Architecture",
     "risk_box": "1R Risk Box",
@@ -978,41 +951,12 @@
     "quality_good": "Solid Target (1.5R - 2.0R)",
     "quality_suboptimal": "Sub-optimal (< 1.5R)",
     "quality_loss": "Risk Contained (-1.0R)",
-    "tab_metrics": "Execution Metrics",
-    "tab_market_chart": "Market Chart (TradingView)",
-    "chart_unavailable": "Interactive chart unavailable offline.",
-    "tradingview_link": "TradingView: {symbol}",
     "quality_break_even": "Break Even (0.00R)"
-  },
-  "MatrixAnalytics": {
-    "section_title": "Deep Correlation Matrix",
-    "section_subtitle": "Cross-intersect setups, market sessions, hours, and mindset to find your true mathematical edge",
-    "tab_setup_session": "Setup × Session",
-    "tab_day_hour": "Day × Hour Heatmap",
-    "tab_emotion_expectancy": "Emotion × Expectancy",
-    "metric_label": "Cell Metric",
-    "metric_winrate": "Winrate (%)",
-    "metric_pnl": "Net PnL ($)",
-    "metric_r": "Total R (Multiple)",
-    "metric_count": "Trade Count",
-    "setup_col": "Strategy Setup",
-    "total_col": "Total",
-    "hour_block_utc": "Hour Block (UTC)",
-    "calm_vs_emotional": "Discipline Advantage: Calm vs Emotional Execution",
-    "calm_desc": "When executing with a Calm mindset, your average R is {calmR}R (Winrate {calmWr}%). When trading on FOMO/Revenge, your average R is {emotionalR}R (Winrate {emotionalWr}%).",
-    "edge_delta": "Mental Edge Advantage: +{delta}R per trade",
-    "no_data": "No trade data available for this timeframe.",
-    "drilldown_title": "Filtered Trades",
-    "drilldown_close": "Close"
   },
   "Screenshots": {
     "loadError": "Could not load image",
     "signing": "Loading secure image...",
     "retry": "Retry",
-    "shareDownloaded": "Share card PNG downloaded",
-    "downloadPng": "Download PNG",
-    "shareExportFailed": "Could not export the share card",
-    "shareImageSkipped": "Chart image unavailable - exported card without it",
     "chartAlt": "Trade chart"
   },
   "Auth": {
@@ -1122,11 +1066,6 @@
     "failed": "{count} file(s) could not be deleted.",
     "scanError": "Scan cancelled: data could not be verified. Nothing was deleted.",
     "queueRetried": "Cleaned up {count} leftover screenshot(s)."
-  },
-  "Presets": {
-    "source": "Source",
-    "recordedOn": "Recorded {date}",
-    "unverified": "Reference source - not verified"
   },
   "Draft": {
     "quotaImageKept": "Browser storage is full: the screenshot is kept for this session only. Your text draft was saved.",

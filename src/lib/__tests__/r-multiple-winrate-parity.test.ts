@@ -3,7 +3,6 @@ import type { Trade } from "@/store/useTradeStore";
 import { avgR, countUnratedForR, expectancy, profitFactor, winRate } from "@/lib/stats";
 import { aggregateTradingHabits } from "@/lib/aiCoachAggregator";
 import { calculateExtendedStats, calculateMistakeLeakage } from "@/lib/analyticsMath";
-import { calculateSetupSessionMatrix } from "@/lib/matrixAnalytics";
 
 // One win-rate (break-even excluded) and one avgR (unrated excluded) across consumers (P3-AC2).
 function trade(i: number, pnl: number, riskAmount: number | null, extra: Partial<Trade> = {}): Trade {
@@ -85,11 +84,5 @@ describe("r-multiple-winrate-parity (consumers)", () => {
     const tagged = trades.filter((t) => t.mistake === "Moved SL");
     const item = calculateMistakeLeakage(trades).leakageList.find((x) => x.mistake === "Moved SL");
     expect(item?.winRate).toBe(Math.round(winRate(tagged)));
-  });
-
-  it("matrixAnalytics cells use the same win rate and avgR", () => {
-    const m = calculateSetupSessionMatrix(trades);
-    expect(m.grandTotal.winRate).toBe(Math.round(libWin));
-    expect(m.grandTotal.avgR).toBe(round2(libAvgR as number));
   });
 });

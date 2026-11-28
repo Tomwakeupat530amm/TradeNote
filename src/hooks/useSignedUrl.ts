@@ -96,12 +96,6 @@ export function getSignedUrl(path: string): Promise<string> {
   return promise;
 }
 
-/** Warm the cache for a list (e.g. Journal page) with a single batched request. */
-export function prefetchSignedUrls(paths: Array<string | null | undefined>): void {
-  const unique = Array.from(new Set(paths.filter((p): p is string => typeof p === 'string' && p.length > 0)));
-  unique.forEach(p => { getSignedUrl(p).catch(() => undefined); });
-}
-
 /** Read the current cached URL synchronously (no network). */
 function readCached(path: string | null): string | null {
   if (!path) return null;

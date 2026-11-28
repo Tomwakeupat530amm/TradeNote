@@ -56,7 +56,6 @@ const L3_L4_FILES = [
   "src/components/MobileBottomNav.tsx",
   "src/components/TradeDetailsModal.tsx",
   "src/components/VisualRRBox.tsx",
-  "src/components/TradingViewMiniChart.tsx",
   "src/components/TradeViewDetails.tsx",
   "src/components/TradeEditForm.tsx",
   "src/components/TimezoneSuggestionBanner.tsx",
@@ -89,7 +88,7 @@ describe("L3/L4 components resolve every static t() key in both locales", () => 
 describe("messages EN/VI parity", () => {
   it("en and vi have exactly the same keys", () => {
     const [en, vi] = LOCALES.map((loc) => flatten(load(loc)).map(([k]) => k).sort());
-    expect(en.length).toBeGreaterThan(1000);
+    expect(en.length).toBeGreaterThan(800);
     expect(vi).toEqual(en);
   });
 });

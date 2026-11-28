@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { Trade } from "@/store/useTradeStore";
-import { Edit2, Trash2, ZoomIn, Image as ImageIcon, Share2, LineChart } from "lucide-react";
+import { Edit2, Trash2, ZoomIn, Image as ImageIcon } from "lucide-react";
 import clsx from "clsx";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { useTranslations } from "next-intl";
-import { ShareTradeModal } from "./ShareTradeModal";
 import { VisualRRBox } from "./VisualRRBox";
-import { TradingViewMiniChart } from "./TradingViewMiniChart";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
 import { EstimatedRiskBadge } from "./EstimatedRiskBadge";
 import { UNRATED } from "@/lib/psychology";
@@ -25,14 +22,11 @@ interface TradeViewDetailsProps {
 
 export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason, onClose, setZoomImageSrc }: TradeViewDetailsProps) {
   const t = useTranslations("TradeDetailsModal");
-  const tVisual = useTranslations("VisualRR");
   const tShot = useTranslations("Screenshots");
   const tRisk = useTranslations("Risk");
   const screenshotPath = trade.screenshotPath ?? null;
   const signedShot = useSignedUrl(screenshotPath);
   const tTag = useTagTranslation();
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [mediaTab, setMediaTab] = useState<"screenshot" | "chart">("screenshot");
 
   return (
     <>
@@ -142,75 +136,45 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
           </div>
         </div>
 
-        {/* Right side: Screenshot or Market Chart & Visual R:R Box */}
+        {/* Right side: Screenshot & Visual R:R Box */}
         <div className="md:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-gray-400">{t("screenshot")}</h4>
-            <div className="flex items-center bg-gray-950 border border-white/10 rounded-xl p-1 text-xs font-semibold">
+          <h4 className="text-sm font-bold text-gray-400">{t("screenshot")}</h4>
+
+          {screenshotPath && !signedShot.url ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-800 aspect-video bg-black text-sm text-gray-400">
+              {signedShot.error ? (
+                <>
+                  <span className="text-rose-300">{tShot("loadError")}</span>
+                  <button type="button" onClick={signedShot.retry} className="underline text-emerald-300 text-xs">
+                    {tShot("retry")}
+                  </button>
+                </>
+              ) : (
+                <span className="animate-pulse">{tShot("signing")}</span>
+              )}
+            </div>
+          ) : screenshotPath && signedShot.url ? (
+            <div className="relative group rounded-xl overflow-hidden border border-gray-800 aspect-video bg-black flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={signedShot.url}
+                alt={t("screenshot_alt")}
+                className="w-full h-full object-contain cursor-zoom-in"
+                onClick={() => setZoomImageSrc(signedShot.url)}
+              />
               <button
                 type="button"
-                onClick={() => setMediaTab("screenshot")}
-                className={clsx(
-                  "flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer",
-                  mediaTab === "screenshot" ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"
-                )}
+                onClick={() => setZoomImageSrc(signedShot.url)}
+                className="absolute bottom-4 right-4 bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 transition-colors p-2 rounded-lg text-xs font-bold flex items-center gap-1 group-hover:opacity-100 opacity-0 cursor-pointer"
               >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>{t("screenshot")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMediaTab("chart")}
-                className={clsx(
-                  "flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer",
-                  mediaTab === "chart" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "text-gray-400 hover:text-white"
-                )}
-              >
-                <LineChart className="w-3.5 h-3.5" />
-                <span>{tVisual("tab_market_chart")}</span>
+                <ZoomIn className="w-3.5 h-3.5" /> {t("zoom_in")}
               </button>
             </div>
-          </div>
-
-          {mediaTab === "screenshot" ? (
-            screenshotPath && !signedShot.url ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-gray-800 aspect-video bg-black text-sm text-gray-400">
-                {signedShot.error ? (
-                  <>
-                    <span className="text-rose-300">{tShot("loadError")}</span>
-                    <button type="button" onClick={signedShot.retry} className="underline text-emerald-300 text-xs">
-                      {tShot("retry")}
-                    </button>
-                  </>
-                ) : (
-                  <span className="animate-pulse">{tShot("signing")}</span>
-                )}
-              </div>
-            ) : screenshotPath && signedShot.url ? (
-              <div className="relative group rounded-xl overflow-hidden border border-gray-800 aspect-video bg-black flex items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={signedShot.url}
-                  alt={t("screenshot_alt")}
-                  className="w-full h-full object-contain cursor-zoom-in"
-                  onClick={() => setZoomImageSrc(signedShot.url)}
-                />
-                <button
-                  type="button"
-                  onClick={() => setZoomImageSrc(signedShot.url)}
-                  className="absolute bottom-4 right-4 bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 transition-colors p-2 rounded-lg text-xs font-bold flex items-center gap-1 group-hover:opacity-100 opacity-0 cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" /> {t("zoom_in")}
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-800/80 aspect-video bg-gray-950/20 text-gray-500 text-sm">
-                <ImageIcon className="w-8 h-8 mb-2 text-gray-600" />
-                {t("no_screenshot")}
-              </div>
-            )
           ) : (
-            <TradingViewMiniChart asset={trade.asset} />
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-800/80 aspect-video bg-gray-950/20 text-gray-500 text-sm">
+              <ImageIcon className="w-8 h-8 mb-2 text-gray-600" />
+              {t("no_screenshot")}
+            </div>
           )}
 
           {/* Visual R:R Ratio Architecture */}
@@ -237,14 +201,6 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
 
         <div className="flex items-center gap-3">
           <button
-            type="button"
-            onClick={() => setIsShareModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/30 px-4 py-2 text-sm font-bold text-indigo-400 hover:bg-indigo-600 hover:text-white shadow-[0_0_15px_rgba(99,102,241,0.15)] transition-all"
-          >
-            <Share2 className="w-4 h-4" />
-            {t("share")}
-          </button>
-          <button
             onClick={onClose}
             className="text-sm font-semibold text-gray-400 hover:text-white px-4 py-2"
           >
@@ -259,12 +215,6 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
           </button>
         </div>
       </div>
-
-      <ShareTradeModal
-        isOpen={isShareModalOpen}
-        onClose={() => setIsShareModalOpen(false)}
-        trade={trade}
-      />
     </>
   );
 }

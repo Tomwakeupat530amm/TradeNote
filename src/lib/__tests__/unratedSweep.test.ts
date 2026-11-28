@@ -1,14 +1,12 @@
 /**
  * P4-AC5 (E2-v3 / E3-v3 / E4b): the UNRATED sentinel never counts as a real choice.
- * Specs: analytics-excludes-unrated, unrated-sentinel-sweep, matrix/analytics winrate-skips-unrated.
+ * Specs: analytics-excludes-unrated, unrated-sentinel-sweep, analytics winrate-skips-unrated.
  */
 import { describe, it, expect } from "vitest";
 import { UNRATED, isRated, isReservedTagName } from "@/lib/psychology";
 import { calculateEmotionBreakdown, calculateMistakeLeakage } from "@/lib/analyticsMath";
-import { calculateEmotionExpectancyMatrix } from "@/lib/matrixAnalytics";
 import { aggregateTradingHabits } from "@/lib/aiCoachAggregator";
 import { aiCoachPayloadSchema } from "@/lib/aiCoachSchema";
-import { winRate } from "@/lib/stats";
 import type { Trade } from "@/store/useTradeStore";
 
 let seq = 0;
@@ -64,21 +62,6 @@ describe("analytics-excludes-unrated", () => {
     expect(r.calm.winRate).toBe(50);
     expect(r.calm.netPnl).toBe(50);
     expect(r.emotional.totalTrades).toBe(1);
-  });
-
-  it("emotion matrix: no 'Calm' row from missing emotions; unratedCount reported; win rate from the rated sample", () => {
-    const trades = [
-      trade({ emotion: "Calm", pnl: 100 }),
-      trade({ emotion: "Calm", pnl: -100 }),
-      trade({ emotion: UNRATED, pnl: 500 }),
-      trade({ emotion: "", pnl: 500 }),
-    ];
-    const m = calculateEmotionExpectancyMatrix(trades);
-    expect(m.unratedCount).toBe(2);
-    const calm = m.items.find((i) => i.emotion === "Calm");
-    expect(calm?.count).toBe(2);
-    expect(calm?.winRate).toBe(Math.round(winRate(trades.slice(0, 2))));
-    expect(m.items.some((i) => i.emotion === UNRATED || i.emotion === "")).toBe(false);
   });
 
   it("mistake leakage ignores UNRATED (no 'Unrated' costliest mistake)", () => {

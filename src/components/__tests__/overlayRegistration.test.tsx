@@ -49,10 +49,8 @@ describe("useFormOverlayRegistration: per-instance ids", () => {
 describe("hotkey-n static wiring: every modal overlay registers", () => {
   const cases: Array<[string, string]> = [
     ["components/TradeDetailsModal.tsx", 'useFormOverlayRegistration("trade-details", isOpen && !!trade)'],
-    ["components/ShareTradeModal.tsx", 'useFormOverlayRegistration("share-trade", isOpen && !!trade)'],
     ["components/AICoachModal.tsx", 'useFormOverlayRegistration("ai-coach", isOpen)'],
-    ["components/TradeCardsView.tsx", 'useFormOverlayRegistration("cards-lightbox", !!lightboxSrc)'],
-    ["components/MatrixCorrelationAnalytics.tsx", 'useFormOverlayRegistration("matrix-drilldown", !!selectedCell)'],
+    ["app/[locale]/journal/page.tsx", 'useFormOverlayRegistration("journal-delete", pendingDelete !== null)'],
   ];
   it.each(cases)("%s registers its overlay", (file, call) => {
     expect(src(file)).toContain(call);

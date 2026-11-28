@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Account } from "@/store/useAccountStore";
-import { PROP_FIRM_PRESETS } from "@/lib/propPresets";
 import {
   DEFAULT_DRAWDOWN_MODE,
   resolveDrawdownMode,
@@ -92,8 +91,20 @@ describe("drawdown-default-parity", () => {
     expect(resolveDrawdownMode(null)).toBe("Intraday");
   });
   it("a preset EOD rules object stays EOD (no preset lookup)", () => {
-    const eod = PROP_FIRM_PRESETS.find((p) => p.rules.drawdownMode === "End of Day");
-    expect(eod).toBeDefined();
-    expect(resolveDrawdownMode({ ...golden.account, rules: { ...eod!.rules } })).toBe("End of Day");
+    const rules = {
+      trailingMaxDrawdown: 3000,
+      drawdownMode: "End of Day" as const,
+      maxDailyLoss: 2000,
+      maxDailyLossType: "$" as const,
+      profitTarget: 6000,
+      maxPositions: 10,
+      consistencyPercent: 50,
+      defaultRiskType: "$" as const,
+      defaultRiskValue: 250,
+      riskBase: "drawdown" as const,
+      enableHardStop: true,
+      dailyLossAlertThreshold: 80,
+    };
+    expect(resolveDrawdownMode({ ...golden.account, rules })).toBe("End of Day");
   });
 });

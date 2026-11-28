@@ -52,12 +52,6 @@
       "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
     },
     {
-      "file": "src/components/TradeCardsView.tsx",
-      "kind": "en",
-      "contains": "conf",
-      "reason": "abbreviation \"conf\" (confluences) kept identical in EN and VI"
-    },
-    {
       "file": "src/components/TradeSlideOverDrawer.tsx",
       "kind": "en",
       "contains": "BTCUSDT, EURUSD",
@@ -117,16 +111,6 @@
       "kind": "en",
       "contains": "Zen Shield",
       "reason": "product label \"Zen Shield\" kept identical in EN and VI; runner section 'Header preserves Zen Shield' asserts the literal (L3 G2: other Header strings moved to keys)"
-    },
-    {
-      "file": "src/components/MatrixCorrelationAnalytics.tsx",
-      "kind": "en",
-      "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
-    },
-    {
-      "file": "src/components/ShareTradeModal.tsx",
-      "kind": "en",
-      "reason": "hard-coded English outside the P7 screens (QuickLog, Drawer, Cockpit, CardsView, layout metadata); deferred, K5 backlog i18n-english-residual_NOTE_29-10-26.md"
     },
     {
       "file": "src/components/Sidebar.tsx",

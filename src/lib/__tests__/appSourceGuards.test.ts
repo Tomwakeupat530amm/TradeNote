@@ -38,7 +38,6 @@ it("E21(i): useSignedUrl batches via createSignedUrls with in-memory cache only 
   assert.ok(code.includes('createSignedUrls('), "must batch with createSignedUrls");
   assert.ok(code.includes('SIGNED_URL_TTL_SECONDS'), "must use 1h TTL constant");
   assert.ok(code.includes('new Map'), "must cache in memory");
-  assert.ok(code.includes('export function prefetchSignedUrls'), "must export prefetchSignedUrls");
 });
 
 it("53a: supabase-js is imported only at the allowed sites", () => {
@@ -55,7 +54,7 @@ it("53b: createClient( only in supabase.ts and the AI route", () => {
 });
 
 it("fetch( call sites are allow-listed; /api/ai-coach only from AICoachModal", () => {
-  const allowed = ["src/app/api/ai-coach/route.ts", "src/components/AICoachModal.tsx", "src/components/ShareTradeModal.tsx", "src/lib/imageCompressor.ts"];
+  const allowed = ["src/app/api/ai-coach/route.ts", "src/components/AICoachModal.tsx", "src/lib/imageCompressor.ts"];
   const sites = s53Src.filter((f) => /(?<![\w.])fetch\(/.test(read(f)));
   assert.deepStrictEqual(sites.filter((f) => !allowed.includes(f)), []);
   assert.deepStrictEqual(s53Src.filter((f) => read(f).includes('fetch("/api/ai-coach"')), ["src/components/AICoachModal.tsx"]);

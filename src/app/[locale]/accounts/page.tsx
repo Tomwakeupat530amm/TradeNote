@@ -2,10 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useAccountStore, Account } from "@/store/useAccountStore";
-import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Sparkles, Cpu } from "lucide-react";
+import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Cpu } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
-import { PROP_FIRM_PRESETS, PropFirmPreset } from "@/lib/propPresets";
 import { DEFAULT_DRAWDOWN_MODE, type DrawdownMode } from "@/lib/propRisk";
 import { isValidTimeZone } from "@/lib/tradingDay";
 import { Link } from "@/i18n/routing";
@@ -31,7 +30,6 @@ export default function AccountsPage() {
   const locale = useLocale();
   const tRisk = useTranslations("Risk");
   const tHardStop = useTranslations("HardStop");
-  const tPresets = useTranslations("Presets");
   const estimatedCounts = useEstimatedRiskCounts(accounts.map((a) => a.id));
   const totalEstimated = Object.values(estimatedCounts).reduce((sum, n) => sum + n, 0);
 
@@ -79,26 +77,6 @@ export default function AccountsPage() {
     setDailyLossAlertThreshold("80");
     setEditingAccountId(null);
     setIsAdding(true);
-  };
-
-  const handleApplyPreset = (preset: PropFirmPreset) => {
-    setName(preset.label);
-    setPlatform(preset.firmName);
-    setInitialBalance(preset.accountSize.toString());
-    setStatus("Challenge");
-    setTrailingMaxDrawdown(preset.rules.trailingMaxDrawdown.toString());
-    setDrawdownMode(preset.rules.drawdownMode || DEFAULT_DRAWDOWN_MODE);
-    setProfitTarget(preset.rules.profitTarget?.toString() || "");
-    setMaxPositions(preset.rules.maxPositions?.toString() || "10");
-    setConsistencyPercent(preset.rules.consistencyPercent?.toString() || "");
-    setMaxDailyLoss(preset.rules.maxDailyLoss?.toString() || "");
-    setMaxDailyLossType(preset.rules.maxDailyLossType || "$");
-    setDefaultRiskType(preset.rules.defaultRiskType || "$");
-    setDefaultRiskValue(preset.rules.defaultRiskValue?.toString() || "150");
-    setRiskBase(preset.rules.riskBase || "drawdown");
-    setEnableHardStop(preset.rules.enableHardStop ?? false);
-    setDailyLossAlertThreshold(preset.rules.dailyLossAlertThreshold?.toString() || "80");
-    toast.success(t('preset_applied_toast', { preset: preset.label }));
   };
 
   const closeDelete = () => {
@@ -240,51 +218,6 @@ export default function AccountsPage() {
       {isAdding && (
         <form onSubmit={handleSave} className="bg-gray-900 shadow-sm ring-1 ring-gray-800 sm:rounded-xl p-6">
           <h3 className="text-lg font-medium leading-6 text-white mb-4">{editingAccountId ? t('edit_account') : t('add_new_account')}</h3>
-
-          {/* 1-Click Prop Firm Presets */}
-          {!editingAccountId && (
-            <div className="mb-6 p-4 rounded-xl bg-gray-950/70 border border-white/10">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  {t('presets_title')}
-                </span>
-                <span className="text-[11px] text-gray-400">{t('presets_desc')}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {PROP_FIRM_PRESETS.map((preset) => (
-                  <div key={preset.id} className="flex flex-col gap-1" data-testid={`preset-${preset.id}`}>
-                    <button
-                      type="button"
-                      onClick={() => handleApplyPreset(preset)}
-                      className={clsx(
-                        "px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all hover:scale-[1.02] active:scale-[0.98]",
-                        preset.badgeColor
-                      )}
-                    >
-                      {preset.id === 'personal-standard' ? t('preset_personal') : preset.label}
-                    </button>
-                    <div className="flex flex-wrap items-center gap-x-1.5 text-[10px] text-gray-500">
-                      {preset.source && (
-                        <a
-                          href={preset.source}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline hover:text-gray-300"
-                        >
-                          {tPresets('source')}
-                        </a>
-                      )}
-                      <span>{tPresets('recordedOn', { date: preset.effectiveDate })}</span>
-                      {!preset.verified && (
-                        <span className="text-amber-400/80">{tPresets('unverified')}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
           <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
             <div className="sm:col-span-2">
               <label htmlFor="name" className="block text-sm font-medium leading-6 text-white">{t('account_name_label')}</label>

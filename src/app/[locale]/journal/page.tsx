@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/routing";
 import { useTradeStore, Trade, HardStopError } from "@/store/useTradeStore";
@@ -17,9 +17,9 @@ import TradeDetailsModal from "@/components/TradeDetailsModal";
 import { EmptyState } from "@/components/EmptyState";
 import { JournalCalendarView } from "@/components/JournalCalendarView";
 import { TradeSlideOverDrawer } from "@/components/TradeSlideOverDrawer";
-import { TradeCardsView } from "@/components/TradeCardsView";
-import { ShareTradeModal } from "@/components/ShareTradeModal";
-import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, RotateCcw, AlertTriangle, Lock, LayoutList, LayoutGrid, Edit3, Image as ImageIcon, FileText } from "lucide-react";
+import { Button, Modal } from "@/components/ui";
+import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
+import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, RotateCcw, AlertTriangle, Lock, Edit3, Image as ImageIcon, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -40,7 +40,6 @@ function JournalContent() {
   const { fetchPreferences } = usePreferenceStore();
   const [isAdding, setIsAdding] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "calendar">("table");
-  const [layoutMode, setLayoutMode] = useState<"table" | "cards">("table");
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<Date | null>(null);
 
@@ -50,37 +49,18 @@ function JournalContent() {
   // snapshot cũ trỏ tới file đã bị GC xóa (P1 EVL F1).
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
   const [tradeToEdit, setTradeToEdit] = useState<Trade | null>(null);
-  const [tradeToShare, setTradeToShare] = useState<Trade | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Trade | null>(null);
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  useFormOverlayRegistration("journal-delete", pendingDelete !== null);
   const [initialTradeData, setInitialTradeData] = useState<Partial<Trade> | undefined>(undefined);
 
   const t = useTranslations("Journal");
-  const tCards = useTranslations("JournalCards");
+  const tCommon = useTranslations("Common");
   const tTag = useTagTranslation();
   const tHardStop = useTranslations("HardStop");
   const hardStop = useHardStop();
   const tradingDay = useTradingDay();
-
-  // Load layout preference from localStorage
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("tradenote_journal_view_layout");
-        if (saved === "cards" || saved === "table") {
-          setLayoutMode(saved);
-        } else if (window.innerWidth < 768) {
-          setLayoutMode("cards");
-        }
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleLayoutChange = (mode: "table" | "cards") => {
-    setLayoutMode(mode);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("tradenote_journal_view_layout", mode);
-    }
-  };
 
   const searchParams = useSearchParams();
   const tRisk = useTranslations("Risk");
@@ -163,6 +143,7 @@ function JournalContent() {
   }
 
   const totalPages = Math.max(1, Math.ceil(filteredTrades.length / pageSize));
+  if (currentPage > totalPages) setCurrentPage(totalPages);
   const paginatedTrades = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredTrades.slice(start, start + pageSize);
@@ -228,6 +209,7 @@ function JournalContent() {
   }, [searchParams]);
 
   const handleDelete = async (id: string) => {
+    setDeletingIds(ids => new Set(ids).add(id));
     try {
       await deleteTrade(id);
       toast.success(t('trade_deleted'));
@@ -237,6 +219,12 @@ function JournalContent() {
       } else {
         toast.error(t('failed_to_delete'));
       }
+    } finally {
+      setDeletingIds(ids => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
@@ -447,34 +435,6 @@ function JournalContent() {
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              {/* Layout Mode Switcher (Table vs Cards) */}
-              <div className="flex items-center rounded-xl bg-gray-950/80 border border-white/10 p-0.5 shrink-0 self-start md:self-auto">
-                <button
-                  type="button"
-                  onClick={() => handleLayoutChange("table")}
-                  className={clsx(
-                    "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                    layoutMode === "table" ? "bg-white/10 text-white shadow-sm" : "text-gray-400 hover:text-white"
-                  )}
-                  title={tCards("view_table")}
-                >
-                  <LayoutList className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">{tCards("view_table")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLayoutChange("cards")}
-                  className={clsx(
-                    "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                    layoutMode === "cards" ? "bg-white/10 text-white shadow-sm" : "text-gray-400 hover:text-white"
-                  )}
-                  title={tCards("view_cards")}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">{tCards("view_cards")}</span>
-                </button>
-              </div>
-
               {/* Reset Button */}
               {hasActiveFilters && (
                 <button
@@ -534,23 +494,11 @@ function JournalContent() {
                 onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
                 onSwitchToTable={() => setViewMode("table")}
               />
-            ) : layoutMode === "cards" ? (
-              /* Visual Cards Grid Mode (All Screen Sizes) */
-              <TradeCardsView
-                trades={paginatedTrades}
-                onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
-                onEditTrade={(trade) => {
-                  setTradeToEdit(trade);
-                  setIsAdding(true);
-                }}
-                onDeleteTrade={(id) => handleDelete(id)}
-                onShareTrade={(trade) => setTradeToShare(trade)}
-              />
             ) : (
-              /* Compact Desktop Table (4 Columns Pure, No Horizontal Scroll) */
+              /* Compact 4-column table; scrolls horizontally on small screens */
               <>
-                <div className="hidden md:block bg-gray-900/40 backdrop-blur-md rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
-                  <table className="table-fixed w-full divide-y divide-white/5">
+                <div className="bg-gray-900/40 backdrop-blur-md rounded-2xl border border-white/5 overflow-x-auto shadow-2xl">
+                  <table className="table-fixed w-full min-w-[640px] divide-y divide-white/5">
                     <thead className="bg-gray-950/90 backdrop-blur-xl sticky top-0 z-20 shadow-md">
                       <tr>
                         <th scope="col" className="w-[16%] py-3 pl-5 pr-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_time_session')}</th>
@@ -597,13 +545,18 @@ function JournalContent() {
                                 {(() => {
                                   const assetStyle = getAssetBadgeStyle(trade.asset);
                                   return (
-                                    <span className={clsx(
-                                      "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-black font-mono tracking-tight border shadow-2xs",
-                                      assetStyle.bg, assetStyle.text, assetStyle.border
-                                    )}>
+                                    // No onClick: the click (mouse or keyboard) bubbles to the row, which opens details.
+                                    <button
+                                      type="button"
+                                      aria-label={t('open_trade_details', { asset: trade.asset, date: format(new Date(trade.date), "dd/MM HH:mm") })}
+                                      className={clsx(
+                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-black font-mono tracking-tight border shadow-2xs cursor-pointer",
+                                        assetStyle.bg, assetStyle.text, assetStyle.border
+                                      )}
+                                    >
                                       <span className={clsx("w-1.5 h-1.5 rounded-full shrink-0", assetStyle.dot)} />
                                       {trade.asset}
-                                    </span>
+                                    </button>
                                   );
                                 })()}
                                 <span className="text-xs font-medium text-gray-400 font-mono">({trade.lotSize}L)</span>
@@ -681,7 +634,7 @@ function JournalContent() {
                                   </span>
                                 ))}
                               </div>
-                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="flex items-center gap-1 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -690,16 +643,16 @@ function JournalContent() {
                                     setIsAdding(true);
                                   }}
                                   className="text-gray-400 hover:text-blue-400 p-1.5 hover:bg-blue-500/10 rounded-lg cursor-pointer transition-colors"
-                                  title={tCards('edit_trade')}
+                                  title={t('edit_trade')}
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
                                 <button 
                                   type="button" 
-                                  onClick={(e) => { e.stopPropagation(); handleDelete(trade.id); }} 
-                                  disabled={hardStop.isLockedDay(trade.date)}
-                                  className="text-gray-400 hover:text-red-400 p-1.5 hover:bg-red-500/10 rounded-lg cursor-pointer transition-colors"
-                                  title={t('delete_trade_tip')}
+                                  onClick={(e) => { e.stopPropagation(); setPendingDelete(trade); }} 
+                                  disabled={hardStop.isLockedDay(trade.date) || deletingIds.has(trade.id)}
+                                  className="text-gray-400 hover:text-red-400 p-1.5 hover:bg-red-500/10 rounded-lg cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title={hardStop.isLockedDay(trade.date) ? tHardStop('deleteBlocked') : t('delete_trade_tip')}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -712,20 +665,6 @@ function JournalContent() {
                       </AnimatePresence>
                     </tbody>
                   </table>
-                </div>
-
-                {/* Mobile Fallback in Table View */}
-                <div className="md:hidden">
-                  <TradeCardsView
-                    trades={paginatedTrades}
-                    onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
-                    onEditTrade={(trade) => {
-                      setTradeToEdit(trade);
-                      setIsAdding(true);
-                    }}
-                    onDeleteTrade={(id) => handleDelete(id)}
-                    onShareTrade={(trade) => setTradeToShare(trade)}
-                  />
                 </div>
               </>
             )}
@@ -773,10 +712,30 @@ function JournalContent() {
         trade={selectedTrade}
       />
 
-      <ShareTradeModal
-        isOpen={tradeToShare !== null}
-        onClose={() => setTradeToShare(null)}
-        trade={tradeToShare}
+      <Modal
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        role="alertdialog"
+        size="sm"
+        initialFocusRef={cancelDeleteRef}
+        title={tCommon('confirm_delete')}
+        description={pendingDelete ? `${pendingDelete.asset} · ${format(new Date(pendingDelete.date), "dd/MM/yyyy HH:mm")}` : undefined}
+        footer={
+          <>
+            <Button ref={cancelDeleteRef} onClick={() => setPendingDelete(null)}>
+              {tCommon('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (pendingDelete) handleDelete(pendingDelete.id);
+                setPendingDelete(null);
+              }}
+            >
+              {tCommon('delete')}
+            </Button>
+          </>
+        }
       />
     </div>
   );

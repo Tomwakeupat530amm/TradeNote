@@ -42,7 +42,6 @@ import {
   calculateEmotionBreakdown
 } from "@/lib/analyticsMath";
 import { detectSession } from "@/lib/sessionUtils";
-import { MatrixCorrelationAnalytics } from "@/components/MatrixCorrelationAnalytics";
 import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
@@ -844,11 +843,6 @@ export default function AnalyticsPage() {
               )}
             </motion.div>
           </div>
-
-          {/* 6. Deep Correlation Matrix Section */}
-          <motion.div variants={itemVariants} className="mt-8">
-            <MatrixCorrelationAnalytics trades={accountTrades} />
-          </motion.div>
         </motion.div>
       )}
 

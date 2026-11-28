@@ -169,6 +169,8 @@
     "drawdown_bullets": "Theo drawdown:"
   },
   "Journal": {
+    "edit_trade": "Sửa",
+    "open_trade_details": "Mở chi tiết lệnh: {asset}, {date}",
     "title": "Nhật ký Giao dịch",
     "subtitle": "Ghi chép, đánh giá và phân tích các giao dịch của bạn.",
     "log_trade": "Ghi Giao dịch",
@@ -338,12 +340,8 @@
     "default_risk_display": "1R Mặc định",
     "no_accounts": "Chưa có tài khoản nào",
     "get_started_new_account": "Bắt đầu bằng cách tạo một tài khoản mới.",
-    "preset_applied_toast": "Đã tự động áp dụng thông số quỹ {preset}!",
-    "preset_personal": "Tài Khoản Cá Nhân",
     "header_title": "Tài Khoản & Luật Quỹ (Prop Firm)",
     "link_simulator": "Mô Phỏng Quỹ (Simulator)",
-    "presets_title": "Mẫu Quỹ 1-Chạm (1-Click Prop Presets)",
-    "presets_desc": "Tự động điền đầy đủ 100% luật & thông số quỹ",
     "risk_1r_target": "Mức Rủi Ro 1R Mặc Định (1R Risk Target)",
     "risk_1r_desc": "Quyết định số viên đạn (lệnh chịu lỗ) trước khi chạm vi phạm quỹ",
     "risk_base_label": "Gốc Tính Rủi Ro (Risk Base)",
@@ -505,7 +503,6 @@
     "r_multiple": "Hệ số R-Multiple",
     "session": "Phiên Giao Dịch",
     "risk_amount": "Mức Rủi Ro ($)",
-    "share": "Chia sẻ",
     "clipboard_pasted": "Đã dán & nén ảnh chụp màn hình (tiết kiệm {ratio}%)!",
     "drag_drop_hint": "Kéo thả ảnh vào đây hoặc bấm Ctrl + V",
     "drop_active": "Thả tay để tải ảnh lên",
@@ -860,14 +857,6 @@
       "AI_UNAVAILABLE": "AI Coach tạm thời không khả dụng. Vui lòng thử lại sau ít phút."
     }
   },
-  "ShareModal": {
-    "title": "Chia Sẻ Thẻ Lệnh",
-    "subtitle": "Xuất thông tin giao dịch để đăng tải hoặc trao đổi",
-    "anon_mode": "Chế độ ẩn danh (Ẩn số tiền $, chỉ hiện R)",
-    "copy_summary": "Copy Tóm Tắt (Discord/Tele)",
-    "copied": "Đã sao chép!",
-    "close": "Đóng"
-  },
   "QuickLog": {
     "modal_title": "Ghi Lệnh Siêu Tốc",
     "account_label": "Tài khoản",
@@ -953,22 +942,6 @@
     "aria_nav": "Điều hướng di động",
     "aria_quick_log": "Ghi lệnh nhanh"
   },
-  "JournalCards": {
-    "view_table": "Bảng Chi Tiết",
-    "view_cards": "Dạng Thẻ Gọn",
-    "view_details": "Chi tiết",
-    "edit_trade": "Sửa",
-    "delete_trade": "Xóa",
-    "share_trade": "Chia sẻ",
-    "no_screenshot": "Chưa có ảnh chart",
-    "click_to_zoom": "Bấm để phóng to chart",
-    "setup_unspecified": "Chung",
-    "confirmDelete": "Xác nhận xóa?",
-    "cancel": "Hủy",
-    "delete": "Xóa",
-    "expandedChartAlt": "Biểu đồ giao dịch phóng to",
-    "closeLightbox": "Đóng xem ảnh"
-  },
   "VisualRR": {
     "title": "Cấu Trúc Tỷ Lệ Rủi Ro / Lợi Nhuận",
     "risk_box": "Hộp Rủi Ro 1R",
@@ -978,41 +951,12 @@
     "quality_good": "Đạt Tiêu Chuẩn (1.5R - 2.0R)",
     "quality_suboptimal": "Dưới Chuẩn (< 1.5R)",
     "quality_loss": "Rủi Ro Kiểm Soát (-1.0R)",
-    "tab_metrics": "Thông Số Thực Thi",
-    "tab_market_chart": "Biểu Đồ Thị Trường (TradingView)",
-    "chart_unavailable": "Biểu đồ trực tiếp không khả dụng ngoại tuyến.",
-    "tradingview_link": "TradingView: {symbol}",
     "quality_break_even": "Hòa vốn (0.00R)"
-  },
-  "MatrixAnalytics": {
-    "section_title": "Ma Trận Tương Quan Đa Chiều",
-    "section_subtitle": "Giao thoa giữa chiến lược, phiên giao dịch, khung giờ và tâm thế để tìm ra lợi thế toán học thực sự",
-    "tab_setup_session": "Chiến Lược × Phiên",
-    "tab_day_hour": "Thứ × Giờ Heatmap (UTC)",
-    "tab_emotion_expectancy": "Cảm Xúc × Kỳ Vọng Lợi Nhuận",
-    "metric_label": "Chỉ Số Ô",
-    "metric_winrate": "Tỷ Lệ Thắng (%)",
-    "metric_pnl": "PnL Ròng ($)",
-    "metric_r": "Tổng Số R (Multiple)",
-    "metric_count": "Số Lượng Lệnh",
-    "setup_col": "Chiến Lược",
-    "total_col": "Tổng",
-    "hour_block_utc": "Khung Giờ (UTC)",
-    "calm_vs_emotional": "Lợi Thế Kỷ Luật: Tâm Thế Bình Tĩnh vs Cảm Xúc Tiêu Cực",
-    "calm_desc": "Khi thực thi với tâm thế Bình Tĩnh, R trung bình của bạn là {calmR}R (Tỷ lệ thắng {calmWr}%). Khi giao dịch do FOMO/Trả thù, R trung bình là {emotionalR}R (Tỷ lệ thắng {emotionalWr}%).",
-    "edge_delta": "Chênh lệch lợi thế tâm lý: +{delta}R mỗi lệnh",
-    "no_data": "Chưa có đủ dữ liệu giao dịch cho khung thời gian này.",
-    "drilldown_title": "Danh Sách Lệnh Phù Hợp",
-    "drilldown_close": "Đóng"
   },
   "Screenshots": {
     "loadError": "Không tải được ảnh",
     "signing": "Đang tải ảnh bảo mật...",
     "retry": "Thử lại",
-    "shareDownloaded": "Đã tải ảnh PNG thẻ chia sẻ",
-    "downloadPng": "Tải PNG",
-    "shareExportFailed": "Không xuất được thẻ chia sẻ",
-    "shareImageSkipped": "Không tải được ảnh chart - đã xuất thẻ không kèm ảnh",
     "chartAlt": "Biểu đồ giao dịch"
   },
   "Auth": {
@@ -1122,11 +1066,6 @@
     "failed": "Không xóa được {count} tệp.",
     "scanError": "Đã hủy quét: không xác minh được dữ liệu. Không có gì bị xóa.",
     "queueRetried": "Đã dọn {count} ảnh còn sót."
-  },
-  "Presets": {
-    "source": "Nguồn",
-    "recordedOn": "Ghi nhận {date}",
-    "unverified": "Nguồn tham khảo - chưa kiểm tra"
   },
   "Draft": {
     "quotaImageKept": "Bộ nhớ trình duyệt đã đầy: ảnh chỉ được giữ trong phiên này. Phần chữ của bản nháp đã được lưu.",
