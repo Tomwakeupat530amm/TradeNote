@@ -21,7 +21,7 @@ export const AI_COACH_LIMITS = {
 } as const;
 
 /** The only error codes the route may return. */
-export const AI_COACH_ERROR_CODES = ["UNAUTHORIZED", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"] as const;
+export const AI_COACH_ERROR_CODES = ["UNAUTHORIZED", "FORBIDDEN", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"] as const;
 export type AiCoachErrorCode = (typeof AI_COACH_ERROR_CODES)[number];
 
 const count = z.int().min(0).max(AI_COACH_LIMITS.maxCount);

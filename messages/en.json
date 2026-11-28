@@ -852,6 +852,7 @@
     "toast_copied": "Action rule copied to clipboard!",
     "errors": {
       "UNAUTHORIZED": "Your session has expired. Please sign in again to use AI Coach.",
+      "FORBIDDEN": "This account is not allowed to use AI Coach.",
       "INVALID_INPUT": "Your journal data could not be sent for analysis. Please reload the page and try again.",
       "RATE_LIMITED": "You have used all AI diagnostics for now. Please try again in {seconds} seconds.",
       "AI_UNAVAILABLE": "AI Coach is temporarily unavailable. Please try again in a few minutes."

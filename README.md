@@ -42,6 +42,7 @@ Biến môi trường (chỉ tên, xem `.env.example`):
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | tuỳ chọn, dự phòng cho route AI Coach |
 | `OPENROUTER_API_KEY` | khoá OpenRouter cho AI Coach (chỉ server) |
 | `OPENROUTER_MODEL` | tuỳ chọn, tên model |
+| `AI_COACH_ALLOWED_EMAILS` | chỉ server (không `NEXT_PUBLIC_`): email được dùng AI Coach, cách nhau bằng dấu phẩy, ví dụ `you@example.com`; trống hoặc không đặt là đóng. Giữ "Confirm email" bật trong Supabase Auth và đăng ký tài khoản trước rồi mới đưa email vào danh sách |
 
 Thiết lập cơ sở dữ liệu (cài mới bằng `schema.snapshot.sql`, nâng cấp bằng `patches/`): xem [`supabase/README.md`](supabase/README.md).
 
@@ -108,7 +109,7 @@ cp .env.example .env.local   # then fill in real values
 npm run dev                  # http://localhost:3000
 ```
 
-Environment variables (names only, see `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, optional fallbacks `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the AI Coach route, `OPENROUTER_API_KEY` (server only), and optional `OPENROUTER_MODEL`.
+Environment variables (names only, see `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, optional fallbacks `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the AI Coach route, `OPENROUTER_API_KEY` (server only), and optional `OPENROUTER_MODEL`. `AI_COACH_ALLOWED_EMAILS` (server only, never `NEXT_PUBLIC_`): comma-separated emails allowed to use the AI Coach, for example `you@example.com`; empty or unset means nobody. Keep "Confirm email" enabled in Supabase Auth, and register the account before listing its email.
 
 Database setup (fresh install via `schema.snapshot.sql`, upgrades via `patches/`): see [`supabase/README.md`](supabase/README.md).
 

@@ -1,12 +1,13 @@
 // test_api_coach.mjs - contract test for POST /api/ai-coach (Phase 02, A6). Hybrid gate.
 //
 // Contract (src/app/api/ai-coach/route.ts): every error body is exactly { error: CODE } with
-// CODE in UNAUTHORIZED | INVALID_INPUT | RATE_LIMITED | AI_UNAVAILABLE, and rejections happen in
-// this order: auth (401) -> byte cap 64KB (413) -> JSON + zod (400) -> DB quota (429) -> upstream.
+// CODE in UNAUTHORIZED | FORBIDDEN | INVALID_INPUT | RATE_LIMITED | AI_UNAVAILABLE, and rejections happen in
+// this order: auth (401) -> email allowlist (403) -> byte cap 64KB (413) -> JSON + zod (400) -> DB quota (429) -> upstream.
 //
 // Preconditions:
 //   - dev server running (npm run dev) at AI_COACH_BASE_URL (default http://localhost:3000)
 //   - AI_COACH_TEST_TOKEN = access token (JWT) of a THROWAWAY user, from the environment only.
+//     Its email must be in the server's AI_COACH_ALLOWED_EMAILS (else the token cases get 403).
 //     It is never printed or written to a file. Without it the token cases report SKIPPED (not a pass).
 // Flags:
 //   --allow-live   also send one VALID payload (consumes 1 quota call and may call OpenRouter).
@@ -28,7 +29,7 @@ const BASE = (process.env.AI_COACH_BASE_URL || 'http://localhost:3000').replace(
 const URL_ = `${BASE}/api/ai-coach`;
 const TOKEN = process.env.AI_COACH_TEST_TOKEN || '';
 
-const CODES = ['UNAUTHORIZED', 'INVALID_INPUT', 'RATE_LIMITED', 'AI_UNAVAILABLE'];
+const CODES = ['UNAUTHORIZED', 'FORBIDDEN', 'INVALID_INPUT', 'RATE_LIMITED', 'AI_UNAVAILABLE'];
 // Strings that must never appear in any response body.
 const LEAK_PATTERNS = [/OPENROUTER/i, /\.env/i, /sk-or-/i, /at Object\./, /SUPABASE_/i, /service_role/i, /stack/i];
 

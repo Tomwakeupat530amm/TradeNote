@@ -25,6 +25,10 @@ function errorResponse(code: AiCoachErrorCode, status: number, headers?: Record<
   return NextResponse.json({ error: code }, { status, headers });
 }
 
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 function errName(err: unknown): string {
   return err instanceof Error ? err.name : typeof err;
 }
@@ -52,6 +56,13 @@ export async function POST(req: NextRequest) {
     const { data: authData, error: authError } = await supabase.auth.getUser(token);
     if (authError || !authData?.user) {
       return errorResponse("UNAUTHORIZED", 401);
+    }
+
+    // Allowlist before body and quota. Unset or empty list denies everyone. Never log emails.
+    const allowedEmails = (process.env.AI_COACH_ALLOWED_EMAILS ?? "").split(",").map(normalizeEmail).filter(Boolean);
+    const { email, email_confirmed_at } = authData.user;
+    if (!email_confirmed_at || !email || !allowedEmails.includes(normalizeEmail(email))) {
+      return errorResponse("FORBIDDEN", 403);
     }
 
     // (2) Byte cap before any parsing: declared Content-Length, then a streaming counter.

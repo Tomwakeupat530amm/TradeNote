@@ -50,10 +50,10 @@ export function formatSafeText(val: unknown): string {
   return String(val);
 }
 
-const AI_COACH_ERROR_CODES = ["UNAUTHORIZED", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"] as const;
+const AI_COACH_ERROR_CODES = ["UNAUTHORIZED", "FORBIDDEN", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"] as const;
 type AiCoachErrorCode = (typeof AI_COACH_ERROR_CODES)[number];
 
-/** Maps any server `error` value to one of the 4 known codes (unknown -> AI_UNAVAILABLE). */
+/** Maps any server `error` value to one of the known codes (unknown -> AI_UNAVAILABLE). */
 export function toAiCoachErrorCode(value: unknown): AiCoachErrorCode {
   return typeof value === "string" && (AI_COACH_ERROR_CODES as readonly string[]).includes(value)
     ? (value as AiCoachErrorCode)

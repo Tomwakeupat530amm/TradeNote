@@ -7,7 +7,7 @@ import { parseAiCoachPayload, AI_COACH_MAX_BODY_BYTES } from "@/lib/aiCoachSchem
 
 const s35Read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
 const s35Lib = () => ({ parseAiCoachPayload, AI_COACH_MAX_BODY_BYTES });
-const S35_CODES = ["UNAUTHORIZED", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"];
+const S35_CODES = ["UNAUTHORIZED", "FORBIDDEN", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"];
 
 function s35Fixture(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const many = (n: number, make: (i: number) => unknown) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`key_${i}`, make(i)]));
@@ -65,7 +65,7 @@ it("35b: aiCoachSchema rejects extra keys, legacy trades[], wrong types, non-fin
   }
 });
 
-it("35c: route runs auth -> byte cap -> JSON+zod -> consume_ai_quota(5, 600) -> OPENROUTER_API_KEY in that source order", () => {
+it("35c: route runs auth -> email allowlist -> byte cap -> JSON+zod -> consume_ai_quota(5, 600) -> OPENROUTER_API_KEY in that source order", () => {
   const code = s35Read('src/app/api/ai-coach/route.ts');
   const pos = (needle: string) => {
     const i = code.indexOf(needle);
@@ -74,6 +74,7 @@ it("35c: route runs auth -> byte cap -> JSON+zod -> consume_ai_quota(5, 600) -> 
   };
   const order = [
     pos('auth.getUser(token)'),
+    pos('errorResponse("FORBIDDEN", 403)'),
     pos('readBodyWithCap(req, AI_COACH_MAX_BODY_BYTES)'),
     pos('parseAiCoachPayload(json)'),
     pos('rpc("consume_ai_quota"'),
@@ -81,7 +82,7 @@ it("35c: route runs auth -> byte cap -> JSON+zod -> consume_ai_quota(5, 600) -> 
   ];
   for (let i = 1; i < order.length; i++) assert.ok(order[i - 1] < order[i], `step ${i} out of order`);
   const header = code.indexOf('get("content-length")');
-  assert.ok(header >= 0 && header < order[2], "declared Content-Length checked before parsing");
+  assert.ok(header >= 0 && header < order[3], "declared Content-Length checked before parsing");
   assert.ok(/p_limit:\s*QUOTA_LIMIT/.test(code) && /QUOTA_LIMIT\s*=\s*5\b/.test(code) && /QUOTA_WINDOW_SECONDS\s*=\s*600\b/.test(code), "quota is 5 per 600 s");
   assert.strictEqual((code.match(/process\.env\.OPENROUTER_API_KEY/g) || []).length, 1, "upstream key read exactly once, after the quota");
 });
@@ -97,7 +98,7 @@ it("35d: quota fails CLOSED and reads the table result as data?.[0]; user-JWT cl
   assert.strictEqual((code.match(/createClient\(/g) || []).length, 1, "single Supabase client");
 });
 
-it("35e: route errors are only { error: CODE } with 4 codes; no in-memory limiter; no leaking logs or messages", () => {
+it("35e: route errors are only { error: CODE } with known codes; no in-memory limiter; no leaking logs or messages", () => {
   const code = s35Read('src/app/api/ai-coach/route.ts');
   const used = [...code.matchAll(/errorResponse\("([A-Z_]+)"/g)].map((m) => m[1]);
   assert.ok(used.length >= 6, "route uses errorResponse for every failure");
