@@ -359,6 +359,9 @@
     "loading_reviews": "Loading reviews..."
   },
   "Accounts": {
+    "delete_confirm_title": "Delete this account?",
+    "delete_confirm_body": "Account “{name}”, all of its trades and their screenshots will be permanently deleted. This cannot be undone.",
+    "delete_confirm_action": "Delete account",
     "title": "Trading Accounts",
     "subtitle": "Manage your funded, prop, and personal accounts.",
     "add_account": "Add Account",

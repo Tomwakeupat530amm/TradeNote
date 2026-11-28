@@ -98,3 +98,15 @@ describe("messages EN/VI parity", () => {
     expect(vi).toEqual(en);
   });
 });
+
+describe("account delete warning", () => {
+  it.each(LOCALES)("%s names the account and says its trades are lost", (loc) => {
+    const t = createTranslator({ locale: loc, messages: load(loc), namespace: "Accounts" }) as unknown as (
+      key: string,
+      values: Record<string, string>,
+    ) => string;
+    const out = t("delete_confirm_body", { name: "Topstep 50k" });
+    expect(out).toContain("Topstep 50k");
+    expect(out).toMatch(loc === "en" ? /all of its trades/i : /toàn bộ lệnh/i);
+  });
+});

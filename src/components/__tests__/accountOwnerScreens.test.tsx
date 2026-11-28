@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Settings account block, orphan cleanup card, account delete and the playbook image paste zone. */
+/** Settings account block, orphan cleanup card, account delete confirmation and the playbook image paste zone. */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
@@ -90,18 +90,62 @@ describe("account owner screens", () => {
     expect(mock.retry!.mock.calls.length > 0).toBe(true);
   });
 
-  it("Accounts delete calls deleteAccount without window.confirm", async () => {
+  async function renderAccounts() {
     const { useAccountStore } = await import("@/store/useAccountStore");
     const del = vi.fn(async () => {});
     useAccountStore.setState({ deleteAccount: del } as never);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
     render(<AccountsPage />);
     await settle();
     fireEvent.click(screen.getAllByText("Common.delete")[0]);
-    expect(confirm).not.toHaveBeenCalled();
+    return del;
+  }
+
+  it("Accounts delete only asks first; Cancel closes and deletes nothing", async () => {
+    const del = await renderAccounts();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Accounts.delete_confirm_body");
+    expect(del).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Common.cancel"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("Accounts delete: Escape deletes nothing", async () => {
+    const del = await renderAccounts();
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("Accounts delete: confirming deletes that account once, even on a double click", async () => {
+    const del = await renderAccounts();
+    const confirm = screen.getByText("Accounts.delete_confirm_action").closest("button")!;
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await settle();
+    expect(del).toHaveBeenCalledTimes(1);
     expect(del).toHaveBeenCalledWith("acc-1");
-    confirm.mockRestore();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("Accounts delete: while deleting, Escape and Cancel do not close and focus stays inside", async () => {
+    const del = await renderAccounts();
+    del.mockImplementationOnce(() => new Promise<void>(() => {}));
+    fireEvent.click(screen.getByText("Accounts.delete_confirm_action"));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(screen.getByText("Common.cancel"));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("Accounts delete: a failed delete shows an error", async () => {
+    const del = await renderAccounts();
+    del.mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByText("Accounts.delete_confirm_action"));
+    await settle();
+    const { toast } = await import("sonner");
+    expect(toast.error).toHaveBeenCalledWith("Common.failed_delete");
   });
 
   it("Playbook modal: has the image paste zone", async () => {

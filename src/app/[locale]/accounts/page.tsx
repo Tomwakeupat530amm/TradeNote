@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAccountStore, Account } from "@/store/useAccountStore";
 import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Sparkles, BookOpen, Cpu } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
@@ -13,6 +13,7 @@ import { useEstimatedRiskCounts } from "@/hooks/useEstimatedRiskCounts";
 import { toast } from "sonner";
 import { HardStopError } from "@/lib/hardStop";
 import clsx from "clsx";
+import { Button, Modal } from "@/components/ui";
 
 type AccountStatus = "Challenge" | "Funded" | "Personal";
 
@@ -22,6 +23,9 @@ export default function AccountsPage() {
   const { accounts, addAccount, updateAccount, deleteAccount, activeAccountId, setActiveAccount } = useAccountStore();
   const [isAdding, setIsAdding] = useState(false);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Account | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const t = useTranslations("Accounts");
   const c = useTranslations("Common");
   const locale = useLocale();
@@ -95,6 +99,24 @@ export default function AccountsPage() {
     setEnableHardStop(preset.rules.enableHardStop ?? false);
     setDailyLossAlertThreshold(preset.rules.dailyLossAlertThreshold?.toString() || "80");
     toast.success(t('preset_applied_toast', { preset: preset.label }));
+  };
+
+  const closeDelete = () => {
+    if (!isDeleting) setPendingDelete(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setIsDeleting(true);
+    cancelDeleteRef.current?.focus(); // the confirm button gets disabled; keep focus in the dialog
+    try {
+      await deleteAccount(pendingDelete.id);
+    } catch {
+      toast.error(c("failed_delete"));
+    } finally {
+      setIsDeleting(false);
+      setPendingDelete(null);
+    }
   };
 
   const handleEdit = (account: Account) => {
@@ -669,7 +691,7 @@ export default function AccountsPage() {
                 {t('edit')}
               </button>
               <button 
-                onClick={() => deleteAccount(account.id)}
+                onClick={() => setPendingDelete(account)}
                 className="rounded-md bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/20"
               >
                 {c('delete')}
@@ -690,6 +712,28 @@ export default function AccountsPage() {
           </div>
         )}
       </div>
+
+      <Modal
+        open={pendingDelete !== null}
+        onClose={closeDelete}
+        role="alertdialog"
+        size="sm"
+        className="break-words"
+        hideClose={isDeleting}
+        initialFocusRef={cancelDeleteRef}
+        title={t("delete_confirm_title")}
+        description={t("delete_confirm_body", { name: pendingDelete?.name ?? "" })}
+        footer={
+          <>
+            <Button ref={cancelDeleteRef} onClick={closeDelete} aria-disabled={isDeleting}>
+              {c("cancel")}
+            </Button>
+            <Button variant="danger" onClick={confirmDelete} loading={isDeleting}>
+              {t("delete_confirm_action")}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

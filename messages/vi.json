@@ -359,6 +359,9 @@
     "loading_reviews": "Đang tải nhật ký đánh giá..."
   },
   "Accounts": {
+    "delete_confirm_title": "Xóa tài khoản này?",
+    "delete_confirm_body": "Tài khoản “{name}”, toàn bộ lệnh và ảnh chụp của các lệnh đó sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
+    "delete_confirm_action": "Xóa tài khoản",
     "title": "Tài khoản Giao dịch",
     "subtitle": "Quản lý các tài khoản quỹ và cá nhân của bạn.",
     "add_account": "Thêm Tài khoản",
