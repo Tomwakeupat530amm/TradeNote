@@ -26,7 +26,7 @@ export const FIXTURE_DIR = path.join(__dirname, 'fixtures', 'repo-hygiene');
 
 const ENV_TEMPLATE = ['.env', 'example'].join('.');
 
-// Env vars the app reads (must be active KEY= lines) and script-only vars (must be documented, may be commented).
+// Env vars the app reads (must be active KEY= lines).
 export const APP_ENV_VARS = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
@@ -35,7 +35,6 @@ export const APP_ENV_VARS = [
   'OPENROUTER_API_KEY',
   'OPENROUTER_MODEL',
 ];
-export const SCRIPT_ENV_VARS = ['PROD_DB_URL', 'PG_MODULE_PATH'];
 
 const PLACEHOLDER_RE = /^(?:<[^>]*>|your[-_a-z0-9.]*|.*example.*|changeme.*|xxx+|placeholder.*|\.\.\.)$/i;
 // Model ids like "openai/gpt-4o-mini" are configuration, not secrets: lowercase/digits/-./: only, short.
@@ -68,7 +67,7 @@ export function parseEnvTemplate(text) {
   return out;
 }
 
-export function checkEnvTemplate(text, { appVars = APP_ENV_VARS, scriptVars = SCRIPT_ENV_VARS } = {}) {
+export function checkEnvTemplate(text, { appVars = APP_ENV_VARS } = {}) {
   const errors = [];
   if (typeof text !== 'string') return [`${ENV_TEMPLATE} is missing`];
   const entries = parseEnvTemplate(text);
@@ -77,11 +76,8 @@ export function checkEnvTemplate(text, { appVars = APP_ENV_VARS, scriptVars = SC
     if (why) errors.push(`${e.key}: value ${why}`);
   }
   const active = new Set(entries.filter((e) => !e.commented).map((e) => e.key));
-  const all = new Set(entries.map((e) => e.key));
   for (const k of appVars) if (!active.has(k)) errors.push(`missing active key ${k}`);
-  for (const k of scriptVars) if (!all.has(k)) errors.push(`missing documented script key ${k}`);
-  const known = new Set([...appVars, ...scriptVars]);
-  for (const k of all) if (!known.has(k)) errors.push(`unknown key ${k} (not used by src/ or scripts/)`);
+  for (const k of new Set(entries.map((e) => e.key))) if (!appVars.includes(k)) errors.push(`unknown key ${k} (not used by src/ or scripts/)`);
   return errors;
 }
 

@@ -19,8 +19,6 @@ const CLEAN = [
   "SUPABASE_ANON_KEY=",
   "OPENROUTER_API_KEY=<key>",
   "OPENROUTER_MODEL=",
-  "# PROD_DB_URL=postgresql://user:password@host:5432/postgres",
-  "# PG_MODULE_PATH=<path>",
 ].join("\n");
 
 describe("repo_hygiene_check secret detection", () => {
