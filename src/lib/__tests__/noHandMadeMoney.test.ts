@@ -1,7 +1,7 @@
 /**
  * UI premium polish P1 (Z3): no new hand-made money strings. Counts occurrences (not lines) of
  * `$${` and `$-${` in src/**\/*.{ts,tsx} (no __tests__). src/lib/format.ts and src/components/ui/**
- * are exempt. Baseline measured 30-10-26 after Guest G1-G3: 66 occurrences in 16 files for `$${`,
+ * are exempt. Baseline measured 30-10-26: 66 occurrences in 16 files for `$${`,
  * 0 for `$-${`. Ceilings may only go down as later phases move call sites to useFormat().
  */
 import { describe, it, expect } from "vitest";

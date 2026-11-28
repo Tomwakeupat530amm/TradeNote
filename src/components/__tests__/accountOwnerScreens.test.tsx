@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Guest G2+G3 merged, track B (B2-B6): in Guest the Settings account block (avatar, email, password)
- * is replaced by `Guest.settings_account_locked`, OrphanCleanupCard renders nothing (and does not retry
- * the queue), account delete asks `Guest.delete_account_confirm` first, and the playbook image paste
- * is disabled with the `Guest.image_disabled` hint. Outside Guest everything is unchanged.
- */
+/** Settings account block, orphan cleanup card, account delete and the playbook image paste zone. */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
@@ -15,7 +10,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const mock = vi.hoisted(() => ({
   current: null as null | ReturnType<typeof import("@/store/__tests__/storeTestHarness").createSupabaseMock>,
-  guest: false,
   retry: null as null | ReturnType<typeof import("vitest").vi.fn>,
 }));
 vi.mock("@/lib/supabase", () => ({
@@ -23,7 +17,6 @@ vi.mock("@/lib/supabase", () => ({
     return mock.current!.client;
   },
 }));
-vi.mock("@/lib/guest/useGuestMode", () => ({ useGuestMode: () => mock.guest }));
 vi.mock("@/lib/orphanScreenshots", () => {
   const retryOrphanQueue = vi.fn(async () => ({ removed: [], dropped: [], failed: [] }));
   mock.retry = retryOrphanQueue;
@@ -68,42 +61,36 @@ beforeEach(async () => {
   usePlaybookStore.setState({ playbooks: [], fetchPlaybooks: vi.fn(async () => {}) } as never);
 });
 
-describe.each([true, false])("guest locks (guest=%s)", (guest) => {
-  beforeEach(() => {
-    mock.guest = guest;
-  });
-
-  it("Settings profile tab: account block (avatar/email/password) hidden only in Guest", async () => {
+describe("account owner screens", () => {
+  it("Settings profile tab: has the account block (avatar/email/password)", async () => {
     const { default: SettingsPage } = await import("@/app/[locale]/settings/page");
     const { container } = render(<SettingsPage />);
     await settle();
-    expect(screen.queryByText("Guest.settings_account_locked") !== null).toBe(guest);
-    expect(container.querySelector('input[type="file"]') !== null).toBe(!guest);
-    expect(container.querySelector('input[type="email"]') !== null).toBe(!guest);
-    expect(container.querySelector('input[type="password"]') !== null).toBe(!guest);
-    // Timezone/currency stay editable in both modes.
+    expect(container.querySelector('input[type="file"]') !== null).toBe(true);
+    expect(container.querySelector('input[type="email"]') !== null).toBe(true);
+    expect(container.querySelector('input[type="password"]') !== null).toBe(true);
     expect(screen.getByText("Settings.timezone")).toBeInTheDocument();
     expect(screen.getByText("Settings.base_currency")).toBeInTheDocument();
   });
 
-  it("Settings app tab: OrphanCleanupCard rendered only outside Guest", async () => {
+  it("Settings app tab: renders OrphanCleanupCard", async () => {
     const { default: SettingsPage } = await import("@/app/[locale]/settings/page");
     render(<SettingsPage />);
     await settle();
     fireEvent.click(screen.getByText("Settings.app"));
     await settle();
-    expect(screen.queryByTestId("orphan-cleanup-card") !== null).toBe(!guest);
+    expect(screen.queryByTestId("orphan-cleanup-card") !== null).toBe(true);
   });
 
-  it("OrphanCleanupCard returns null and never retries the queue in Guest", async () => {
+  it("OrphanCleanupCard renders and retries the queue", async () => {
     const { default: OrphanCleanupCard } = await import("@/components/OrphanCleanupCard");
     const { container } = render(<OrphanCleanupCard />);
     await settle();
-    expect(container.innerHTML === "").toBe(guest);
-    expect(mock.retry!.mock.calls.length > 0).toBe(!guest);
+    expect(container.innerHTML).not.toBe("");
+    expect(mock.retry!.mock.calls.length > 0).toBe(true);
   });
 
-  it("Accounts delete: Guest asks for confirmation first; non-Guest deletes directly", async () => {
+  it("Accounts delete calls deleteAccount without window.confirm", async () => {
     const { useAccountStore } = await import("@/store/useAccountStore");
     const del = vi.fn(async () => {});
     useAccountStore.setState({ deleteAccount: del } as never);
@@ -112,26 +99,17 @@ describe.each([true, false])("guest locks (guest=%s)", (guest) => {
     render(<AccountsPage />);
     await settle();
     fireEvent.click(screen.getAllByText("Common.delete")[0]);
-    if (guest) {
-      expect(confirm).toHaveBeenCalledWith("Guest.delete_account_confirm");
-      expect(del).not.toHaveBeenCalled();
-      confirm.mockReturnValue(true);
-      fireEvent.click(screen.getAllByText("Common.delete")[0]);
-      expect(del).toHaveBeenCalledWith("acc-1");
-    } else {
-      expect(confirm).not.toHaveBeenCalled();
-      expect(del).toHaveBeenCalledWith("acc-1");
-    }
+    expect(confirm).not.toHaveBeenCalled();
+    expect(del).toHaveBeenCalledWith("acc-1");
     confirm.mockRestore();
   });
 
-  it("Playbook modal: image paste zone replaced by hint in Guest", async () => {
+  it("Playbook modal: has the image paste zone", async () => {
     const { default: PlaybookPage } = await import("@/app/[locale]/playbook/page");
     render(<PlaybookPage />);
     await settle();
     fireEvent.click(screen.getAllByText(/Playbook\.(new_playbook|create|add)/)[0]);
     await settle();
-    expect(screen.queryByText("Guest.image_disabled") !== null).toBe(guest);
-    expect(screen.queryByText("Playbook.click_paste") !== null).toBe(!guest);
+    expect(screen.queryByText("Playbook.click_paste") !== null).toBe(true);
   });
 });

@@ -1,7 +1,5 @@
 # TradeNote
 
-**Demo trực tiếp / Live demo: [https://trade-note-zeta.vercel.app/](https://trade-note-zeta.vercel.app/)** (bấm "Try demo" ở trang đăng nhập / click "Try demo" on the login page)
-
 Tiếng Việt | [English](#english)
 
 ## Tiếng Việt
@@ -10,10 +8,7 @@ Tiếng Việt | [English](#english)
 
 ### Ảnh chụp màn hình
 
-Tất cả ảnh chụp ở chế độ Guest demo (dữ liệu mẫu).
-
-![Trang đăng nhập với nút Try demo](docs/images/auth-demo.jpg)
-*Trang đăng nhập có nút "Try demo" để dùng thử không cần tài khoản.*
+Ảnh chụp từ bản cũ với dữ liệu mẫu; thanh thông báo, nút thoát và tên người dùng mẫu trên ảnh không còn trong ứng dụng.
 
 ![Dashboard](docs/images/dashboard-en.jpg)
 *Dashboard: số dư, tỉ lệ thắng, tiến độ mục tiêu lợi nhuận, khoảng cách Hard Stop và số Bullets còn lại.*
@@ -44,16 +39,6 @@ Tất cả ảnh chụp ở chế độ Guest demo (dữ liệu mẫu).
 - **Playbook**: định nghĩa setup, checklist vào lệnh và quy tắc.
 - **Công cụ khác**: Daily Review, lịch PnL, lịch kinh tế, Monte Carlo Simulator, máy tính kích thước lệnh, Command Palette (`Ctrl + K`), hiệu ứng âm thanh.
 - **Song ngữ EN/VI**: hai file `messages/en.json` và `messages/vi.json` giữ cùng bộ khoá (có kiểm tra tự động).
-
-### Chế độ Guest demo
-
-Bấm **Try demo** ở trang đăng nhập để vào ngay với dữ liệu mẫu, không cần tài khoản hay Supabase thật.
-
-- Dữ liệu mẫu chỉ lưu trong trình duyệt của bạn (cờ `tradenote_guest_v1` trong `localStorage`).
-- Vào demo thì giao diện mặc định là tiếng Anh; bạn đổi sang tiếng Việt thì được giữ nguyên.
-- Bạn vẫn có thể thêm lệnh và xem mọi trang phân tích.
-- AI Coach, tải ảnh chụp màn hình và cài đặt tài khoản bị tắt trong demo.
-- Nút **Reset demo data** trên thanh trên cùng đưa dữ liệu về trạng thái ban đầu; **Exit demo / Sign up** để thoát.
 
 ### Công nghệ
 
@@ -101,7 +86,7 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 - `src/app/api/ai-coach/`: endpoint AI Coach
 - `src/components/`: component giao diện (Drawer, Modal, biểu đồ...)
 - `src/store/`: các Zustand store
-- `src/lib/`: logic thuần (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`...) và `src/lib/guest/` cho demo
+- `src/lib/`: logic thuần (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`...)
 - `messages/`: từ điển `en.json`, `vi.json`
 - `supabase/`: schema, patches, probes
 - `scripts/`: script kiểm tra
@@ -121,10 +106,7 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 
 ### Screenshots
 
-All screenshots were taken in Guest demo mode (sample data).
-
-![Login page with the Try demo button](docs/images/auth-demo.jpg)
-*Login page with a "Try demo" button: no account needed.*
+Screenshots come from an earlier version with sample data; the top notice bar, exit button and sample user name shown in them no longer exist.
 
 ![Dashboard](docs/images/dashboard-en.jpg)
 *Dashboard: balance, win rate, profit-target progress, Hard Stop distance and remaining bullets.*
@@ -152,16 +134,6 @@ All screenshots were taken in Guest demo mode (sample data).
 - **Playbook**: setup definitions, entry checklists, and rules.
 - **Also**: Daily Review, PnL calendar, economic calendar, Monte Carlo simulator, position-size calculator, Command Palette (`Ctrl + K`), sound effects.
 - **Bilingual EN/VI**: `messages/en.json` and `messages/vi.json` keep identical key sets (checked automatically).
-
-### Guest demo mode
-
-Click **Try demo** on the login page to enter with sample data, with no account and no real Supabase project needed.
-
-- Sample data lives only in your browser (the `tradenote_guest_v1` flag in `localStorage`).
-- The demo opens in English by default; if you switch to Vietnamese, that choice is kept.
-- You can still add trades and browse every analytics page.
-- AI Coach, screenshot upload, and account settings are disabled in the demo.
-- **Reset demo data** in the top bar restores the sample data; **Exit demo / Sign up** leaves demo mode.
 
 ### Tech stack
 
@@ -199,7 +171,7 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 - `src/app/api/ai-coach/`: AI Coach endpoint
 - `src/components/`: UI components (drawers, modals, charts)
 - `src/store/`: Zustand stores
-- `src/lib/`: pure logic (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`) and `src/lib/guest/` for the demo
+- `src/lib/`: pure logic (`hardStop.ts`, `propRisk.ts`, `stats.ts`, `tradingDay.ts`, `imageCompressor.ts`)
 - `messages/`: `en.json` and `vi.json` dictionaries
 - `supabase/`: schema, patches, probes
 - `scripts/`: check scripts

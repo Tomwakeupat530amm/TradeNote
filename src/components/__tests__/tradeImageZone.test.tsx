@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Guest G2+G3 merged, track B (B1/B6): the trade image zone (file input, drop zone, paste, "Has Image"
- * badge) is hidden in Guest and replaced by the `Guest.image_disabled` hint; outside Guest it is present.
- * Covers QuickLogTradeModal, TradeSlideOverDrawer and TradeEditForm.
- */
+/** The trade image zone (file input, paste) in QuickLog, the drawer and the edit form. */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
@@ -15,7 +11,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const mock = vi.hoisted(() => ({
   current: null as null | ReturnType<typeof import("@/store/__tests__/storeTestHarness").createSupabaseMock>,
-  guest: false,
   compress: null as null | ReturnType<typeof import("vitest").vi.fn>,
 }));
 vi.mock("@/lib/supabase", () => ({
@@ -23,7 +18,6 @@ vi.mock("@/lib/supabase", () => ({
     return mock.current!.client;
   },
 }));
-vi.mock("@/lib/guest/useGuestMode", () => ({ useGuestMode: () => mock.guest }));
 vi.mock("next-intl", async () => (await import("@/test-utils/componentMocks")).nextIntlMock());
 vi.mock("sonner", async () => (await import("@/test-utils/componentMocks")).sonnerMock());
 vi.mock("framer-motion", async () => (await import("@/test-utils/componentMocks")).framerMotionMock());
@@ -93,21 +87,16 @@ beforeEach(async () => {
   usePlaybookStore.setState({ playbooks: [], fetchPlaybooks: vi.fn(async () => {}) } as never);
 });
 
-describe.each([true, false])("trade image zone (guest=%s)", (guest) => {
-  beforeEach(() => {
-    mock.guest = guest;
-  });
-
+describe("trade image zone", () => {
   it("QuickLogTradeModal", async () => {
     const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
     const { container } = render(<QuickLogTradeModal isOpen onClose={vi.fn()} onOpenDetailedDrawer={vi.fn()} />);
     await settle();
-    expect(screen.queryByText("Guest.image_disabled") !== null).toBe(guest);
-    expect(fileInputs(container) > 0).toBe(!guest);
-    expect(screen.queryByText("QuickLog.upload_image") !== null).toBe(!guest);
+    expect(fileInputs(container) > 0).toBe(true);
+    expect(screen.queryByText("QuickLog.upload_image") !== null).toBe(true);
     pasteImage();
     await settle();
-    expect(mock.compress!.mock.calls.length > 0).toBe(!guest);
+    expect(mock.compress!.mock.calls.length > 0).toBe(true);
   });
 
   it("TradeSlideOverDrawer", async () => {
@@ -116,13 +105,10 @@ describe.each([true, false])("trade image zone (guest=%s)", (guest) => {
     await settle();
     fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_psychology")[0]);
     await settle();
-    expect(screen.queryByText("Guest.image_disabled") !== null).toBe(guest);
-    expect(fileInputs(container) > 0).toBe(!guest);
+    expect(fileInputs(container) > 0).toBe(true);
     pasteImage();
     await settle();
-    expect(mock.compress!.mock.calls.length > 0).toBe(!guest);
-    // "Has Image" badge never shows in Guest (no image can be attached).
-    if (guest) expect(screen.queryByText(/SlideOverDrawer\.has_image_badge/)).toBeNull();
+    expect(mock.compress!.mock.calls.length > 0).toBe(true);
   });
 
   it("TradeEditForm", async () => {
@@ -131,10 +117,9 @@ describe.each([true, false])("trade image zone (guest=%s)", (guest) => {
       <TradeEditForm trade={TRADE} onCancel={vi.fn()} onSaved={vi.fn()} setZoomImageSrc={vi.fn()} isOpen />,
     );
     await settle();
-    expect(screen.queryByText("Guest.image_disabled") !== null).toBe(guest);
-    expect(fileInputs(container) > 0).toBe(!guest);
+    expect(fileInputs(container) > 0).toBe(true);
     pasteImage();
     await settle();
-    expect(mock.compress!.mock.calls.length > 0).toBe(!guest);
+    expect(mock.compress!.mock.calls.length > 0).toBe(true);
   });
 });

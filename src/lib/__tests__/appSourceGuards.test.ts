@@ -53,3 +53,15 @@ it("53b: createClient( only in supabase.ts and the AI route", () => {
   const hits = s53Src.filter((f) => s40Read(f).includes('createClient('));
   assert.deepStrictEqual(hits.sort(), ['src/app/api/ai-coach/route.ts', 'src/lib/supabase.ts']);
 });
+
+it("fetch( call sites are allow-listed; /api/ai-coach only from AICoachModal", () => {
+  const allowed = ["src/app/api/ai-coach/route.ts", "src/components/AICoachModal.tsx", "src/components/ShareTradeModal.tsx", "src/lib/imageCompressor.ts"];
+  const sites = s53Src.filter((f) => /(?<![\w.])fetch\(/.test(read(f)));
+  assert.deepStrictEqual(sites.filter((f) => !allowed.includes(f)), []);
+  assert.deepStrictEqual(s53Src.filter((f) => read(f).includes('fetch("/api/ai-coach"')), ["src/components/AICoachModal.tsx"]);
+});
+
+it("NEXT_PUBLIC_SUPABASE is read only by lib/supabase.ts and the AI route", () => {
+  const hits = s53Src.filter((f) => read(f).includes("NEXT_PUBLIC_SUPABASE"));
+  assert.deepStrictEqual(hits.sort(), ["src/app/api/ai-coach/route.ts", "src/lib/supabase.ts"]);
+});
