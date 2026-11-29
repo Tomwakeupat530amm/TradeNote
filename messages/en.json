@@ -476,23 +476,13 @@
     "select_a_day_desc": "Click on any day in the calendar to view your trading activity and detailed performance."
   },
   "TradeDetailsModal": {
-    "edit_trade_log": "Edit Trade Log",
     "trade_detail": "Trade Detail",
     "logged_on": "Logged on",
-    "asset_ticker": "Asset / Ticker",
     "lot_size": "Lot Size",
     "pnl": "PnL ($)",
     "result": "Result",
-    "setup": "Setup",
-    "confluences": "Confluences",
-    "emotion": "Emotion",
-    "mistakes": "Mistakes",
-    "notes": "Notes",
     "screenshot": "Screenshot",
-    "press_paste": "Press Ctrl+V to paste",
     "cancel": "Cancel",
-    "save_changes": "Save Changes",
-    "saving": "Saving...",
     "trading_notes": "Trading Notes",
     "no_notes": "No notes written for this trade.",
     "zoom_in": "Zoom in",
@@ -503,21 +493,11 @@
     "r_multiple": "R-Multiple",
     "session": "Trading Session",
     "risk_amount": "Risk Amount ($)",
-    "clipboard_pasted": "Screenshot pasted & compressed ({ratio}% saved)!",
-    "drag_drop_hint": "Drop image here or press Ctrl + V",
-    "drop_active": "Release to attach screenshot",
-    "paste_badge": "Optimized WebP",
     "zoomed_image_alt": "Zoomed trade setup",
-    "screenshot_alt": "Trade setup",
-    "invalid_image": "Please upload a valid image file.",
-    "screenshot_attached": "Screenshot attached!",
-    "screenshot_pasted": "Screenshot pasted successfully!",
-    "trade_updated": "Trade updated successfully!",
-    "trade_update_failed": "Failed to update trade.",
-    "pnl_risk_label": "PnL / Risk",
-    "optimizing_screenshot": "Optimizing screenshot..."
+    "screenshot_alt": "Trade setup"
   },
   "Common": {
+    "edit": "Edit",
     "success": "Success",
     "error": "Error",
     "confirm_delete": "Are you sure you want to delete this?",
@@ -883,7 +863,9 @@
     "drop_active": "Release to attach screenshot",
     "paste_badge": "Optimized WebP",
     "processing_image": "Optimizing screenshot...",
-    "screenshotAlt": "Trade screenshot"
+    "screenshotAlt": "Trade screenshot",
+    "invalid_asset": "Enter an asset / ticker.",
+    "invalid_pnl": "Enter a valid PnL number."
   },
   "SlideOverDrawer": {
     "title_new": "Log Detailed Trade",
@@ -927,7 +909,10 @@
     "err_invalid_image": "Please upload a valid image file.",
     "toast_screenshot_attached": "Screenshot attached!",
     "err_no_account": "No active trading account selected.",
-    "err_lot_size_positive": "Lot size must be greater than 0."
+    "err_lot_size_positive": "Lot size must be greater than 0.",
+    "err_invalid_asset": "Enter an asset / ticker.",
+    "err_invalid_pnl": "Enter a valid PnL number.",
+    "err_invalid_date": "Enter a valid date and time."
   },
   "MobileNav": {
     "dashboard": "Dashboard",

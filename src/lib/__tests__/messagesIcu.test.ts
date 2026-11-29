@@ -57,7 +57,6 @@ const L3_L4_FILES = [
   "src/components/TradeDetailsModal.tsx",
   "src/components/VisualRRBox.tsx",
   "src/components/TradeViewDetails.tsx",
-  "src/components/TradeEditForm.tsx",
   "src/components/TimezoneSuggestionBanner.tsx",
   "src/app/[locale]/settings/page.tsx",
 ];

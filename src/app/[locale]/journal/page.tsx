@@ -163,8 +163,9 @@ function JournalContent() {
     fetchPreferences();
   }, [fetchPreferences]);
 
-  // Support pre-fill from Position Size Calculator via URL parameters
-  const [prevParamsKey, setPrevParamsKey] = useState(() => searchParams.toString());
+  // Pre-fill a new trade from URL parameters
+  // null on first mount, so a deep link (Quick Log "detailed" from another page) opens the Drawer too.
+  const [prevParamsKey, setPrevParamsKey] = useState<string | null>(null);
   const currentParamsKey = searchParams.toString();
   if (currentParamsKey !== prevParamsKey) {
     setPrevParamsKey(currentParamsKey);
@@ -710,6 +711,11 @@ function JournalContent() {
         isOpen={selectedTrade !== null}
         onClose={() => setSelectedTradeId(null)}
         trade={selectedTrade}
+        onEdit={(trade) => {
+          setSelectedTradeId(null);
+          setTradeToEdit(trade);
+          setIsAdding(true);
+        }}
       />
 
       <Modal

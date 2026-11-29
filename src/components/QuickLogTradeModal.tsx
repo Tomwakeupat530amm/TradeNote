@@ -2,14 +2,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useTradeStore, TradeResult, SetupTag, SaveTradeError, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, SaveTradeError, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
 import { setupOptions } from "@/lib/setupOptions";
-import { detectSession, TradingSession } from "@/lib/sessionUtils";
-import { classifyRiskInput, formRMultiple, suggestedRiskInput, toPositiveNumber, finiteOrZero } from "@/lib/risk";
+import { formRMultiple, suggestedRiskInput, finiteOrZero } from "@/lib/risk";
+import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
   X, Zap,
   TrendingUp, TrendingDown, Save, Upload, Trash2,
@@ -175,10 +175,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   };
 
   // Live R calculation
-  const numericPnl = useMemo(() => {
-    const raw = Math.abs(finiteOrZero(parseFloat(pnl)));
-    return pnlSign === "-" ? -raw : raw;
-  }, [pnl, pnlSign]);
+  const numericPnl = useMemo(() => signedPnl(pnl, pnlSign) ?? 0, [pnl, pnlSign]);
 
   // null = no risk set (blank input) -> shown as "no risk set", never a 500 fallback
   const liveRMultiple = useMemo(() => formRMultiple(numericPnl, riskAmount), [numericPnl, riskAmount]);
@@ -191,54 +188,42 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     }
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!activeAccount) {
-      toast.error(t("no_active_account"));
-      return;
-    }
-
-    const parsedLot = parseFloat(lotSize);
-    if (isNaN(parsedLot) || parsedLot <= 0) {
-      toast.error(t("invalid_lot_size"));
-      return;
-    }
-
-    if (classifyRiskInput(riskAmount, riskBadInput) === "invalid") {
+  const showFormError = (error: TradeFormError) => {
+    if (error === "INVALID_RISK") {
       toast.warning(tRisk("invalidInput"));
       return;
     }
-    const parsedRisk = toPositiveNumber(riskAmount);
-    const derivedResult: TradeResult = 
-      numericPnl > 0 ? "Win" : numericPnl < 0 ? "Loss" : "Break Even";
+    // INVALID_DATE cannot happen here (Quick Log sends no date: the trade is stamped "now").
+    const keys = {
+      NO_ACCOUNT: "no_active_account",
+      INVALID_ASSET: "invalid_asset",
+      INVALID_LOT: "invalid_lot_size",
+      INVALID_PNL: "invalid_pnl",
+      INVALID_DATE: "invalid_pnl",
+    } as const;
+    toast.error(t(keys[error]));
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const built = buildNewTrade(
+      { asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, setup, notes: notes.trim(), screenshot },
+      activeAccount?.id,
+    );
+    if (!built.ok) {
+      showFormError(built.error);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      const now = new Date();
-      const detectedSession: TradingSession = detectSession(now);
+      await addTrade(built.value);
 
-      await addTrade({
-        accountId: activeAccount.id,
-        asset: asset.toUpperCase().trim(),
-        lotSize: parsedLot,
-        pnl: numericPnl,
-        result: derivedResult,
-        setup: setup as SetupTag,
-        confluences: [],
-        emotion: UNRATED,
-        mistake: UNRATED,
-        notes: notes.trim(),
-        screenshotFile: screenshot || undefined,
-        riskAmount: parsedRisk,
-        session: detectedSession,
-        checklistResults: {},
-        date: now.toISOString(),
-      });
+      toast.success(t("trade_logged_success", { asset: built.value.asset, pnl: built.value.pnl }));
 
-      toast.success(t("trade_logged_success", { asset: asset.toUpperCase(), pnl: numericPnl }));
-      
       // Reset form
       setPnl("0");
+      setPnlSign("+");
       setNotes("");
       setScreenshot(null);
       setCompressionRatio(null);

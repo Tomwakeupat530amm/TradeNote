@@ -3,10 +3,10 @@
  * P4 component specs (Fully-Automated, RTL + jsdom):
  * - hardstop-banner-no-close     (P4-AC4a)
  * - useHardStop-hook             (new trade + new trading day)
- * - hardstop-form-lock           (TradeEditForm on a locked day, P4-AC1/AC2)
+ * - hardstop-form-lock           (Drawer edit on a locked day, P4-AC1/AC2)
  * - drawer-hardstop-lock         (Drawer on a locked day: banner, save disabled)
  * - no-default-psychology        (QuickLog / Drawer start UNRATED, P4-AC5)
- * - trade-form-save-failure-component-test (QuickLog / TradeEditForm / Drawer keep values, P4-AC8)
+ * - trade-form-save-failure-component-test (QuickLog / Drawer keep values, P4-AC8)
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, renderHook, waitFor } from "@testing-library/react";
@@ -175,43 +175,41 @@ describe("useHardStop-hook", () => {
 });
 
 describe("hardstop-form-lock", () => {
-  it("TradeEditForm on the locked day disables PnL/risk/lot/asset/session/result, keeps notes editable and sends only the allow-list", async () => {
+  it("Drawer edit on the locked day disables PnL/sign/risk/lot/asset/date/session, keeps notes editable and sends only the allow-list", async () => {
     const s = await stores();
     const trade = makeTrade();
     s.useTradeStore.setState({ trades: [trade] });
     const updateTrade = vi.fn(async () => {});
     s.useTradeStore.setState({ updateTrade } as never);
-    const { TradeEditForm } = await import("@/components/TradeEditForm");
-    const onSaved = vi.fn();
-    const { container } = render(
-      <TradeEditForm trade={trade} onCancel={vi.fn()} onSaved={onSaved} setZoomImageSrc={vi.fn()} isOpen />,
-    );
+    const { container } = await renderEdit(trade);
     expect(screen.getByTestId("hard-stop-banner")).toBeInTheDocument();
     expect(screen.getByTestId("hard-stop-edit-restricted")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("MNQ")).toBeDisabled();
-    expect(screen.getByDisplayValue("-150")).toBeDisabled();
-    expect(screen.getByDisplayValue("100")).toBeDisabled();
+    for (const v of ["MNQ", "150", "100", "1"]) expect(screen.getByDisplayValue(v)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "-" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "NQ" })).toBeDisabled();
+    expect(container.querySelector('input[type="datetime-local"]')).toBeDisabled();
+    expect(container.querySelector("#drawer-trade-form select")).toBeDisabled();
+    openPsych();
     const notes = screen.getByDisplayValue("locked-note");
     expect(notes).not.toBeDisabled();
     fireEvent.change(notes, { target: { value: "after-lock" } });
-    fireEvent.submit(container.querySelector("form")!);
+    fireEvent.submit(container.querySelector("#drawer-trade-form")!);
     await waitFor(() => expect(updateTrade).toHaveBeenCalledTimes(1));
     const patch = (updateTrade.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
     expect(patch.notes).toBe("after-lock");
-    for (const k of ["pnl", "asset", "lotSize", "riskAmount", "result", "session", "date", "accountId"]) {
+    for (const k of ["pnl", "asset", "lotSize", "riskAmount", "result", "session", "date", "accountId", "checklistResults"]) {
       expect(patch).not.toHaveProperty(k);
     }
   });
 
-  it("TradeEditForm on a past day stays fully editable while today is locked", async () => {
+  it("Drawer edit of a past day stays fully editable while today is locked", async () => {
     const s = await stores();
     const today = makeTrade({ id: "t-today" });
     const past = makeTrade({ id: "t-past", date: "2020-01-02T10:00:00.000Z", notes: "past-note" });
     s.useTradeStore.setState({ trades: [today, past] });
-    const { TradeEditForm } = await import("@/components/TradeEditForm");
-    render(<TradeEditForm trade={past} onCancel={vi.fn()} onSaved={vi.fn()} setZoomImageSrc={vi.fn()} isOpen />);
+    await renderEdit(past);
     expect(screen.queryByTestId("hard-stop-edit-restricted")).toBeNull();
-    expect(screen.getByDisplayValue("-150")).not.toBeDisabled();
+    expect(screen.getByDisplayValue("150")).not.toBeDisabled();
   });
 
   it("TradeDetailsModal: delete control disabled with the reason on the locked day", async () => {
@@ -219,25 +217,35 @@ describe("hardstop-form-lock", () => {
     const trade = makeTrade();
     s.useTradeStore.setState({ trades: [trade] });
     const TradeDetailsModal = (await import("@/components/TradeDetailsModal")).default;
-    render(<TradeDetailsModal isOpen onClose={vi.fn()} trade={trade} />);
+    render(<TradeDetailsModal isOpen onClose={vi.fn()} onEdit={vi.fn()} trade={trade} />);
     const del = screen.getByTitle("HardStop.deleteBlocked");
     expect(del).toBeDisabled();
   });
 
-  it("a HardStopError from the store keeps the form mounted and shows HardStop.lockedSubmit", async () => {
+  it("a HardStopError from the store keeps the Drawer open and shows HardStop.lockedSubmit", async () => {
     const s = await stores();
     const { HardStopError } = await import("@/lib/hardStop");
     const trade = makeTrade({ date: "2020-01-02T10:00:00.000Z" });
     s.useTradeStore.setState({ trades: [trade], updateTrade: vi.fn(async () => { throw new HardStopError("HARD_STOP"); }) } as never);
-    const { TradeEditForm } = await import("@/components/TradeEditForm");
-    const onSaved = vi.fn();
-    const { container } = render(<TradeEditForm trade={trade} onCancel={vi.fn()} onSaved={onSaved} setZoomImageSrc={vi.fn()} isOpen />);
-    fireEvent.submit(container.querySelector("form")!);
+    const { container, onSaved } = await renderEdit(trade);
+    fireEvent.submit(container.querySelector("#drawer-trade-form")!);
     await waitFor(() => expect(mock.toast!.error).toHaveBeenCalledWith("HardStop.lockedSubmit"));
     expect(onSaved).not.toHaveBeenCalled();
+    openPsych();
     expect(screen.getByDisplayValue("locked-note")).toBeInTheDocument();
   });
 });
+
+async function renderEdit(trade: Trade) {
+  const { TradeSlideOverDrawer } = await import("@/components/TradeSlideOverDrawer");
+  const onSaved = vi.fn();
+  const r = render(<TradeSlideOverDrawer isOpen onClose={vi.fn()} onSaved={onSaved} tradeToEdit={trade} />);
+  await act(async () => {
+    await new Promise((res) => setTimeout(res, 30));
+  });
+  return { ...r, onSaved };
+}
+const openPsych = () => fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_psychology")[0]);
 
 async function renderDrawer() {
   const { TradeSlideOverDrawer } = await import("@/components/TradeSlideOverDrawer");
@@ -328,20 +336,21 @@ describe("trade-form-save-failure-component-test", () => {
     expect(risk.value).toBe("-5");
   });
 
-  it("TradeEditForm: SaveTradeError -> toast, form stays, values kept (blank risk kept)", async () => {
+  it("Drawer edit: SaveTradeError -> toast, drawer stays, values kept (blank risk kept)", async () => {
     const s = await stores();
     const { SaveTradeError } = await import("@/store/useTradeStore");
     const trade = makeTrade({ date: "2020-01-02T10:00:00.000Z", riskAmount: null });
     s.useTradeStore.setState({ trades: [trade], updateTrade: vi.fn(async () => { throw new SaveTradeError("X: fail"); }) } as never);
-    const { TradeEditForm } = await import("@/components/TradeEditForm");
-    const onSaved = vi.fn();
-    const { container } = render(<TradeEditForm trade={trade} onCancel={vi.fn()} onSaved={onSaved} setZoomImageSrc={vi.fn()} isOpen />);
+    const { container, onSaved } = await renderEdit(trade);
+    openPsych();
     fireEvent.change(screen.getByDisplayValue("locked-note"), { target: { value: "edited-kept" } });
-    fireEvent.submit(container.querySelector("form")!);
+    fireEvent.submit(container.querySelector("#drawer-trade-form")!);
     await waitFor(() => expect(mock.toast!.error).toHaveBeenCalled());
     expect(onSaved).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue("edited-kept")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("-150")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_execution")[0]);
+    expect(screen.getByDisplayValue("150")).toBeInTheDocument();
+    expect((container.querySelector('input[min="0"]') as HTMLInputElement).value).toBe("");
   });
 
   it("Drawer: SaveTradeError -> toast, drawer stays open, values kept", async () => {
@@ -355,7 +364,7 @@ describe("trade-form-save-failure-component-test", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
-    const pnl = container.querySelector('input[type="number"][step="0.01"][required]') as HTMLInputElement;
+    const pnl = container.querySelectorAll('input[type="number"][required]')[1] as HTMLInputElement;
     fireEvent.change(pnl, { target: { value: "42" } });
     fireEvent.submit(container.querySelector("#drawer-trade-form")!);
     await waitFor(() => expect(mock.toast!.error).toHaveBeenCalledWith("Trade.saveError.failed"));

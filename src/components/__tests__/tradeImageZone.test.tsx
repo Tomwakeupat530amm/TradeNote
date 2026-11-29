@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The trade image zone (file input, paste) in QuickLog, the drawer and the edit form. */
+/** The trade image zone (file input, paste) in QuickLog and the drawer (add and edit). */
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
@@ -109,12 +109,11 @@ describe("trade image zone", () => {
     expect(mock.compress!.mock.calls.length > 0).toBe(true);
   });
 
-  it("TradeEditForm", async () => {
-    const { TradeEditForm } = await import("@/components/TradeEditForm");
-    const { container } = render(
-      <TradeEditForm trade={TRADE} onCancel={vi.fn()} onSaved={vi.fn()} setZoomImageSrc={vi.fn()} isOpen />,
-    );
+  it("TradeSlideOverDrawer in edit mode", async () => {
+    const { TradeSlideOverDrawer } = await import("@/components/TradeSlideOverDrawer");
+    const { container } = render(<TradeSlideOverDrawer isOpen onClose={vi.fn()} onSaved={vi.fn()} tradeToEdit={TRADE} />);
     await settle();
+    fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_psychology")[0]);
     expect(fileInputs(container) > 0).toBe(true);
     pasteImage();
     await settle();

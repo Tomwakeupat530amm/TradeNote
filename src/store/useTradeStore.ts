@@ -500,6 +500,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       }
     }
     if (updates.session !== undefined) payload.session = updates.session;
+    if (updates.date !== undefined) payload.date = updates.date;
     if (updates.checklistResults !== undefined) payload.checklist_results = updates.checklistResults;
     
     const removingImage = updates.screenshotFile === null;

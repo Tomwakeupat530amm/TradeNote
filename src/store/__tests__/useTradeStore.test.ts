@@ -105,6 +105,13 @@ describe("save-failure-no-silent-drop", () => {
     expect(useTradeStore.getState().trades).toBe(before);
   });
 
+  it("updateTrade writes an edited date", async () => {
+    const { useTradeStore, db } = await loadStores();
+    useTradeStore.setState({ trades: [existing()] });
+    await useTradeStore.getState().updateTrade("t-1", { date: "2020-01-03T10:00:00.000Z" });
+    expect(db.updateCalls[0]).toMatchObject({ date: "2020-01-03T10:00:00.000Z" });
+  });
+
   it("the fetchAccountStats RPC is gone", async () => {
     const { useTradeStore } = await loadStores();
     expect("fetchAccountStats" in useTradeStore.getState()).toBe(false);

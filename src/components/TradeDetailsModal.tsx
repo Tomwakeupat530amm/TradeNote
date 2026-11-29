@@ -3,13 +3,11 @@
 import { useState, useEffect } from "react";
 import { Trade, useTradeStore, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
-import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { X, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { TradeEditForm } from "./TradeEditForm";
 import { TradeViewDetails } from "./TradeViewDetails";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 
@@ -17,20 +15,14 @@ interface TradeDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   trade: Trade | null;
+  /** Editing happens in the trade Drawer, owned by the page. */
+  onEdit: (trade: Trade) => void;
 }
 
-export default function TradeDetailsModal({ isOpen, onClose, trade }: TradeDetailsModalProps) {
+export default function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: TradeDetailsModalProps) {
   useFormOverlayRegistration("trade-details", isOpen && !!trade);
   const { deleteTrade } = useTradeStore();
-  const { fetchPreferences } = usePreferenceStore();
-
-  const [isEditing, setIsEditing] = useState(false);
   const [zoomImageSrc, setZoomImageSrc] = useState<string | null>(null);
-
-  // Fetch preferences once
-  useEffect(() => {
-    fetchPreferences();
-  }, [fetchPreferences]);
 
   // Handle Esc key
   useEffect(() => {
@@ -55,7 +47,6 @@ export default function TradeDetailsModal({ isOpen, onClose, trade }: TradeDetai
   // Reset editing state when a new trade is opened
   if (trade !== prevTrade) {
     setPrevTrade(trade);
-    setIsEditing(false);
     setZoomImageSrc(null);
     setIsConfirmingDelete(false);
   }
@@ -125,7 +116,7 @@ export default function TradeDetailsModal({ isOpen, onClose, trade }: TradeDetai
           <div className="flex items-center justify-between border-b border-gray-800 p-6">
             <div>
               <h3 className="text-xl font-bold">
-                {isEditing ? t("edit_trade_log") : `${t("trade_detail")}: ${trade.asset}`}
+                {`${t("trade_detail")}: ${trade.asset}`}
               </h3>
               <p className="text-xs text-gray-400 mt-1">
                 {t("logged_on")} {format(new Date(trade.date), "PPP p")}
@@ -173,24 +164,14 @@ export default function TradeDetailsModal({ isOpen, onClose, trade }: TradeDetai
                 </motion.div>
               )}
             </AnimatePresence>
-            {isEditing ? (
-              <TradeEditForm
-                trade={trade}
-                isOpen={isOpen}
-                onCancel={() => setIsEditing(false)}
-                onSaved={() => setIsEditing(false)}
-                setZoomImageSrc={setZoomImageSrc}
-              />
-            ) : (
-              <TradeViewDetails
-                trade={trade}
-                onEdit={() => setIsEditing(true)}
-                onDelete={handleDelete}
-                deleteDisabledReason={deleteLocked ? tHardStop("deleteBlocked") : null}
-                onClose={onClose}
-                setZoomImageSrc={setZoomImageSrc}
-              />
-            )}
+            <TradeViewDetails
+              trade={trade}
+              onEdit={() => onEdit(trade)}
+              onDelete={handleDelete}
+              deleteDisabledReason={deleteLocked ? tHardStop("deleteBlocked") : null}
+              onClose={onClose}
+              setZoomImageSrc={setZoomImageSrc}
+            />
           </div>
         </motion.div>
       </div>

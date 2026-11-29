@@ -2,7 +2,6 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { format } from "date-fns";
 import { 
   X, Zap, Calendar, Clock, Star,
   TrendingUp, Upload, Trash2, AlertCircle,
@@ -13,14 +12,16 @@ import { toast } from "sonner";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
 
-import { useTradeStore, Trade, TradeResult, SetupTag, EmotionTag, MistakeTag, SaveTradeError, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, Trade, EmotionTag, MistakeTag, SaveTradeError, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { UNRATED } from "@/lib/psychology";
-import { classifyRiskInput, formRMultiple, suggestedRiskInput, toPositiveNumber, finiteOrZero } from "@/lib/risk";
+import { formRMultiple, suggestedRiskInput } from "@/lib/risk";
+import { buildNewTrade, buildTradeUpdate, resultOfPnl, signedPnl, toDateTimeInput, type TradeFormError } from "@/lib/tradeForm";
+import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAccountStore } from "@/store/useAccountStore";
 import { setupOptions } from "@/lib/setupOptions";
-import { detectSession, TradingSession, SESSIONS } from "@/lib/sessionUtils";
+import { detectSession, SESSIONS } from "@/lib/sessionUtils";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { processClipboardImage } from "@/lib/imageCompressor";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
@@ -40,6 +41,10 @@ const DEFAULT_EMOTIONS: EmotionTag[] = ["Calm", "FOMO", "Greedy", "Fearful", "Re
 const DEFAULT_MISTAKES: MistakeTag[] = ["None", "Moved SL", "Early Entry", "Late Entry", "Overleveraged", "Forced Trade", "Chasing", "Early Exit"];
 const COMMON_CONFLUENCES = ["Key Level S/R", "VWAP", "Fair Value Gap", "Liquidity Sweep", "Trendline Break", "EMA 20/50", "Session Open"];
 
+/** Defaults, the user's own tags and the form's current value(s), so no saved value disappears from the picker. */
+const merged = (...lists: (string | undefined)[][]): string[] =>
+  Array.from(new Set(lists.flat().filter((v): v is string => !!v && v !== UNRATED)));
+
 export function TradeSlideOverDrawer({
   isOpen,
   onClose,
@@ -58,6 +63,7 @@ export function TradeSlideOverDrawer({
 
   const { accounts, activeAccountId } = useAccountStore();
   const { addTrade, updateTrade, trades } = useTradeStore();
+  const { preferences } = usePreferenceStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
   const hardStop = useHardStop(tradeToEdit?.accountId ?? activeAccount?.id ?? null);
@@ -77,8 +83,8 @@ export function TradeSlideOverDrawer({
   const [pnlSign, setPnlSign] = useState<"+" | "-">("+");
   const [riskAmount, setRiskAmount] = useState(() => riskSuggestion);
   const [riskBadInput, setRiskBadInput] = useState(false);
-  const [tradeDate, setTradeDate] = useState(() => format(new Date(), "yyyy-MM-dd'T'HH:mm"));
-  const [session, setSession] = useState<TradingSession>("New York");
+  const [tradeDate, setTradeDate] = useState(() => toDateTimeInput(new Date()));
+  const [session, setSession] = useState<string>("New York");
   const [setup, setSetup] = useState<string>(UNRATED);
   const [confluences, setConfluences] = useState<string[]>([]);
   const [emotion, setEmotion] = useState<EmotionTag>(UNRATED);
@@ -104,6 +110,10 @@ export function TradeSlideOverDrawer({
   // X10: the draft screenshot is restored only once per closed->open transition,
   // so effect re-runs (riskSuggestion/initialData) never resurrect a removed image.
   const screenshotRestoredRef = useRef(false);
+  // Fields are reset once per switch into "new trade", so nothing leaks from an earlier open or edit.
+  const newFormSeededRef = useRef(false);
+  // The draft keeps date/session only when picked by hand; otherwise a new trade means "now".
+  const dateTouchedRef = useRef(false);
   const quotaNoticeShownRef = useRef(false);
 
   // Register as an open form so the global N hotkey stays a no-op while open.
@@ -114,25 +124,48 @@ export function TradeSlideOverDrawer({
     onClose();
   }, [onClose]);
 
+  const resetForm = useCallback(() => {
+    const now = new Date();
+    dateTouchedRef.current = false;
+    setAsset("MNQ");
+    setLotSize("1");
+    setPnl("0");
+    setPnlSign("+");
+    setRiskAmount(riskSuggestion);
+    setRiskBadInput(false);
+    setTradeDate(toDateTimeInput(now));
+    setSession(detectSession(now));
+    setSetup(UNRATED);
+    setConfluences([]);
+    setEmotion(UNRATED);
+    setMistake(UNRATED);
+    setNotes("");
+    setScreenshot(null);
+    setCompressionRatio(null);
+  }, [riskSuggestion]);
+
   // Reset or Populate form when drawer opens or tradeToEdit changes
   useEffect(() => {
     if (!isOpen) {
       screenshotRestoredRef.current = false;
       quotaNoticeShownRef.current = false;
+      newFormSeededRef.current = false;
       return;
     }
 
     const timer = setTimeout(() => {
       if (tradeToEdit) {
         // Edit Mode
+        newFormSeededRef.current = false;
+        setCompressionRatio(null);
         setAsset(tradeToEdit.asset);
         setLotSize(tradeToEdit.lotSize.toString());
         setPnl(Math.abs(tradeToEdit.pnl).toString());
         setPnlSign(tradeToEdit.pnl < 0 ? "-" : "+");
         setRiskAmount(tradeToEdit.riskAmount != null ? tradeToEdit.riskAmount.toString() : "");
         setRiskBadInput(false);
-        setTradeDate(format(new Date(tradeToEdit.date), "yyyy-MM-dd'T'HH:mm"));
-        setSession((tradeToEdit.session as TradingSession) || detectSession(new Date(tradeToEdit.date)));
+        setTradeDate(toDateTimeInput(tradeToEdit.date));
+        setSession(tradeToEdit.session || detectSession(new Date(tradeToEdit.date)));
         setSetup(tradeToEdit.setup);
         setConfluences(tradeToEdit.confluences || []);
         setEmotion(tradeToEdit.emotion || UNRATED);
@@ -144,41 +177,48 @@ export function TradeSlideOverDrawer({
         setActiveTab("execution");
       } else {
         // Create Mode: Check if draft exists
-        let draftFound = false;
         let draftShot: string | null = null;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let draft: any = null;
         if (draftKey && typeof window !== "undefined") {
           try {
             const rawDraft = localStorage.getItem(draftKey);
-            if (rawDraft) {
-              const draft = JSON.parse(rawDraft);
-              if (draft.asset) setAsset(draft.asset);
-              if (draft.lotSize) setLotSize(draft.lotSize);
-              if (draft.pnl) setPnl(draft.pnl);
-              if (draft.pnlSign) setPnlSign(draft.pnlSign);
-              if (draft.riskAmount) { setRiskAmount(draft.riskAmount); setRiskBadInput(false); }
-              if (draft.setup) setSetup(draft.setup);
-              if (draft.emotion) setEmotion(draft.emotion);
-              if (draft.mistake) setMistake(draft.mistake);
-              if (draft.notes) setNotes(draft.notes);
-              if (draft.confluences) setConfluences(draft.confluences);
-              // Only inline data: images are accepted (signed/http/blob URLs rejected).
-              draftShot = sanitizeDraftScreenshot(draft.screenshot);
-              draftFound = true;
-              setHasRestoredDraft(true);
-            }
+            if (rawDraft) draft = JSON.parse(rawDraft);
           } catch (e) {
             console.error("Failed to parse drawer draft:", e);
           }
         }
+        // The draft carries no date/session and not every field: start from fresh values first.
+        if (!newFormSeededRef.current || (!draft && !initialData && !getHeldScreenshot(draftAccountId ?? ""))) {
+          newFormSeededRef.current = true;
+          resetForm();
+        }
+        if (draft) {
+          if (draft.asset) setAsset(draft.asset);
+          if (draft.lotSize) setLotSize(draft.lotSize);
+          if (draft.pnl) setPnl(draft.pnl);
+          if (draft.pnlSign) setPnlSign(draft.pnlSign);
+          if (typeof draft.riskAmount === "string") { setRiskAmount(draft.riskAmount); setRiskBadInput(false); }
+          if (draft.date && draft.session) {
+            dateTouchedRef.current = true;
+            setTradeDate(draft.date);
+            setSession(draft.session);
+          }
+          if (draft.setup) setSetup(draft.setup);
+          if (draft.emotion) setEmotion(draft.emotion);
+          if (draft.mistake) setMistake(draft.mistake);
+          if (draft.notes) setNotes(draft.notes);
+          if (draft.confluences) setConfluences(draft.confluences);
+          // Only inline data: images are accepted (signed/http/blob URLs rejected).
+          draftShot = sanitizeDraftScreenshot(draft.screenshot);
+          }
+        setHasRestoredDraft(!!draft);
 
         // Quota fallback: image kept in the session holder when the draft could not carry it.
         if (!screenshotRestoredRef.current) {
           screenshotRestoredRef.current = true;
           const shot = draftShot ?? (draftAccountId ? getHeldScreenshot(draftAccountId) : null);
-          if (shot) {
-            setScreenshot(shot);
-            draftFound = true;
-          }
+          if (shot) setScreenshot(shot);
         }
 
         // If initialData provided from Quick Log, override
@@ -192,23 +232,6 @@ export function TradeSlideOverDrawer({
           if (initialData.riskAmount) { setRiskAmount(initialData.riskAmount.toString()); setRiskBadInput(false); }
           if (initialData.setup) setSetup(initialData.setup);
           if (initialData.notes) setNotes(initialData.notes);
-        } else if (!draftFound) {
-          // Fresh initial values
-          setAsset("MNQ");
-          setLotSize("1");
-          setPnl("0");
-          setPnlSign("+");
-          setRiskAmount(riskSuggestion);
-          setRiskBadInput(false);
-          const now = new Date();
-          setTradeDate(format(now, "yyyy-MM-dd'T'HH:mm"));
-          setSession(detectSession(now));
-          setSetup(UNRATED);
-          setConfluences([]);
-          setEmotion(UNRATED);
-          setMistake(UNRATED);
-          setNotes("");
-          setScreenshot(null);
         }
         setExistingScreenshotPath(null);
         setScreenshotRemoved(false);
@@ -217,7 +240,7 @@ export function TradeSlideOverDrawer({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [isOpen, tradeToEdit, initialData, riskSuggestion, draftKey, draftAccountId]);
+  }, [isOpen, tradeToEdit, initialData, riskSuggestion, draftKey, draftAccountId, resetForm]);
 
   // Draft Autosave (debounced 400ms, only in Create Mode)
   useEffect(() => {
@@ -236,6 +259,7 @@ export function TradeSlideOverDrawer({
         mistake,
         notes,
         confluences,
+        ...(dateTouchedRef.current ? { date: tradeDate, session } : {}),
         // Only data: images are persisted; never signed/http/blob URLs (P1).
         screenshot: sanitizeDraftScreenshot(screenshot),
       };
@@ -248,29 +272,20 @@ export function TradeSlideOverDrawer({
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [isOpen, tradeToEdit, draftKey, draftAccountId, asset, lotSize, pnl, pnlSign, riskAmount, setup, emotion, mistake, notes, confluences, screenshot, tDraft]);
+  }, [isOpen, tradeToEdit, draftKey, draftAccountId, asset, lotSize, pnl, pnlSign, riskAmount, setup, emotion, mistake, notes, confluences, tradeDate, session, screenshot, tDraft]);
 
   const handleDiscardDraft = useCallback(() => {
     if (draftAccountId && typeof window !== "undefined") {
       clearDrawerDraft(draftAccountId);
     }
     setHasRestoredDraft(false);
-    setScreenshot(null);
-    setAsset("MNQ");
-    setLotSize("1");
-    setPnl("0");
-    setPnlSign("+");
-    setRiskAmount(riskSuggestion);
-    setRiskBadInput(false);
-    setNotes("");
-    setConfluences([]);
-    setEmotion(UNRATED);
-    setMistake(UNRATED);
+    resetForm();
     toast.info(t("toast_draft_cleared"));
-  }, [draftAccountId, riskSuggestion, t]);
+  }, [draftAccountId, resetForm, t]);
 
   // Date Change with auto-session detection
   const handleDateChange = (val: string) => {
+    dateTouchedRef.current = true;
     setTradeDate(val);
     if (val) {
       const d = new Date(val);
@@ -280,21 +295,13 @@ export function TradeSlideOverDrawer({
     }
   };
 
-  // Live PnL & R calculation
-  const numericPnl = useMemo(() => {
-    const raw = Math.abs(finiteOrZero(parseFloat(pnl)));
-    return pnlSign === "-" ? -raw : raw;
-  }, [pnl, pnlSign]);
+  // Live PnL & R calculation: shows exactly what will be saved
+  const numericPnl = useMemo(() => signedPnl(pnl, pnlSign) ?? 0, [pnl, pnlSign]);
 
   // null = no risk set (blank input); the suggestion is never saved implicitly
   const liveRMultiple = useMemo(() => formRMultiple(numericPnl, riskAmount), [numericPnl, riskAmount]);
 
-  // Derived trade result based on PnL
-  const result: TradeResult = useMemo(() => {
-    if (numericPnl > 0) return "Win";
-    if (numericPnl < 0) return "Loss";
-    return "Break Even";
-  }, [numericPnl]);
+  const result = resultOfPnl(numericPnl);
 
   // Core image processor (Ultra-fast WebP compression)
   const processImageFile = useCallback(async (file: File | Blob) => {
@@ -311,7 +318,7 @@ export function TradeSlideOverDrawer({
       if (res.ratioPercent > 0) {
         toast.success(t("clipboard_pasted", { ratio: res.ratioPercent }));
       } else {
-        toast.success(tTag("screenshot_pasted") || t("toast_screenshot_attached"));
+        toast.success(t("toast_screenshot_attached"));
       }
     } catch {
       const reader = new FileReader();
@@ -324,7 +331,7 @@ export function TradeSlideOverDrawer({
     } finally {
       setIsProcessingImage(false);
     }
-  }, [t, tTag]);
+  }, [t]);
 
   // Global paste image support across all tabs
   useEffect(() => {
@@ -395,87 +402,49 @@ export function TradeSlideOverDrawer({
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeAccount) {
-      toast.error(t("err_no_account"));
-      return;
-    }
-
-    const parsedLot = parseFloat(lotSize);
-    if (isNaN(parsedLot) || parsedLot <= 0) {
-      toast.error(t("err_lot_size_positive"));
-      return;
-    }
-
-    if (classifyRiskInput(riskAmount, riskBadInput) === "invalid") {
+  const showFormError = (error: TradeFormError) => {
+    if (error === "INVALID_RISK") {
       toast.warning(tRisk("invalidInput"));
       return;
     }
-    const parsedRisk = toPositiveNumber(riskAmount);
+    const keys = {
+      NO_ACCOUNT: "err_no_account",
+      INVALID_ASSET: "err_invalid_asset",
+      INVALID_LOT: "err_lot_size_positive",
+      INVALID_PNL: "err_invalid_pnl",
+      INVALID_DATE: "err_invalid_date",
+    } as const;
+    toast.error(t(keys[error]));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const values = {
+      asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, date: tradeDate, session,
+      setup, confluences, emotion, mistake, notes, screenshot, screenshotRemoved,
+    };
+    // Locked trading day: the update carries only the allow-listed fields (notes/tags/screenshot).
+    const built = tradeToEdit
+      ? { edit: buildTradeUpdate(values, tradeToEdit, editRestricted) }
+      : { add: buildNewTrade(values, activeAccount?.id) };
+    const checked = built.edit ?? built.add!;
+    if (!checked.ok) {
+      showFormError(checked.error);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
-      if (tradeToEdit) {
-        const screenshotPatch = screenshotRemoved ? null : (screenshot && screenshot.startsWith("data:") ? screenshot : undefined);
-        if (editRestricted) {
-          // Locked trading day: only the allow-listed fields (notes/tags/screenshot).
-          await updateTrade(tradeToEdit.id, {
-            setup: setup as SetupTag,
-            confluences,
-            emotion,
-            mistake,
-            notes,
-            screenshotFile: screenshotPatch,
-          });
-          toast.success(t("toast_saved_success"));
-          onSaved();
-          onClose();
-          return;
-        }
-        // Update trade
-        await updateTrade(tradeToEdit.id, {
-          asset: asset.toUpperCase().trim(),
-          lotSize: parsedLot,
-          pnl: numericPnl,
-          result,
-          setup: setup as SetupTag,
-          confluences,
-          emotion,
-          mistake,
-          notes,
-          date: new Date(tradeDate).toISOString(),
-          riskAmount: parsedRisk,
-          session,
-          screenshotFile: screenshotPatch,
-        });
-        toast.success(t("toast_saved_success"));
-      } else {
-        // Create new trade
-        await addTrade({
-          accountId: activeAccount.id,
-          asset: asset.toUpperCase().trim(),
-          lotSize: parsedLot,
-          pnl: numericPnl,
-          result,
-          setup: setup as SetupTag,
-          confluences,
-          emotion,
-          mistake,
-          notes,
-          date: new Date(tradeDate).toISOString(),
-          riskAmount: parsedRisk,
-          session,
-          screenshotFile: screenshot && screenshot.startsWith("data:") ? screenshot : undefined,
-        });
-
+      if (built.edit?.ok) {
+        await updateTrade(tradeToEdit!.id, built.edit.value);
+      } else if (built.add?.ok) {
+        await addTrade(built.add.value);
         // Clear local draft + held image ONLY upon successful save
         if (draftAccountId && typeof window !== "undefined") {
           clearDrawerDraft(draftAccountId);
         }
-        toast.success(t("toast_saved_success"));
       }
-
+      toast.success(t("toast_saved_success"));
       onSaved();
       onClose();
     } catch (err: unknown) {
@@ -624,7 +593,7 @@ export function TradeSlideOverDrawer({
             </div>
 
             {/* Drawer Body (Scrollable) */}
-            <form id="drawer-trade-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+            <form id="drawer-trade-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6 [&_:disabled]:opacity-50 [&_:disabled]:cursor-not-allowed">
               {activeTab === "execution" ? (
                 /* TAB 1: EXECUTION DATA */
                 <div className="space-y-5">
@@ -641,6 +610,7 @@ export function TradeSlideOverDrawer({
                         <button
                           key={sym}
                           type="button"
+                          disabled={editRestricted}
                           onClick={() => setAsset(sym)}
                           className={clsx(
                             "px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all border",
@@ -657,6 +627,7 @@ export function TradeSlideOverDrawer({
                       type="text"
                       required
                       value={asset}
+                      disabled={editRestricted}
                       onChange={(e) => setAsset(e.target.value.toUpperCase())}
                       placeholder="e.g. BTCUSDT, EURUSD, MNQ..."
                       className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white font-mono uppercase focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
@@ -671,9 +642,10 @@ export function TradeSlideOverDrawer({
                       </label>
                       <input
                         type="number"
-                        step="0.01"
+                        step="any"
                         required
                         value={lotSize}
+                        disabled={editRestricted}
                         onChange={(e) => setLotSize(e.target.value)}
                         className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white font-mono font-bold focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
                       />
@@ -686,6 +658,7 @@ export function TradeSlideOverDrawer({
                       <div className="flex rounded-xl border border-white/10 bg-white/5 overflow-hidden focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 transition-all">
                         <button
                           type="button"
+                          disabled={editRestricted}
                           onClick={() => setPnlSign((prev) => (prev === "+" ? "-" : "+"))}
                           className={clsx(
                             "px-3 font-mono font-bold text-sm transition-colors border-r border-white/10 flex items-center justify-center",
@@ -698,9 +671,10 @@ export function TradeSlideOverDrawer({
                         </button>
                         <input
                           type="number"
-                          step="0.01"
+                          step="any"
                           required
                           value={pnl}
+                          disabled={editRestricted}
                           onChange={(e) => setPnl(e.target.value)}
                           className={clsx(
                             "w-full bg-transparent px-3 py-2 text-sm font-mono font-bold outline-none tabular-nums",
@@ -725,6 +699,7 @@ export function TradeSlideOverDrawer({
                         step="any"
                         min="0"
                         value={riskAmount}
+                        disabled={editRestricted}
                         placeholder={tRisk("noRiskSet")}
                         onChange={(e) => { setRiskAmount(e.target.value); setRiskBadInput(e.target.validity.badInput); }}
                         className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white font-mono font-bold focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all tabular-nums"
@@ -758,6 +733,7 @@ export function TradeSlideOverDrawer({
                         type="datetime-local"
                         required
                         value={tradeDate}
+                        disabled={editRestricted}
                         onChange={(e) => handleDateChange(e.target.value)}
                         className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white font-mono focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all [color-scheme:dark]"
                       />
@@ -773,10 +749,11 @@ export function TradeSlideOverDrawer({
                       </div>
                       <select
                         value={session}
-                        onChange={(e) => setSession(e.target.value as TradingSession)}
+                        disabled={editRestricted}
+                        onChange={(e) => { dateTouchedRef.current = true; setSession(e.target.value); }}
                         className="w-full rounded-xl border border-white/10 bg-gray-900 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all cursor-pointer"
                       >
-                        {SESSIONS.map((s) => (
+                        {merged([...SESSIONS], [session]).map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
@@ -811,7 +788,7 @@ export function TradeSlideOverDrawer({
                       {t("confluences_label")}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
-                      {COMMON_CONFLUENCES.map((conf) => {
+                      {merged(COMMON_CONFLUENCES, preferences?.confluenceTags ?? [], tradeToEdit?.confluences ?? [], confluences).map((conf) => {
                         const active = confluences.includes(conf);
                         return (
                           <button
@@ -825,7 +802,7 @@ export function TradeSlideOverDrawer({
                                 : "bg-white/5 border-white/5 text-gray-400 hover:bg-white/10 hover:text-gray-300"
                             )}
                           >
-                            {conf}
+                            {tTag(conf)}
                           </button>
                         );
                       })}
@@ -844,7 +821,7 @@ export function TradeSlideOverDrawer({
                         className="w-full rounded-xl border border-white/10 bg-gray-900 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all cursor-pointer"
                       >
                         <option value={UNRATED}>{tPsych("chooseEmotion")}</option>
-                        {DEFAULT_EMOTIONS.map((em) => (
+                        {merged(DEFAULT_EMOTIONS, preferences?.psychologyTags ?? [], [tradeToEdit?.emotion, emotion]).map((em) => (
                           <option key={em} value={em}>{tTag(em)}</option>
                         ))}
                       </select>
@@ -860,7 +837,7 @@ export function TradeSlideOverDrawer({
                         className="w-full rounded-xl border border-white/10 bg-gray-900 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all cursor-pointer"
                       >
                         <option value={UNRATED}>{tPsych("chooseMistake")}</option>
-                        {DEFAULT_MISTAKES.map((m) => (
+                        {merged(DEFAULT_MISTAKES, preferences?.mistakeTags ?? [], [tradeToEdit?.mistake, mistake]).map((m) => (
                           <option key={m} value={m}>{tTag(m)}</option>
                         ))}
                       </select>
@@ -935,7 +912,7 @@ export function TradeSlideOverDrawer({
                             className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-medium transition-all"
                           >
                             <Upload className="w-3.5 h-3.5 inline mr-1" />
-                            {c("edit") || "Change"}
+                            {c("edit")}
                           </button>
                           <button
                             type="button"

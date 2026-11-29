@@ -476,23 +476,13 @@
     "select_a_day_desc": "Bấm vào bất kỳ ngày nào trên lịch để xem hoạt động giao dịch và hiệu suất chi tiết."
   },
   "TradeDetailsModal": {
-    "edit_trade_log": "Chỉnh sửa Giao dịch",
     "trade_detail": "Chi tiết Giao dịch",
     "logged_on": "Đã lưu vào",
-    "asset_ticker": "Tài sản / Mã",
     "lot_size": "Kích thước Lot",
     "pnl": "PnL ($)",
     "result": "Kết quả",
-    "setup": "Setup",
-    "confluences": "Hội tụ (Confluences)",
-    "emotion": "Cảm xúc",
-    "mistakes": "Sai lầm",
-    "notes": "Ghi chú",
     "screenshot": "Ảnh chụp",
-    "press_paste": "Nhấn Ctrl+V để dán",
     "cancel": "Hủy",
-    "save_changes": "Lưu thay đổi",
-    "saving": "Đang lưu...",
     "trading_notes": "Ghi chú Giao dịch",
     "no_notes": "Không có ghi chú cho giao dịch này.",
     "zoom_in": "Phóng to",
@@ -503,21 +493,11 @@
     "r_multiple": "Hệ số R-Multiple",
     "session": "Phiên Giao Dịch",
     "risk_amount": "Mức Rủi Ro ($)",
-    "clipboard_pasted": "Đã dán & nén ảnh chụp màn hình (tiết kiệm {ratio}%)!",
-    "drag_drop_hint": "Kéo thả ảnh vào đây hoặc bấm Ctrl + V",
-    "drop_active": "Thả tay để tải ảnh lên",
-    "paste_badge": "Đã tối ưu WebP",
     "zoomed_image_alt": "Ảnh setup giao dịch phóng to",
-    "screenshot_alt": "Ảnh setup giao dịch",
-    "invalid_image": "Vui lòng tải lên một tệp ảnh hợp lệ.",
-    "screenshot_attached": "Đã đính kèm ảnh chụp!",
-    "screenshot_pasted": "Đã dán ảnh chụp thành công!",
-    "trade_updated": "Đã cập nhật lệnh thành công!",
-    "trade_update_failed": "Cập nhật lệnh thất bại.",
-    "pnl_risk_label": "PnL / Rủi ro",
-    "optimizing_screenshot": "Đang tối ưu ảnh chụp..."
+    "screenshot_alt": "Ảnh setup giao dịch"
   },
   "Common": {
+    "edit": "Sửa",
     "success": "Thành công",
     "error": "Lỗi",
     "confirm_delete": "Bạn có chắc chắn muốn xóa không?",
@@ -883,7 +863,9 @@
     "drop_active": "Thả tay để tải ảnh lên",
     "paste_badge": "Đã tối ưu WebP",
     "processing_image": "Đang nén tối ưu ảnh chart...",
-    "screenshotAlt": "Ảnh chụp giao dịch"
+    "screenshotAlt": "Ảnh chụp giao dịch",
+    "invalid_asset": "Hãy nhập mã tài sản.",
+    "invalid_pnl": "Hãy nhập số PnL hợp lệ."
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
@@ -927,7 +909,10 @@
     "err_invalid_image": "Vui lòng tải lên một tệp ảnh hợp lệ.",
     "toast_screenshot_attached": "Đã đính kèm ảnh chụp!",
     "err_no_account": "Chưa chọn tài khoản giao dịch nào.",
-    "err_lot_size_positive": "Khối lượng phải lớn hơn 0."
+    "err_lot_size_positive": "Khối lượng phải lớn hơn 0.",
+    "err_invalid_asset": "Hãy nhập mã tài sản.",
+    "err_invalid_pnl": "Hãy nhập số PnL hợp lệ.",
+    "err_invalid_date": "Hãy nhập ngày giờ hợp lệ."
   },
   "MobileNav": {
     "dashboard": "Tổng quan",
