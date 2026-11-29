@@ -140,6 +140,21 @@ CẢNH BÁO: chạy lại patch 051/052/053 (DROP TRIGGER IF EXISTS + CREATE TRI
 - (Lưu ý cho DB khác chưa áp) Client đã ngừng đọc/ghi `screenshot_url` (chỉ dùng `screenshot_path`), nên áp 090 sau khi bản client mới đã deploy; áp trước thì client cũ lỗi.
 - Patch có guard phá hủy (dừng nếu còn hàng có url mà thiếu path) và cần backup đầy đủ trước khi chạy.
 
+## Patch 100 (TradeNote v2): dọn database - CHƯA ÁP, chủ tự chạy
+
+`100_v2_drop_removed_features` XOÁ mọi lệnh và tài khoản giao dịch của **mọi người dùng** (đăng ký công khai, gồm cả bạn bè) và bốn bảng `playbooks`, `daily_reviews`, `periodic_reviews`, `notifications`. Giữ `auth.users`, `user_preferences`, `ai_coach_usage`, RLS, Hard Stop. Chưa chạy thử trên DB nào (không có project TEST).
+
+| Bước | Việc |
+|---|---|
+| 1 | Chờ bản app v2 chạy ổn trên live |
+| 2 | Backup (Dashboard -> Database -> Backups hoặc `pg_dump`) |
+| 3 | Chạy `probes/100_v2_counts_readonly.sql`, xem số dòng từng người; có `fk`/`trigger` lạ thì dừng |
+| 4 | Ảnh: tải bucket `trade-screenshots` về, hoặc xác nhận bỏ được. SQL không sao lưu ảnh; sau patch, "Dọn ảnh mồ côi" xoá hẳn ảnh của lệnh đã xoá |
+| 5 | Chạy `patches/100_v2_drop_removed_features.sql`; bảng kết quả cuối: `rls` = true, ba cột còn lại = false |
+| 6 | Ảnh playbook: `SELECT user_id, image_url FROM backup_v2.playbooks WHERE image_url IS NOT NULL;` rồi xoá tay trong Storage |
+
+Sao lưu nằm trong schema `backup_v2` (không thêm schema này vào "Exposed schemas" của API). Chạy lại patch không làm gì. Lùi: `100_v2_drop_removed_features.down.sql` (khôi phục dòng và 4 bảng, không khôi phục ảnh). `backup_v2` giữ dữ liệu của mọi người (kể cả người sau này xoá tài khoản): khi chắc không cần lùi nữa, chạy `DROP SCHEMA backup_v2 CASCADE;`. `schema.snapshot.sql`, probe, harness RLS và grants matrix vẫn mô tả DB trước patch 100; cập nhật sau khi áp.
+
 ## Project TEST (cho harness 2 user)
 
 1. Tạo một Supabase project MỚI (không phải production).
