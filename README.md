@@ -12,10 +12,9 @@ Tiếng Việt | [English](#english)
 - **Live Bullets / 1R**: 1R tính theo % Max Drawdown (tài khoản challenge) hoặc % số dư (tài khoản thường); huy hiệu an toàn theo số Bullets còn lại.
 - **Hard Stop (Tilt Guard)**: khoá nhập lệnh khi chạm giới hạn lỗ ngày. Phía client là logic thuần trong `src/lib/hardStop.ts`; phía server là các trigger SQL (`trg_hard_stop` trên `trades`, khoá cấu hình trên `accounts.rules` và `user_preferences`, patch 050-053). Trigger chỉ áp dụng cho JWT của người dùng; SQL Editor và `service_role` bỏ qua.
 - **Quick Log**: ghi lệnh nhanh, tự suy ra Win/Loss/BE và session; Drawer chi tiết có tự lưu nháp và dán ảnh bằng `Ctrl + V` (nén WebP phía client).
-- **Phân tích chuyên sâu**: ma trận Setup x Session, heatmap ngày trong tuần x khung 2 giờ, Emotion x Expectancy, phân tích rò rỉ do sai lầm, điểm kỷ luật hằng ngày.
+- **Phân tích**: đường vốn, drawdown, PnL theo ngày, rò rỉ vốn do sai lầm.
 - **AI Coach**: chẩn đoán tâm lý qua OpenRouter (route `/api/ai-coach`, giới hạn lượt dùng bằng RPC `consume_ai_quota` trong DB).
-- **Playbook**: định nghĩa setup, checklist vào lệnh và quy tắc.
-- **Công cụ khác**: Daily Review, lịch PnL, lịch kinh tế, Monte Carlo Simulator, máy tính kích thước lệnh, Command Palette (`Ctrl + K`), hiệu ứng âm thanh.
+- **Công cụ khác**: lịch PnL trong Journal, Monte Carlo Simulator, dọn ảnh mồ côi.
 - **Song ngữ EN/VI**: hai file `messages/en.json` và `messages/vi.json` giữ cùng bộ khoá (có kiểm tra tự động).
 
 ### Công nghệ
@@ -61,7 +60,7 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 
 ### Cấu trúc thư mục
 
-- `src/app/[locale]/`: các trang (Dashboard, Journal, Analytics, Playbook, Daily Review, Calendar, Economic Calendar, Simulator, Accounts, Settings, Auth)
+- `src/app/[locale]/`: các trang (Dashboard, Journal, Analytics, Calendar, Simulator, Accounts, Settings, Auth)
 - `src/app/api/ai-coach/`: endpoint AI Coach
 - `src/components/`: component giao diện (Drawer, Modal, biểu đồ...)
 - `src/store/`: các Zustand store
@@ -73,7 +72,6 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 ### Ghi chú
 
 - Chưa có route guard phía server; dữ liệu được bảo vệ bằng RLS, còn guard phía client nằm trong `AuthProvider`.
-- Các preset prop firm có `verified: false` (chưa đối chiếu nguồn); hãy kiểm tra lại quy tắc với prop firm của bạn.
 - Dự án chưa khai báo giấy phép; xem chủ sở hữu repo trước khi tái sử dụng.
 
 ---
@@ -88,10 +86,9 @@ Các lệnh khác: `npm run build`, `npm run start`, `npm run lint`.
 - **Live Bullets / 1R**: 1R as a percentage of Max Drawdown (challenge accounts) or of balance (standard accounts), with a safety badge based on remaining bullets.
 - **Hard Stop (Tilt Guard)**: locks trade entry at the daily loss limit. Client side is pure logic in `src/lib/hardStop.ts`; server side is SQL triggers (`trg_hard_stop` on `trades`, a config lock on `accounts.rules` and `user_preferences`, patches 050-053). Triggers apply to user JWTs only; the SQL Editor and `service_role` bypass them.
 - **Quick Log**: fast entry with auto Win/Loss/BE and session detection; a detailed drawer with draft autosave and `Ctrl + V` screenshot paste (client-side WebP compression).
-- **Deep analytics**: Setup x Session matrix, day-of-week x 2-hour heatmap, Emotion x Expectancy, mistake leakage, daily discipline score.
+- **Analytics**: equity curve, drawdown, daily PnL, mistake leakage.
 - **AI Coach**: psychological diagnostics through OpenRouter (`/api/ai-coach`, DB-backed quota via the `consume_ai_quota` RPC).
-- **Playbook**: setup definitions, entry checklists, and rules.
-- **Also**: Daily Review, PnL calendar, economic calendar, Monte Carlo simulator, position-size calculator, Command Palette (`Ctrl + K`), sound effects.
+- **Also**: PnL calendar in the Journal, Monte Carlo simulator, orphaned screenshot cleanup.
 - **Bilingual EN/VI**: `messages/en.json` and `messages/vi.json` keep identical key sets (checked automatically).
 
 ### Tech stack
@@ -126,7 +123,7 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 
 ### Project structure
 
-- `src/app/[locale]/`: pages (Dashboard, Journal, Analytics, Playbook, Daily Review, Calendar, Economic Calendar, Simulator, Accounts, Settings, Auth)
+- `src/app/[locale]/`: pages (Dashboard, Journal, Analytics, Calendar, Simulator, Accounts, Settings, Auth)
 - `src/app/api/ai-coach/`: AI Coach endpoint
 - `src/components/`: UI components (drawers, modals, charts)
 - `src/store/`: Zustand stores
@@ -138,5 +135,4 @@ Other commands: `npm run build`, `npm run start`, `npm run lint`.
 ### Notes
 
 - There is no server-side route guard; data is protected by RLS, and the client guard lives in `AuthProvider`.
-- Prop-firm presets carry `verified: false` (sources not yet checked); verify the rules with your own firm.
 - No license is declared yet; check with the repository owner before reuse.
