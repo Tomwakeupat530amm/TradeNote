@@ -226,7 +226,6 @@
     "compact_view": "Thu gọn",
     "normal_view": "Mở rộng",
     "col_time_session": "Thời Gian & Phiên",
-    "col_asset_setup": "Lệnh & Setup",
     "col_result_pnl_r": "Kết Quả (PnL & R)",
     "col_discipline_tags": "Kỷ Luật & Thẻ",
     "filter_time_all": "📅 Mọi Thời Gian",
@@ -238,7 +237,6 @@
     "filter_res_loss": "🔴 Lệnh Thua (Loss)",
     "filter_res_be": "⚪ Hòa Vốn (BE)",
     "filter_session_all": "🌐 Tất cả phiên",
-    "filter_setup_all": "📖 Tất cả Setup",
     "filter_reset": "Đặt lại",
     "showing_trades": "Hiển thị {filtered} / {total} lệnh",
     "net_pnl_label": "Net PnL",
@@ -274,7 +272,8 @@
     "cal_day_details": "Chi Tiết Ngày",
     "cal_no_trades": "Không có lệnh nào vào ngày này.",
     "cal_click_hint": "Bấm vào bất kỳ ô ngày nào trên lịch để xem danh sách lệnh.",
-    "cal_back_to_list": "Quay lại Bảng Lệnh"
+    "cal_back_to_list": "Quay lại Bảng Lệnh",
+    "col_asset": "Lệnh"
   },
   "Accounts": {
     "delete_confirm_title": "Xóa tài khoản này?",
@@ -378,7 +377,6 @@
     "win_rate": "Tỷ lệ thắng",
     "win_loss": "Thắng / Thua",
     "equity_curve": "Đường cong Vốn (Equity Curve)",
-    "win_rate_by_setup": "Tỉ lệ Thắng theo Setup",
     "performance_by_session": "Hiệu suất theo Phiên (UTC)",
     "pnl_impact_by_emotion": "Ảnh hưởng PnL theo Tâm lý",
     "pnl_impact_by_mistake": "Ảnh hưởng PnL theo Sai lầm",
@@ -387,7 +385,6 @@
     "analytics": "Phân tích",
     "deep_dive": "Đi sâu vào hiệu suất giao dịch của bạn và khám phá các biểu đồ thống kê.",
     "total_trades": "Tổng số Lệnh",
-    "win_rate_setup": "Tỷ lệ Thắng theo Setup",
     "performance_session": "Hiệu suất theo Phiên",
     "pnl_impact_emotion": "Tác động PnL theo Cảm xúc",
     "pnl_impact_mistake": "Tác động PnL theo Lỗi sai",
@@ -438,7 +435,6 @@
     "tip_drawdown": "Sụt Giảm (Drawdown)",
     "tip_daily_pnl": "PnL Ngày",
     "tip_trades_breakdown": "{amount} ({count} lệnh • {wins}W / {losses}L)",
-    "setup_breakdown_desc": "Hiệu quả theo từng mô hình giao dịch",
     "session_breakdown_desc": "So sánh PnL và Win Rate theo phiên",
     "discipline_vs_emotion": "Kỷ Luật vs Cảm Xúc",
     "discipline_vs_emotion_desc": "So sánh tác động của tâm lý lên hiệu suất",
@@ -844,7 +840,6 @@
     "asset_label": "Mã Tài Sản / Cặp Tiền",
     "pnl_label": "Lợi Nhuận Ròng",
     "lot_size_label": "Khối Lượng (Hợp Đồng / Lot)",
-    "setup_label": "Chiến Lược / Setup",
     "notes_label": "Ghi Chú & Thao Tác",
     "notes_placeholder": "Lý do vào lệnh, hội tụ kỹ thuật, hoặc ghi chú thoát lệnh...",
     "paste_screenshot_hint": "Ctrl + V để dán ảnh chart",
@@ -865,7 +860,12 @@
     "processing_image": "Đang nén tối ưu ảnh chart...",
     "screenshotAlt": "Ảnh chụp giao dịch",
     "invalid_asset": "Hãy nhập mã tài sản.",
-    "invalid_pnl": "Hãy nhập số PnL hợp lệ."
+    "invalid_pnl": "Hãy nhập số PnL hợp lệ.",
+    "fast_log_badge": "5s Ghi Nhanh",
+    "win_btn": "Thắng",
+    "loss_btn": "Thua",
+    "risk_label": "1R Rủi Ro ($)",
+    "set_risk_prompt": "Đặt rủi ro 1R trong Cài đặt Tài khoản"
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
@@ -884,7 +884,6 @@
     "session_label": "Phiên Giao Dịch",
     "auto_session": "Tự động nhận diện",
     "result_label": "Kết Quả Lệnh",
-    "setup_label": "Chiến Lược / Setup",
     "confluences_label": "Yếu Tố Hội Tụ Kỹ Thuật",
     "emotion_label": "Tâm Lý Khi Vào Lệnh",
     "mistake_label": "Sai Lầm Mắc Phải",
@@ -1033,7 +1032,6 @@
     "unratedCount": "{count} lệnh chưa đánh giá (không tính)",
     "chooseEmotion": "Chọn cảm xúc",
     "chooseMistake": "Chọn lỗi",
-    "chooseSetup": "Chọn setup",
     "reservedTag": "\"Unrated\" là tên dành riêng."
   },
   "OrphanCleanup": {

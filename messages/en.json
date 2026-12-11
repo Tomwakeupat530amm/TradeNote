@@ -226,7 +226,6 @@
     "compact_view": "Compact View",
     "normal_view": "Normal View",
     "col_time_session": "Time & Session",
-    "col_asset_setup": "Asset & Setup",
     "col_result_pnl_r": "Result (PnL & R)",
     "col_discipline_tags": "Discipline & Tags",
     "filter_time_all": "📅 All Time",
@@ -238,7 +237,6 @@
     "filter_res_loss": "🔴 Loss",
     "filter_res_be": "⚪ Break Even",
     "filter_session_all": "🌐 All Sessions",
-    "filter_setup_all": "📖 All Setups",
     "filter_reset": "Reset",
     "showing_trades": "Showing {filtered} of {total} trades",
     "net_pnl_label": "Net PnL",
@@ -274,7 +272,8 @@
     "cal_day_details": "Day Details",
     "cal_no_trades": "No trades recorded on this day.",
     "cal_click_hint": "Click any calendar day to inspect trades.",
-    "cal_back_to_list": "Back to Trade List"
+    "cal_back_to_list": "Back to Trade List",
+    "col_asset": "Asset"
   },
   "Accounts": {
     "delete_confirm_title": "Delete this account?",
@@ -379,7 +378,6 @@
     "win_loss": "Win / Loss",
     "total_trades": "Total Trades",
     "equity_curve": "Equity Curve",
-    "win_rate_by_setup": "Win Rate by Setup",
     "performance_by_session": "Performance by Session (UTC)",
     "pnl_impact_by_emotion": "PnL Impact by Emotion",
     "pnl_impact_by_mistake": "PnL Impact by Mistake",
@@ -391,7 +389,6 @@
     "london_session": "London",
     "ny_session": "New York",
     "other_session": "Other",
-    "win_rate_setup": "Win Rate by Setup",
     "performance_session": "Performance by Session",
     "pnl_impact_emotion": "PnL Impact by Emotion",
     "pnl_impact_mistake": "PnL Impact by Mistake",
@@ -438,7 +435,6 @@
     "tip_drawdown": "Drawdown",
     "tip_daily_pnl": "Daily PnL",
     "tip_trades_breakdown": "{amount} ({count} trades • {wins}W / {losses}L)",
-    "setup_breakdown_desc": "Performance across individual trading setups",
     "session_breakdown_desc": "Compare PnL and Win Rate across trading sessions",
     "discipline_vs_emotion": "Discipline vs Emotion",
     "discipline_vs_emotion_desc": "Compare psychological impact on execution performance",
@@ -844,7 +840,6 @@
     "asset_label": "Asset / Ticker",
     "pnl_label": "Net PnL",
     "lot_size_label": "Contracts / Lots",
-    "setup_label": "Strategy / Setup",
     "notes_label": "Notes & Execution",
     "notes_placeholder": "Key confluences, entry rationale, or exit notes...",
     "paste_screenshot_hint": "Ctrl + V to paste chart",
@@ -865,7 +860,12 @@
     "processing_image": "Optimizing screenshot...",
     "screenshotAlt": "Trade screenshot",
     "invalid_asset": "Enter an asset / ticker.",
-    "invalid_pnl": "Enter a valid PnL number."
+    "invalid_pnl": "Enter a valid PnL number.",
+    "fast_log_badge": "5s Fast-Log",
+    "win_btn": "Win",
+    "loss_btn": "Loss",
+    "risk_label": "1R Risk ($)",
+    "set_risk_prompt": "Set 1R risk in Account Settings"
   },
   "SlideOverDrawer": {
     "title_new": "Log Detailed Trade",
@@ -884,7 +884,6 @@
     "session_label": "Market Session",
     "auto_session": "Auto-detected",
     "result_label": "Trade Outcome",
-    "setup_label": "Strategy / Setup",
     "confluences_label": "Confluences & Technical Factors",
     "emotion_label": "Entry Mindset / Emotion",
     "mistake_label": "Trading Mistake Tag",
@@ -1033,7 +1032,6 @@
     "unratedCount": "{count} unrated trades (excluded)",
     "chooseEmotion": "Choose emotion",
     "chooseMistake": "Choose mistake",
-    "chooseSetup": "Choose setup",
     "reservedTag": "\"Unrated\" is a reserved name."
   },
   "OrphanCleanup": {

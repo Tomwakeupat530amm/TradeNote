@@ -30,25 +30,7 @@
     {
       "file": "src/components/QuickLogTradeModal.tsx",
       "kind": "en",
-      "contains": "5s Fast-Log",
-      "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/QuickLogTradeModal.tsx",
-      "kind": "en",
       "contains": "MNQ, XAUUSD",
-      "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/QuickLogTradeModal.tsx",
-      "kind": "en",
-      "contains": "Loss",
-      "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
-    },
-    {
-      "file": "src/components/QuickLogTradeModal.tsx",
-      "kind": "en",
-      "contains": "1R Risk",
       "reason": "brand label / ticker placeholder / trading term kept identical in EN and VI"
     },
     {
