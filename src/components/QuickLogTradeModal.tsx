@@ -5,10 +5,8 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { useTradeStore, SaveTradeError, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
-import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
-import { setupOptions } from "@/lib/setupOptions";
-import { formRMultiple, suggestedRiskInput, finiteOrZero } from "@/lib/risk";
+import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
   X, Zap,
@@ -40,10 +38,9 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const tRisk = useTranslations("Risk");
   const tTrade = useTranslations("Trade");
   const tHardStop = useTranslations("HardStop");
-  const tPsych = useTranslations("Psych");
   const tDraft = useTranslations("Draft");
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade, trades } = useTradeStore();
+  const { addTrade } = useTradeStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
   const hardStop = useHardStop(activeAccount?.id ?? null);
@@ -61,7 +58,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     // P3 D3: account 1R only as a suggestion; blank when the account has no risk configured.
     return suggestedRiskInput(activeAccount);
   });
-  const [setup, setSetup] = useState<string>(UNRATED);
   const [notes, setNotes] = useState("");
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [compressionRatio, setCompressionRatio] = useState<number | null>(null);
@@ -207,7 +203,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const built = buildNewTrade(
-      { asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, setup, notes: notes.trim(), screenshot },
+      { asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot },
       activeAccount?.id,
     );
     if (!built.ok) {
@@ -251,7 +247,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
         pnl: Math.abs(numericPnl).toString(),
         pnlSign: pnlSign,
         riskAmount: riskAmount.trim(),
-        setup,
         notes: notes.trim(),
         // Only inline data: images are persisted (never signed/http/blob URLs).
         screenshot: sanitizeDraftScreenshot(screenshot),
@@ -336,7 +331,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                     {t("modal_title")}
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      5s Fast-Log
+                      {t("fast_log_badge")}
                     </span>
                   </h3>
                   <p className="text-xs text-gray-400 mt-0.5">
@@ -415,7 +410,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                         )}
                       >
                         <TrendingUp className="w-3 h-3" />
-                        Win
+                        {t("win_btn")}
                       </button>
                       <button
                         type="button"
@@ -426,7 +421,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                         )}
                       >
                         <TrendingDown className="w-3 h-3" />
-                        Loss
+                        {t("loss_btn")}
                       </button>
                     </div>
                   </div>
@@ -468,6 +463,21 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                       className="w-full rounded-xl bg-gray-950/80 border border-white/10 pl-10 pr-4 py-2.5 text-lg font-bold font-mono tabular-nums text-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all"
                     />
                   </div>
+                  {/* R display: prominent, live, next to PnL */}
+                  <div className="mt-2 flex items-center gap-2">
+                    {liveRMultiple != null ? (
+                      <span className={clsx(
+                        "text-2xl font-black font-mono tabular-nums tracking-tight",
+                        liveRMultiple > 0 ? "text-emerald-400" : liveRMultiple < 0 ? "text-rose-400" : "text-gray-300"
+                      )}>
+                        {liveRMultiple >= 0 ? `+${liveRMultiple}R` : `${liveRMultiple}R`}
+                      </span>
+                    ) : !hasConfiguredAccountRisk(activeAccount) && riskAmount === "" ? (
+                      <span className="text-xs text-amber-400/80">{t("set_risk_prompt")}</span>
+                    ) : (
+                      <span className="text-xs text-gray-500">{tRisk("noRiskSet")}</span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Lot Size & Risk Amount */}
@@ -488,7 +498,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
-                      1R Risk ($)
+                      {t("risk_label")}
                     </label>
                     <input
                       type="number"
@@ -500,42 +510,6 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                     />
                   </div>
                 </div>
-              </div>
-
-              {/* R-Multiple Live Calculation Indicator */}
-              <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-white/[0.03] border border-white/5">
-                <span className="text-xs text-gray-400 font-medium">{t("calculated_r")}:</span>
-                <span className={clsx(
-                  "text-sm font-bold font-mono tabular-nums px-2.5 py-0.5 rounded-full border",
-                  liveRMultiple != null && liveRMultiple > 0
-                    ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400" 
-                    : liveRMultiple != null && liveRMultiple < 0
-                    ? "bg-rose-500/15 border-rose-500/30 text-rose-400" 
-                    : "bg-white/5 border-white/10 text-gray-300"
-                )}>
-                  {liveRMultiple == null ? tRisk("noRiskSet") : liveRMultiple >= 0 ? `+${liveRMultiple}R` : `${liveRMultiple}R`}
-                </span>
-              </div>
-
-              {/* Setup Selector */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
-                  {t("setup_label")}
-                </label>
-                <select
-                  value={setup}
-                  onChange={(e) => setSetup(e.target.value)}
-                  className="w-full rounded-xl bg-gray-950/80 border border-white/10 px-3.5 py-2.5 text-sm font-semibold text-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                >
-                  <option value={UNRATED} className="bg-gray-900 text-gray-400">
-                    {tPsych("chooseSetup")}
-                  </option>
-                  {setupOptions(trades, setup).map((s) => (
-                    <option key={s} value={s} className="bg-gray-900 text-white">
-                      {s}
-                    </option>
-                  ))}
-                </select>
               </div>
 
               {/* Notes & Screenshot Paste */}
