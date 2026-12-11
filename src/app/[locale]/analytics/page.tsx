@@ -184,24 +184,6 @@ export default function AnalyticsPage() {
     };
   }, [accountTrades.length, extendedStats, mistakeLeakage, summaryStats.winRate, t]);
 
-  // Win Rate by Setup
-  const setupData = useMemo(() => {
-    const stats: Record<string, { items: Trade[]; total: number; pnl: number }> = {};
-    accountTrades.forEach((t) => {
-      if (t.setup === UNRATED) return; // P4: unrated setup is not a setup bucket
-      if (!stats[t.setup]) stats[t.setup] = { items: [], total: 0, pnl: 0 };
-      stats[t.setup].total += 1;
-      stats[t.setup].pnl += t.pnl;
-      stats[t.setup].items.push(t);
-    });
-
-    return Object.keys(stats).map((key) => ({
-      name: key,
-      winRate: Math.round(statsWinRate(stats[key].items)),
-      pnl: stats[key].pnl,
-    }));
-  }, [accountTrades]);
-
   // Emotion Impact
   const emotionData = useMemo(() => {
     const stats: Record<string, number> = {};
@@ -647,40 +629,7 @@ export default function AnalyticsPage() {
               </div>
             </motion.div>
 
-            {/* Row 4: Setup vs Session (50/50 Side-by-Side: lg:grid-cols-2) */}
-            {/* 4a. Win Rate by Setup */}
-            <motion.div variants={itemVariants} className="col-span-1 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl">
-              <div className="flex items-center gap-2 mb-6">
-                <div className="p-2 bg-blue-500/20 rounded-xl">
-                  <BarChart2 className="w-5 h-5 text-blue-400" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-white">{t('win_rate_setup')}</h2>
-                  <p className="text-xs text-gray-400">{t('setup_breakdown_desc')}</p>
-                </div>
-              </div>
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={setupData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                    <XAxis dataKey="name" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                    <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
-                    <RechartsTooltip 
-                      cursor={{ fill: '#ffffff05' }} 
-                      contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
-                      formatter={(value: any) => [`${value}%`, t('win_rate')]}
-                    />
-                    <Bar dataKey="winRate" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={48}>
-                      {setupData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.winRate >= 50 ? '#3b82f6' : '#ef4444'} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </motion.div>
-
-            {/* 4b. Performance by Session (col-span-1: ELIMINATES LAYOUT HOLE & OVERSIZED BAR) */}
+            {/* Row 4: Performance by Session */}
             <motion.div variants={itemVariants} className="col-span-1 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl">
               <div className="flex items-center gap-2 mb-6">
                 <div className="p-2 bg-indigo-500/20 rounded-xl">
