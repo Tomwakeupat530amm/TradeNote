@@ -10,7 +10,6 @@ import { accountResetOverride } from "@/lib/propRisk";
 import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
-import { setupOptions } from "@/lib/setupOptions";
 import { detectSession, getSessionBadgeColor, TradingSession } from "@/lib/sessionUtils";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import TradeDetailsModal from "@/components/TradeDetailsModal";
@@ -44,7 +43,6 @@ function JournalContent() {
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<Date | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterSetup, setFilterSetup] = useState("All");
   // Giữ id (không giữ snapshot) để modal luôn đọc bản mới nhất từ store: sau khi sửa ảnh,
   // snapshot cũ trỏ tới file đã bị GC xóa (P1 EVL F1).
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
@@ -98,7 +96,6 @@ function JournalContent() {
   const filteredTrades = useMemo(() => {
     return accountTrades.filter(t => {
       const matchesSearch = t.asset.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesSetup = filterSetup === "All" || t.setup === filterSetup;
       const matchesResult = filterResult === "All" || t.result === filterResult;
       const matchesSession = filterSession === "All" || (t.session || detectSession(t.date)) === filterSession;
       const matchesMistake = filterMistake === "All" || t.mistake === filterMistake;
@@ -123,18 +120,18 @@ function JournalContent() {
 
       const matchesEstimated = !estimatedOnly || isEstimatedTrade(t);
 
-      return matchesSearch && matchesSetup && matchesResult && matchesSession && matchesMistake && matchesTimeframe && matchesEstimated;
+      return matchesSearch && matchesResult && matchesSession && matchesMistake && matchesTimeframe && matchesEstimated;
     });
-  }, [accountTrades, searchQuery, filterSetup, filterResult, filterSession, filterMistake, filterTimeframe, estimatedOnly, tradingDay, resetOverride]);
+  }, [accountTrades, searchQuery, filterResult, filterSession, filterMistake, filterTimeframe, estimatedOnly, tradingDay, resetOverride]);
 
-  const hasActiveFilters = searchQuery !== "" || filterSetup !== "All" || filterResult !== "All" || filterSession !== "All" || filterMistake !== "All" || filterTimeframe !== "all";
+  const hasActiveFilters = searchQuery !== "" || filterResult !== "All" || filterSession !== "All" || filterMistake !== "All" || filterTimeframe !== "all";
 
   // --- Pagination Logic (30 trades per page) ---
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 30;
 
   // Auto reset to page 1 on filter change, account switch or a (re)load of the full history (P6 B5)
-  const filterKey = `${searchQuery}_${filterSetup}_${filterResult}_${filterSession}_${filterMistake}_${filterTimeframe}_${estimatedOnly}_${activeAccountId}_${tradesLoading}`;
+  const filterKey = `${searchQuery}_${filterResult}_${filterSession}_${filterMistake}_${filterTimeframe}_${estimatedOnly}_${activeAccountId}_${tradesLoading}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
 
   if (filterKey !== prevFilterKey) {
@@ -151,7 +148,6 @@ function JournalContent() {
 
   const handleResetFilters = () => {
     setSearchQuery("");
-    setFilterSetup("All");
     setFilterResult("All");
     setFilterSession("All");
     setFilterMistake("All");
@@ -421,21 +417,6 @@ function JournalContent() {
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              {/* Setup Filter */}
-              <div className="relative">
-                <select 
-                  value={filterSetup}
-                  onChange={(e) => setFilterSetup(e.target.value)}
-                  className="w-full md:w-auto bg-gray-900 border border-white/10 rounded-xl px-3 py-2 pr-8 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer"
-                >
-                  <option value="All">{t('filter_setup_all')}</option>
-                  {setupOptions(accountTrades, filterSetup === "All" ? undefined : filterSetup).map(s => (
-                    <option key={s} value={s}>{tTag(s)}</option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-
               {/* Reset Button */}
               {hasActiveFilters && (
                 <button
@@ -503,7 +484,7 @@ function JournalContent() {
                     <thead className="bg-gray-950/90 backdrop-blur-xl sticky top-0 z-20 shadow-md">
                       <tr>
                         <th scope="col" className="w-[16%] py-3 pl-5 pr-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_time_session')}</th>
-                        <th scope="col" className="w-[32%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_asset_setup')}</th>
+                        <th scope="col" className="w-[32%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_asset')}</th>
                         <th scope="col" className="w-[20%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_result_pnl_r')}</th>
                         <th scope="col" className="w-[32%] py-3 pl-3 pr-5 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_discipline_tags')}</th>
                       </tr>
@@ -564,9 +545,6 @@ function JournalContent() {
                                 <EstimatedRiskBadge trade={trade} />
                               </div>
                               <div className="flex flex-wrap gap-1 items-center">
-                                <span className="inline-flex items-center rounded-md bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 text-[11px] font-semibold text-blue-300">
-                                  {tTag(trade.setup)}
-                                </span>
                                 {trade.screenshotPath && (
                                   <span title={t('has_screenshot')} className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
                                     <ImageIcon className="w-3 h-3" />
