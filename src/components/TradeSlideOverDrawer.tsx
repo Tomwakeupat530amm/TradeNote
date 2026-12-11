@@ -20,7 +20,6 @@ import { formRMultiple, suggestedRiskInput } from "@/lib/risk";
 import { buildNewTrade, buildTradeUpdate, resultOfPnl, signedPnl, toDateTimeInput, type TradeFormError } from "@/lib/tradeForm";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAccountStore } from "@/store/useAccountStore";
-import { setupOptions } from "@/lib/setupOptions";
 import { detectSession, SESSIONS } from "@/lib/sessionUtils";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { processClipboardImage } from "@/lib/imageCompressor";
@@ -62,7 +61,7 @@ export function TradeSlideOverDrawer({
   const tTag = useTagTranslation();
 
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade, updateTrade, trades } = useTradeStore();
+  const { addTrade, updateTrade } = useTradeStore();
   const { preferences } = usePreferenceStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
@@ -763,25 +762,6 @@ export function TradeSlideOverDrawer({
               ) : (
                 /* TAB 2: PSYCHOLOGY */
                 <div className="space-y-5">
-                  {/* Setup Picker */}
-                  <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                      <label className="text-xs font-semibold uppercase tracking-wider text-gray-300">
-                        {t("setup_label")}
-                      </label>
-                    </div>
-                    <select
-                      value={setup}
-                      onChange={(e) => setSetup(e.target.value)}
-                      className="w-full rounded-xl border border-white/10 bg-gray-900 px-3.5 py-2 text-sm text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all cursor-pointer"
-                    >
-                      <option value={UNRATED}>{tPsych("chooseSetup")}</option>
-                      {setupOptions(trades, setup).map((s) => (
-                        <option key={s} value={s}>{tTag(s)}</option>
-                      ))}
-                    </select>
-                  </div>
-
                   {/* Confluences Chips */}
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-gray-300 mb-2">
