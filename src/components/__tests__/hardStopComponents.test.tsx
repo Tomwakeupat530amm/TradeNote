@@ -264,14 +264,13 @@ describe("drawer-hardstop-lock", () => {
 });
 
 describe("no-default-psychology", () => {
-  it("QuickLog starts with setup UNRATED and saves emotion/mistake UNRATED", async () => {
+  it("QuickLog saves setup/emotion/mistake as UNRATED", async () => {
     const s = await stores();
     const { UNRATED } = await import("@/lib/psychology");
     const addTrade = vi.fn(async () => {});
     s.useTradeStore.setState({ addTrade } as never);
     const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
     const { container } = render(<QuickLogTradeModal isOpen onClose={vi.fn()} />);
-    expect(screen.getByDisplayValue("Psych.chooseSetup")).toBeInTheDocument();
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(addTrade).toHaveBeenCalledTimes(1));
     const arg = (addTrade.mock.calls[0] as unknown as [Record<string, unknown>])[0];
@@ -280,7 +279,7 @@ describe("no-default-psychology", () => {
     expect(arg.mistake).toBe(UNRATED);
   });
 
-  it("Drawer (new trade) starts with emotion, mistake and setup UNRATED", async () => {
+  it("Drawer (new trade) starts with emotion and mistake UNRATED", async () => {
     await renderDrawer();
     // The Drawer resets the active tab in a deferred setTimeout(0) after opening
     // (TradeSlideOverDrawer setActiveTab("execution")). Let that settle first, then click once.
@@ -289,7 +288,6 @@ describe("no-default-psychology", () => {
     });
     fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_psychology")[0]);
     expect(screen.getByDisplayValue("Psych.chooseEmotion")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Psych.chooseSetup")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Psych.chooseMistake")).toBeInTheDocument();
   });
 

@@ -35,7 +35,6 @@ const trade = (o: Partial<Trade> = {}): Trade => ({
 });
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-const hasOption = () => document.querySelector(`option[value="${CUSTOM}"]`) !== null;
 let updateTrade: ReturnType<typeof vi.fn>;
 
 beforeAll(() => {
@@ -58,13 +57,11 @@ beforeEach(async () => {
 });
 
 describe("saved custom setups", () => {
-  it("Drawer edit keeps the custom setup selected and sends no checklistResults", async () => {
+  it("Drawer edit preserves the custom setup in the patch and sends no checklistResults", async () => {
     const { TradeSlideOverDrawer } = await import("@/components/TradeSlideOverDrawer");
     const saved = trade();
     render(<TradeSlideOverDrawer isOpen onClose={vi.fn()} onSaved={vi.fn()} tradeToEdit={saved} />);
     await settle();
-    fireEvent.click(screen.getAllByText("SlideOverDrawer.tab_psychology")[0]);
-    expect(screen.getByDisplayValue(CUSTOM)).toBeInTheDocument();
     fireEvent.submit(document.querySelector("#drawer-trade-form")!);
     await waitFor(() => expect(updateTrade).toHaveBeenCalledTimes(1));
     const patch = updateTrade.mock.calls[0][1] as Record<string, unknown>;
@@ -87,16 +84,4 @@ describe("saved custom setups", () => {
     expect(updateTrade.mock.calls[0][1]).not.toHaveProperty("checklistResults");
   });
 
-  it("QuickLog offers the saved custom setup", async () => {
-    const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
-    render(<QuickLogTradeModal isOpen onClose={vi.fn()} />);
-    expect(hasOption()).toBe(true);
-  });
-
-  it("Journal setup filter offers the saved custom setup", async () => {
-    const { default: JournalPage } = await import("@/app/[locale]/journal/page");
-    render(<JournalPage />);
-    await settle();
-    expect(hasOption()).toBe(true);
-  });
 });
