@@ -2,7 +2,8 @@ import type { Trade } from "@/store/useTradeStore";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR as statsAvgR, profitFactor as statsProfitFactor, winRate as statsWinRate } from "@/lib/stats";
 import { UNRATED } from "@/lib/psychology";
-import { startOfWeek, startOfMonth, subDays, isAfter, format, parseISO } from "date-fns";
+import { fallbackTimeZone, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
+import { format, parseISO } from "date-fns";
 
 export interface HistoricalDrawdown {
   dollar: number;
@@ -260,30 +261,90 @@ export function calculateExtendedStats(trades: Trade[], initialBalance?: number)
   };
 }
 
-export type TimeframeFilter = "all" | "30days" | "month" | "week";
+export type TimeframeFilter = "all" | "today" | "30days" | "month" | "week";
+
+export interface TradingDayOptions {
+  tz?: string | null;
+  resetOverride?: ResetOverride | null;
+  now?: Date;
+}
+
+const SHORT_DAY_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  timeZone: "UTC",
+});
+
+function toYmdUtc(d: Date): string {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseYmdUtc(dayKey: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
+/** Formats a YYYY-MM-DD trading-day key as "MMM dd" strictly in UTC (never shifted by browser TZ). */
+export function formatTradingDayShort(dayKey: string): string {
+  const dt = parseYmdUtc(dayKey);
+  return dt ? SHORT_DAY_FORMATTER.format(dt) : dayKey;
+}
+
+/** Compares a trade's trading-day key against today's trading-day key for timeframe filters. */
+export function isTradingDayInTimeframe(
+  tradeKey: string,
+  todayKey: string,
+  timeframe: TimeframeFilter,
+): boolean {
+  if (timeframe === "all") return true;
+  if (timeframe === "today") return tradeKey === todayKey;
+  const todayUtc = parseYmdUtc(todayKey);
+  if (!todayUtc) return false;
+
+  if (timeframe === "month") {
+    return tradeKey.slice(0, 7) === todayKey.slice(0, 7);
+  }
+  if (timeframe === "week") {
+    // Monday-start week containing todayKey
+    const dow = todayUtc.getUTCDay();
+    const daysSinceMonday = (dow + 6) % 7;
+    const monday = new Date(
+      Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), todayUtc.getUTCDate() - daysSinceMonday),
+    );
+    return tradeKey >= toYmdUtc(monday);
+  }
+  if (timeframe === "30days") {
+    const start30 = new Date(
+      Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), todayUtc.getUTCDate() - 30),
+    );
+    return tradeKey >= toYmdUtc(start30);
+  }
+  return true;
+}
 
 /**
- * Filters a list of trades according to a selected timeframe.
+ * Filters a list of trades according to a selected timeframe using consistent tradingDayKey boundaries.
  */
-export function filterTradesByTimeframe(trades: Trade[], timeframe: TimeframeFilter): Trade[] {
+export function filterTradesByTimeframe(
+  trades: Trade[],
+  timeframe: TimeframeFilter,
+  options?: TradingDayOptions,
+): Trade[] {
   if (timeframe === "all") return trades;
 
-  const now = new Date();
-  let threshold: Date;
-
-  if (timeframe === "week") {
-    threshold = startOfWeek(now, { weekStartsOn: 1 }); // Monday start
-  } else if (timeframe === "month") {
-    threshold = startOfMonth(now);
-  } else if (timeframe === "30days") {
-    threshold = subDays(now, 30);
-  } else {
-    return trades;
-  }
+  const tz = options?.tz || fallbackTimeZone();
+  const now = options?.now ?? new Date();
+  const todayKey = tradingDayKey(now, tz, options?.resetOverride);
 
   return trades.filter((t) => {
     const tradeDate = new Date(t.date);
-    return !isNaN(tradeDate.getTime()) && isAfter(tradeDate, threshold);
+    if (isNaN(tradeDate.getTime())) return false;
+    const key = tradingDayKey(tradeDate, tz, options?.resetOverride);
+    return isTradingDayInTimeframe(key, todayKey, timeframe);
   });
 }
 
@@ -328,19 +389,50 @@ export function calculateDrawdownSeries(trades: Trade[], initialBalance: number 
 }
 
 /**
- * Aggregates trades into daily PnL points (Daily PnL bar chart).
+ * Groups trades by their trading-day key (YYYY-MM-DD) using user timezone + per-account reset override.
  */
-export function calculateDailyPnLSeries(trades: Trade[]): DailyPnLPoint[] {
+export function groupTradesByTradingDay(
+  trades: readonly Trade[],
+  tz: string,
+  resetOverride?: ResetOverride | null,
+): Record<string, { pnl: number; count: number; trades: Trade[] }> {
+  const data: Record<string, { pnl: number; count: number; trades: Trade[] }> = {};
+  for (const trade of trades) {
+    try {
+      const parsed = typeof trade.date === "string" ? parseISO(trade.date) : new Date(trade.date);
+      if (isNaN(parsed.getTime())) continue;
+      const dStr = tradingDayKey(parsed, tz, resetOverride);
+      if (!data[dStr]) {
+        data[dStr] = { pnl: 0, count: 0, trades: [] };
+      }
+      data[dStr].pnl += trade.pnl;
+      data[dStr].count += 1;
+      data[dStr].trades.push(trade);
+    } catch {
+      // ignore parse error
+    }
+  }
+  return data;
+}
+
+/**
+ * Aggregates trades into daily PnL points (Daily PnL bar chart) keyed by tradingDayKey.
+ */
+export function calculateDailyPnLSeries(
+  trades: Trade[],
+  options?: Pick<TradingDayOptions, "tz" | "resetOverride">,
+): DailyPnLPoint[] {
   if (!trades || trades.length === 0) return [];
 
-  const map = new Map<string, { pnl: number; count: number; wins: number; losses: number; rawDate: Date }>();
+  const tz = options?.tz || fallbackTimeZone();
+  const map = new Map<string, { pnl: number; count: number; wins: number; losses: number }>();
 
   trades.forEach((t) => {
     try {
       const parsed = typeof t.date === "string" ? parseISO(t.date) : new Date(t.date);
       if (isNaN(parsed.getTime())) return;
-      const key = format(parsed, "yyyy-MM-dd");
-      const current = map.get(key) || { pnl: 0, count: 0, wins: 0, losses: 0, rawDate: parsed };
+      const key = tradingDayKey(parsed, tz, options?.resetOverride);
+      const current = map.get(key) || { pnl: 0, count: 0, wins: 0, losses: 0 };
       current.pnl += t.pnl;
       current.count += 1;
       if (t.result === "Win") current.wins += 1;
@@ -357,7 +449,7 @@ export function calculateDailyPnLSeries(trades: Trade[]): DailyPnLPoint[] {
     const item = map.get(key)!;
     return {
       date: key,
-      formattedDate: format(item.rawDate, "MMM dd"),
+      formattedDate: formatTradingDayShort(key),
       pnl: Number(item.pnl.toFixed(2)),
       tradeCount: item.count,
       wins: item.wins,

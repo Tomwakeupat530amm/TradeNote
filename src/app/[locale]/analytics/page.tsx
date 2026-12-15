@@ -45,6 +45,8 @@ import { detectSession } from "@/lib/sessionUtils";
 import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
+import { useTradingDay } from "@/hooks/useTradingDay";
+import { accountResetOverride } from "@/lib/propRisk";
 
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
@@ -65,6 +67,8 @@ export default function AnalyticsPage() {
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const t = useTranslations("Analytics");
   const tStats = useTranslations("Stats");
+  const tradingDay = useTradingDay();
+  const resetOverride = useMemo(() => accountResetOverride(activeAccount), [activeAccount]);
   const [isAICoachOpen, setIsAICoachOpen] = useState(false);
   const [timeframe, setTimeframe] = useState<TimeframeFilter>("all");
   const [chartViewMode, setChartViewMode] = useState<"equity" | "drawdown" | "daily">("equity");
@@ -76,10 +80,10 @@ export default function AnalyticsPage() {
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [trades, activeAccountId]);
 
-  // Apply timeframe filter
+  // Apply timeframe filter using tradingDayKey
   const accountTrades = useMemo(() => {
-    return filterTradesByTimeframe(rawAccountTrades, timeframe);
-  }, [rawAccountTrades, timeframe]);
+    return filterTradesByTimeframe(rawAccountTrades, timeframe, { tz: tradingDay.tz, resetOverride });
+  }, [rawAccountTrades, timeframe, tradingDay.tz, resetOverride]);
 
   // Extended deep metrics (Profit Factor, Avg R, Streaks, Expectancy, Max Win/Loss, Drawdown)
   const extendedStats = useMemo(() => {
@@ -114,10 +118,10 @@ export default function AnalyticsPage() {
     return calculateDrawdownSeries(accountTrades, activeAccount?.initialBalance || 100000);
   }, [accountTrades, activeAccount?.initialBalance]);
 
-  // Multi-view: Daily PnL Data
+  // Multi-view: Daily PnL Data (grouped by tradingDayKey + per-account resetOverride)
   const dailyPnLData = useMemo(() => {
-    return calculateDailyPnLSeries(accountTrades);
-  }, [accountTrades]);
+    return calculateDailyPnLSeries(accountTrades, { tz: tradingDay.tz, resetOverride });
+  }, [accountTrades, tradingDay.tz, resetOverride]);
 
   // Deep Analysis: Mistake Leakage
   const mistakeLeakage = useMemo(() => {

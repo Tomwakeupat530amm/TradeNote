@@ -7,6 +7,7 @@ import { useTradeStore, Trade, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { accountResetOverride } from "@/lib/propRisk";
+import { isTradingDayInTimeframe, type TimeframeFilter } from "@/lib/analyticsMath";
 import { UNRATED } from "@/lib/psychology";
 import { useAccountStore } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
@@ -102,20 +103,13 @@ function JournalContent() {
 
       let matchesTimeframe = true;
       if (filterTimeframe !== "all") {
-        const tDate = new Date(t.date);
         const now = new Date();
-        if (filterTimeframe === "today") {
-          // Trading day of the user's timezone + account reset (not the browser calendar day).
-          const todayKey = tradingDay.key(now, resetOverride);
-          matchesTimeframe = todayKey !== null && tradingDay.key(t.date, resetOverride) === todayKey;
-        } else if (filterTimeframe === "week") {
-          const weekStart = new Date(now);
-          weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-          weekStart.setHours(0, 0, 0, 0);
-          matchesTimeframe = tDate >= weekStart;
-        } else if (filterTimeframe === "month") {
-          matchesTimeframe = tDate.getFullYear() === now.getFullYear() && tDate.getMonth() === now.getMonth();
-        }
+        const todayKey = tradingDay.key(now, resetOverride);
+        const tradeKey = tradingDay.key(t.date, resetOverride);
+        matchesTimeframe =
+          todayKey !== null &&
+          tradeKey !== null &&
+          isTradingDayInTimeframe(tradeKey, todayKey, filterTimeframe as TimeframeFilter);
       }
 
       const matchesEstimated = !estimatedOnly || isEstimatedTrade(t);
@@ -475,6 +469,8 @@ function JournalContent() {
                 trades={accountTrades}
                 onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
                 onSwitchToTable={() => setViewMode("table")}
+                tz={tradingDay.tz}
+                resetOverride={resetOverride}
               />
             ) : (
               /* Compact 4-column table; scrolls horizontally on small screens */

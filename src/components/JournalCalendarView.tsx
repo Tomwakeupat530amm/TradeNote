@@ -3,6 +3,9 @@
 import React, { useMemo } from "react";
 import { Trade } from "@/store/useTradeStore";
 import { detectSession } from "@/lib/sessionUtils";
+import { groupTradesByTradingDay } from "@/lib/analyticsMath";
+import { fallbackTimeZone, nowTradingDayKey, type ResetOverride } from "@/lib/tradingDay";
+import { useTradingDay } from "@/hooks/useTradingDay";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { useTranslations } from "next-intl";
 import {
@@ -20,8 +23,6 @@ import {
   endOfMonth,
   eachDayOfInterval,
   isSameMonth,
-  isToday,
-  parseISO,
   isSameDay,
   startOfWeek,
   endOfWeek,
@@ -36,6 +37,8 @@ export interface JournalCalendarViewProps {
   trades: Trade[];
   onSelectTrade: (trade: Trade) => void;
   onSwitchToTable: () => void;
+  tz?: string | null;
+  resetOverride?: ResetOverride | null;
 }
 
 export function JournalCalendarView({
@@ -46,10 +49,18 @@ export function JournalCalendarView({
   trades,
   onSelectTrade,
   onSwitchToTable,
+  tz,
+  resetOverride,
 }: JournalCalendarViewProps) {
   const t = useTranslations("Journal");
   const tCal = useTranslations("Calendar");
   const tTag = useTagTranslation();
+  const tradingDay = useTradingDay();
+  const effectiveTz = tz || tradingDay.tz || fallbackTimeZone();
+  const todayTradingKey = useMemo(
+    () => nowTradingDayKey(effectiveTz, resetOverride),
+    [effectiveTz, resetOverride],
+  );
 
   // Calendar Heatmap data
   const calendarDays = useMemo(() => {
@@ -60,23 +71,10 @@ export function JournalCalendarView({
     return eachDayOfInterval({ start: startDate, end: endDate });
   }, [calendarDate]);
 
-  const daysData = useMemo(() => {
-    const data: Record<string, { pnl: number; count: number; trades: Trade[] }> = {};
-    trades.forEach((trade) => {
-      try {
-        const dStr = format(parseISO(trade.date), "yyyy-MM-dd");
-        if (!data[dStr]) {
-          data[dStr] = { pnl: 0, count: 0, trades: [] };
-        }
-        data[dStr].pnl += trade.pnl;
-        data[dStr].count += 1;
-        data[dStr].trades.push(trade);
-      } catch {
-        // ignore parse error
-      }
-    });
-    return data;
-  }, [trades]);
+  const daysData = useMemo(
+    () => groupTradesByTradingDay(trades, effectiveTz, resetOverride),
+    [trades, effectiveTz, resetOverride],
+  );
 
   const selectedDayData = selectedCalendarDate
     ? daysData[format(selectedCalendarDate, "yyyy-MM-dd")]
@@ -135,7 +133,7 @@ export function JournalCalendarView({
             const dayData = daysData[dayStr];
             const isSelected = selectedCalendarDate && isSameDay(day, selectedCalendarDate);
             const isCurrentMonth = isSameMonth(day, calendarDate);
-            const isCurrentDay = isToday(day);
+            const isCurrentDay = dayStr === todayTradingKey;
 
             return (
               <button
