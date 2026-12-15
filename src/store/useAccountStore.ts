@@ -36,14 +36,23 @@ async function collectAccountScreenshotPaths(accountId: string): Promise<string[
   throw new Error('Could not collect account screenshots: paging did not terminate');
 }
 
+export type DrawdownMode = "Static" | "Intraday" | "End of Day";
+export type TrailingLockMode = "none" | "starting_balance" | "starting_balance_plus";
+export type DailyLossBasis = "initial_balance" | "sod_balance";
+
 export interface AccountRules {
   maxPositions?: number;
-  drawdownMode?: "End of Day" | "Intraday";
+  drawdownMode?: DrawdownMode;
   trailingMaxDrawdown: number;
+  trailingLockMode?: TrailingLockMode;
+  /** Dollar offset above initialBalance when trailingLockMode === "starting_balance_plus" (defaults to 100). */
+  trailingLockOffset?: number;
   consistencyPercent?: number;
+  consistencyResetOnPayout?: boolean;
   profitTarget?: number;
   maxDailyLoss?: number;
   maxDailyLossType?: "%" | "$";
+  dailyLossBasis?: DailyLossBasis;
   dailyLossAlertThreshold?: number; // e.g. 80 (%)
   drawdownAlertThreshold?: number; // e.g. 80 (%)
   enableHardStop?: boolean;
