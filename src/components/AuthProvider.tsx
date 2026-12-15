@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useAuthStore, ensureAuthListener } from "@/store/useAuthStore";
 import { useAccountStore } from "@/store/useAccountStore";
+import { usePayoutStore } from "@/store/usePayoutStore";
 import { useTradeStore } from "@/store/useTradeStore";
 import { useRouter, usePathname } from "@/i18n/routing";
 import { Loader2 } from "lucide-react";
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (user) {
       useAccountStore.getState().fetchAccounts();
+      usePayoutStore.getState().fetchPayouts();
     }
   }, [user]);
 

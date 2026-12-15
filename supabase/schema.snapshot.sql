@@ -44,6 +44,22 @@ CREATE TABLE IF NOT EXISTS public.trades (
         REFERENCES public.accounts (id, user_id) ON DELETE CASCADE
 );
 
+-- Bảng Account Payouts (Sổ rút tiền theo tài khoản - patch 110)
+CREATE TABLE IF NOT EXISTS public.account_payouts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    amount NUMERIC NOT NULL CHECK (amount > 0),
+    date TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    note TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    CONSTRAINT account_payouts_account_user_fk FOREIGN KEY (account_id, user_id)
+        REFERENCES public.accounts (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_payouts_account_date
+    ON public.account_payouts (account_id, date DESC);
+
 -- Bảng Daily Reviews (Nhật ký hàng ngày)
 CREATE TABLE IF NOT EXISTS public.daily_reviews (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -62,6 +78,7 @@ CREATE TABLE IF NOT EXISTS public.daily_reviews (
 -- ENABLE ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trades ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.account_payouts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.daily_reviews ENABLE ROW LEVEL SECURITY;
 
 -- CREATE POLICIES (Chỉ cho phép người dùng xem/sửa dữ liệu của chính họ)
@@ -88,6 +105,18 @@ CREATE POLICY "Users can update their own trades" ON public.trades FOR UPDATE US
 
 DROP POLICY IF EXISTS "Users can delete their own trades" ON public.trades;
 CREATE POLICY "Users can delete their own trades" ON public.trades FOR DELETE USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can view their own account payouts" ON public.account_payouts;
+CREATE POLICY "Users can view their own account payouts" ON public.account_payouts FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own account payouts" ON public.account_payouts;
+CREATE POLICY "Users can insert their own account payouts" ON public.account_payouts FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update their own account payouts" ON public.account_payouts;
+CREATE POLICY "Users can update their own account payouts" ON public.account_payouts FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete their own account payouts" ON public.account_payouts;
+CREATE POLICY "Users can delete their own account payouts" ON public.account_payouts FOR DELETE USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can view their own daily reviews" ON public.daily_reviews;
 CREATE POLICY "Users can view their own daily reviews" ON public.daily_reviews FOR SELECT USING (auth.uid() = user_id);
