@@ -5,7 +5,15 @@ import { useAccountStore, Account } from "@/store/useAccountStore";
 import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Cpu } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
-import { DEFAULT_DRAWDOWN_MODE, type DrawdownMode } from "@/lib/propRisk";
+import {
+  DEFAULT_DRAWDOWN_MODE,
+  DEFAULT_TRAILING_LOCK_MODE,
+  DEFAULT_TRAILING_LOCK_OFFSET,
+  type DrawdownMode,
+  type TrailingLockMode,
+} from "@/lib/propRisk";
+import { FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
+import { useFormat } from "@/lib/useFormat";
 import { isValidTimeZone } from "@/lib/tradingDay";
 import { Link } from "@/i18n/routing";
 import { useEstimatedRiskCounts } from "@/hooks/useEstimatedRiskCounts";
@@ -30,10 +38,12 @@ export default function AccountsPage() {
   const locale = useLocale();
   const tRisk = useTranslations("Risk");
   const tHardStop = useTranslations("HardStop");
+  const fmt = useFormat();
   const estimatedCounts = useEstimatedRiskCounts(accounts.map((a) => a.id));
   const totalEstimated = Object.values(estimatedCounts).reduce((sum, n) => sum + n, 0);
 
   // Form State
+  const [selectedTemplate, setSelectedTemplate] = useState<FirmTemplateId>("custom");
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState("");
   const [initialBalance, setInitialBalance] = useState("50000");
@@ -43,8 +53,11 @@ export default function AccountsPage() {
   const [profitTarget, setProfitTarget] = useState("1500");
   const [maxPositions, setMaxPositions] = useState("20");
   const [consistencyPercent, setConsistencyPercent] = useState("50");
+  const [consistencyResetOnPayout, setConsistencyResetOnPayout] = useState(false);
   const [trailingMaxDrawdown, setTrailingMaxDrawdown] = useState("1000");
   const [drawdownMode, setDrawdownMode] = useState<DrawdownMode>(DEFAULT_DRAWDOWN_MODE);
+  const [trailingLockMode, setTrailingLockMode] = useState<TrailingLockMode>(DEFAULT_TRAILING_LOCK_MODE);
+  const [trailingLockOffset, setTrailingLockOffset] = useState(String(DEFAULT_TRAILING_LOCK_OFFSET));
   // Per-account trading-day reset override (P3 D7); blank = the user's timezone at 00:00.
   const [resetTime, setResetTime] = useState("");
   const [resetTz, setResetTz] = useState("");
@@ -56,7 +69,38 @@ export default function AccountsPage() {
   const [enableHardStop, setEnableHardStop] = useState(false);
   const [dailyLossAlertThreshold, setDailyLossAlertThreshold] = useState("80");
 
+  const handleApplyTemplate = (templateId: FirmTemplateId) => {
+    setSelectedTemplate(templateId);
+    if (templateId === "custom") return;
+    const tpl = getFirmTemplate(templateId);
+    if (!tpl) return;
+    if (!editingAccountId && name.trim() === "") {
+      setName(tpl.name);
+    }
+    setPlatform(tpl.platform);
+    setStatus(tpl.status);
+    setInitialBalance(String(tpl.initialBalance));
+    setProfitTarget(String(tpl.rules.profitTarget ?? 0));
+    setMaxPositions(String(tpl.rules.maxPositions ?? 10));
+    setConsistencyPercent(String(tpl.rules.consistencyPercent ?? 0));
+    setConsistencyResetOnPayout(Boolean(tpl.rules.consistencyResetOnPayout));
+    setTrailingMaxDrawdown(String(tpl.rules.trailingMaxDrawdown));
+    setDrawdownMode(tpl.rules.drawdownMode || DEFAULT_DRAWDOWN_MODE);
+    setTrailingLockMode(tpl.rules.trailingLockMode || DEFAULT_TRAILING_LOCK_MODE);
+    setTrailingLockOffset(String(tpl.rules.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET));
+    setResetTime(tpl.rules.resetTime ?? "");
+    setResetTz(tpl.rules.resetTz ?? "");
+    setMaxDailyLoss(tpl.rules.maxDailyLoss !== undefined ? String(tpl.rules.maxDailyLoss) : "");
+    setMaxDailyLossType(tpl.rules.maxDailyLossType || "$");
+    setDefaultRiskType(tpl.rules.defaultRiskType || "%");
+    setDefaultRiskValue(String(tpl.rules.defaultRiskValue ?? 5));
+    setRiskBase(tpl.rules.riskBase || "drawdown");
+    setEnableHardStop(Boolean(tpl.rules.enableHardStop));
+    setDailyLossAlertThreshold(String(tpl.rules.dailyLossAlertThreshold ?? 80));
+  };
+
   const handleAddNew = () => {
+    setSelectedTemplate("custom");
     setName("");
     setPlatform("");
     setInitialBalance("50000");
@@ -64,8 +108,11 @@ export default function AccountsPage() {
     setProfitTarget("1500");
     setMaxPositions("20");
     setConsistencyPercent("50");
+    setConsistencyResetOnPayout(false);
     setTrailingMaxDrawdown("1000");
     setDrawdownMode(DEFAULT_DRAWDOWN_MODE);
+    setTrailingLockMode(DEFAULT_TRAILING_LOCK_MODE);
+    setTrailingLockOffset(String(DEFAULT_TRAILING_LOCK_OFFSET));
     setResetTime("");
     setResetTz("");
     setMaxDailyLoss("500");
@@ -105,11 +152,15 @@ export default function AccountsPage() {
     setInitialBalance(account.initialBalance.toString());
     
     const rules = account.rules || ({} as Account["rules"]);
-    setProfitTarget(rules.profitTarget?.toString() || "");
-    setMaxPositions(rules.maxPositions?.toString() || "");
-    setConsistencyPercent(rules.consistencyPercent?.toString() || "");
+    setSelectedTemplate("custom");
+    setProfitTarget(rules.profitTarget !== undefined ? rules.profitTarget.toString() : "0");
+    setMaxPositions(rules.maxPositions !== undefined ? rules.maxPositions.toString() : "0");
+    setConsistencyPercent(rules.consistencyPercent !== undefined ? rules.consistencyPercent.toString() : "0");
+    setConsistencyResetOnPayout(Boolean(rules.consistencyResetOnPayout));
     setTrailingMaxDrawdown(rules.trailingMaxDrawdown?.toString() || "");
     setDrawdownMode(rules.drawdownMode || DEFAULT_DRAWDOWN_MODE);
+    setTrailingLockMode(rules.trailingLockMode || DEFAULT_TRAILING_LOCK_MODE);
+    setTrailingLockOffset(String(rules.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET));
     setResetTime(rules.resetTime ?? "");
     setResetTz(rules.resetTz ?? "");
     setMaxDailyLoss(rules.maxDailyLoss?.toString() || "");
@@ -141,14 +192,20 @@ export default function AccountsPage() {
       type: `${platform} - ${status}`,
       initialBalance: Number(initialBalance),
       rules: {
-        profitTarget: Number(profitTarget),
-        maxPositions: Number(maxPositions),
-        consistencyPercent: Number(consistencyPercent),
+        profitTarget: Number(profitTarget) || 0,
+        maxPositions: Number(maxPositions) || 0,
+        consistencyPercent: Number(consistencyPercent) || 0,
+        consistencyResetOnPayout,
         trailingMaxDrawdown: Number(trailingMaxDrawdown),
         drawdownMode,
+        trailingLockMode: drawdownMode === "Static" ? "none" : trailingLockMode,
+        trailingLockOffset:
+          drawdownMode !== "Static" && trailingLockMode === "starting_balance_plus"
+            ? Number(trailingLockOffset) || DEFAULT_TRAILING_LOCK_OFFSET
+            : undefined,
         resetTime: trimmedResetTime !== "" ? trimmedResetTime : undefined,
         resetTz: trimmedResetTz !== "" ? trimmedResetTz : undefined,
-        maxDailyLoss: maxDailyLoss ? Number(maxDailyLoss) : undefined,
+        maxDailyLoss: maxDailyLoss.trim() !== "" ? Number(maxDailyLoss) : undefined,
         maxDailyLossType,
         defaultRiskType,
         defaultRiskValue: defaultRiskValue ? Number(defaultRiskValue) : 5,
@@ -218,6 +275,28 @@ export default function AccountsPage() {
       {isAdding && (
         <form onSubmit={handleSave} className="bg-gray-900 shadow-sm ring-1 ring-gray-800 sm:rounded-xl p-6">
           <h3 className="text-lg font-medium leading-6 text-white mb-4">{editingAccountId ? t('edit_account') : t('add_new_account')}</h3>
+          <div className="mb-6 rounded-lg border border-white/10 bg-gray-950/60 p-4">
+            <label htmlFor="firmTemplate" className="block text-sm font-medium leading-6 text-white">
+              {t('template_label')}
+            </label>
+            <div className="mt-2">
+              <select
+                id="firmTemplate"
+                name="firmTemplate"
+                value={selectedTemplate}
+                onChange={(e) => handleApplyTemplate(e.target.value as FirmTemplateId)}
+                className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+              >
+                <option className="bg-gray-800" value="custom">{t('template_custom')}</option>
+                {FIRM_TEMPLATES.filter((tpl) => tpl.id !== "custom").map((tpl) => (
+                  <option key={tpl.id} className="bg-gray-800" value={tpl.id}>
+                    {tpl.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="mt-1.5 text-xs text-gray-400">{t('template_hint')}</p>
+          </div>
           <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
             <div className="sm:col-span-2">
               <label htmlFor="name" className="block text-sm font-medium leading-6 text-white">{t('account_name_label')}</label>
@@ -288,10 +367,66 @@ export default function AccountsPage() {
                 <label htmlFor="drawdownMode" className="block text-sm font-medium leading-6 text-white">{t('drawdown_mode_label')}</label>
                 <div className="mt-2">
                   <select id="drawdownMode" name="drawdownMode" value={drawdownMode} onChange={e => setDrawdownMode(e.target.value as DrawdownMode)} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3">
+                    <option className="bg-gray-800" value="Static">{t('static_dd')}</option>
                     <option className="bg-gray-800" value="End of Day">{t('end_of_day')}</option>
                     <option className="bg-gray-800" value="Intraday">{t('intraday')}</option>
                   </select>
                 </div>
+              </div>
+
+              {drawdownMode !== "Static" && (
+                <>
+                  <div className={trailingLockMode === "starting_balance_plus" ? "sm:col-span-2" : "sm:col-span-3"}>
+                    <label htmlFor="trailingLockMode" className="block text-sm font-medium leading-6 text-white">{t('trailing_lock_label')}</label>
+                    <div className="mt-2">
+                      <select
+                        id="trailingLockMode"
+                        name="trailingLockMode"
+                        value={trailingLockMode}
+                        onChange={(e) => setTrailingLockMode(e.target.value as TrailingLockMode)}
+                        className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+                      >
+                        <option className="bg-gray-800" value="none">{t('trailing_lock_none')}</option>
+                        <option className="bg-gray-800" value="starting_balance">{t('trailing_lock_starting')}</option>
+                        <option className="bg-gray-800" value="starting_balance_plus">{t('trailing_lock_starting_plus')}</option>
+                      </select>
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500">{t('trailing_lock_hint')}</p>
+                  </div>
+
+                  {trailingLockMode === "starting_balance_plus" && (
+                    <div className="sm:col-span-2">
+                      <label htmlFor="trailingLockOffset" className="block text-sm font-medium leading-6 text-white">{t('trailing_lock_offset_label')}</label>
+                      <div className="mt-2">
+                        <input
+                          type="number"
+                          min="0"
+                          id="trailingLockOffset"
+                          name="trailingLockOffset"
+                          value={trailingLockOffset}
+                          onChange={(e) => setTrailingLockOffset(e.target.value)}
+                          className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className="sm:col-span-6">
+                <label className="inline-flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    id="consistencyResetOnPayout"
+                    checked={consistencyResetOnPayout}
+                    onChange={(e) => setConsistencyResetOnPayout(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-green-500 focus:ring-green-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-white">{t('consistency_reset_payout_label')}</span>
+                    <span className="block text-xs text-gray-500">{t('consistency_reset_payout_hint')}</span>
+                  </span>
+                </label>
               </div>
 
               <div className="sm:col-span-2">
@@ -557,7 +692,25 @@ export default function AccountsPage() {
               </div>
               <div className="sm:col-span-1">
                 <dt className="text-sm font-medium text-gray-400">{t('drawdown')}</dt>
-                <dd className="mt-1 text-sm text-white">${account.rules.trailingMaxDrawdown.toLocaleString()} ({account.rules.drawdownMode === 'End of Day' ? t('end_of_day') : t('intraday')})</dd>
+                <dd className="mt-1 text-sm text-white">
+                  {fmt.money(account.rules.trailingMaxDrawdown, { decimals: 0 })} (
+                  {account.rules.drawdownMode === 'Static'
+                    ? t('static_dd')
+                    : account.rules.drawdownMode === 'End of Day'
+                      ? t('end_of_day')
+                      : t('intraday')}
+                  )
+                  {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance' && (
+                    <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                      {t('lock_badge_starting')}
+                    </span>
+                  )}
+                  {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance_plus' && (
+                    <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                      {t('lock_badge_plus', { offset: fmt.money(account.rules.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET, { decimals: 0 }) })}
+                    </span>
+                  )}
+                </dd>
               </div>
               <div className="sm:col-span-1">
                 <dt className="text-sm font-medium text-gray-400">{t('consistency')}</dt>
