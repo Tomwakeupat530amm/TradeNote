@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
+import { FIRM_TEMPLATES, type FirmTemplate } from '@/lib/firmTemplates';
+import { computeSimBreachFloor, type SimDrawdownType } from './optimizerMath';
 
 export interface SimResult {
   val: number;
@@ -76,36 +78,75 @@ export interface Preset {
   b: number;
   te: number;
   dd: number;
-  dt: string;
+  dt: SimDrawdownType;
   ec: number;
+  lockFloorAtStart: boolean;
+  lockOffset: number;
+  evalFee?: number;
+  dailyStop?: number;
   payoutRule?: Record<string, PayoutRule>;
 }
 
+function templateToSimDdType(mode?: FirmTemplate["rules"]["drawdownMode"]): SimDrawdownType {
+  if (mode === "Static") return "static";
+  if (mode === "End of Day") return "eod";
+  return "trailing";
+}
+
+function presetFromTemplate(tpl: FirmTemplate): Preset {
+  const lockMode = tpl.rules.trailingLockMode ?? "none";
+  const sim = tpl.simulator;
+  const standardRule: PayoutRule | undefined = sim
+    ? { tp: sim.payoutTarget, ps: sim.payoutSize, fc: 0, md: sim.minDays }
+    : undefined;
+  const consistencyRule: PayoutRule | undefined = sim
+    ? {
+        tp: sim.consistencyPayoutTarget ?? sim.payoutTarget,
+        ps: sim.consistencyPayoutSize ?? sim.payoutSize,
+        fc: tpl.rules.consistencyPercent ?? 0,
+        md: sim.consistencyMinDays ?? sim.minDays,
+      }
+    : undefined;
+  return {
+    b: tpl.initialBalance,
+    te: tpl.rules.profitTarget ?? 0,
+    dd: tpl.rules.trailingMaxDrawdown,
+    dt: templateToSimDdType(tpl.rules.drawdownMode),
+    ec: tpl.rules.consistencyPercent ?? 0,
+    lockFloorAtStart: lockMode !== "none",
+    lockOffset: lockMode === "starting_balance_plus" ? (tpl.rules.trailingLockOffset ?? 100) : 0,
+    evalFee: sim?.evalFee,
+    dailyStop: tpl.rules.maxDailyLoss ?? 0,
+    payoutRule: standardRule && consistencyRule ? { standard: standardRule, consistency: consistencyRule } : undefined,
+  };
+}
+
+const TEMPLATE_PRESETS: Record<string, Preset> = Object.fromEntries(
+  FIRM_TEMPLATES.filter((t) => t.id !== "custom").map((t) => [t.id, presetFromTemplate(t)]),
+);
+
 export const PRESETS: Record<string, Preset> = {
-  topstep50: {
-    b: 50000, te: 3000, dd: 2000, dt: 'trailing', ec: 50,
-    payoutRule: { standard: { tp: 3000, ps: 2000, fc: 0, md: 5 }, consistency: { tp: 3000, ps: 3000, fc: 40, md: 3 } }
-  },
-  topstep100: {
-    b: 100000, te: 6000, dd: 3000, dt: 'trailing', ec: 50,
-    payoutRule: { standard: { tp: 3000, ps: 3000, fc: 0, md: 5 }, consistency: { tp: 4000, ps: 4000, fc: 40, md: 3 } }
-  },
+  ...TEMPLATE_PRESETS,
+  // Legacy aliases kept for backwards compatibility
+  topstep50: TEMPLATE_PRESETS.topstep_50k,
+  topstep100: TEMPLATE_PRESETS.topstep_100k,
   topstep150: {
-    b: 150000, te: 9000, dd: 4500, dt: 'trailing', ec: 50,
+    b: 150000, te: 9000, dd: 4500, dt: 'eod', ec: 50, lockFloorAtStart: true, lockOffset: 0, evalFee: 149, dailyStop: 3000,
     payoutRule: { standard: { tp: 5000, ps: 5000, fc: 0, md: 5 }, consistency: { tp: 6000, ps: 6000, fc: 40, md: 3 } }
   },
-  blx50: {
-    b: 50000, te: 3000, dd: 2500, dt: 'trailing', ec: 40,
-    payoutRule: { standard: { tp: 3000, ps: 2000, fc: 0, md: 10 }, consistency: { tp: 3000, ps: 3000, fc: 40, md: 10 } }
-  },
+  blx50: TEMPLATE_PRESETS.bulenox_opt1_50k,
   blx100: {
-    b: 100000, te: 6000, dd: 3000, dt: 'trailing', ec: 40,
+    b: 100000, te: 6000, dd: 3000, dt: 'trailing', ec: 40, lockFloorAtStart: true, lockOffset: 100, evalFee: 145, dailyStop: 0,
     payoutRule: { standard: { tp: 3000, ps: 3000, fc: 0, md: 10 }, consistency: { tp: 4000, ps: 4000, fc: 40, md: 10 } }
   }
 };
 
 export interface OptimizerParams {
-  bal: number; tgtE: number; tgtP: number; dd: number; ec: number;
+  bal: number; tgtE: number; tgtP: number; dd: number;
+  ddType?: SimDrawdownType;
+  lockFloorAtStart?: boolean;
+  lockOffset?: number;
+  ec: number;
   wr: number; rrv: number; dRisk: number; maxT: number; ds: number; dt: number;
   tpd: number; conc: number; sv: string; smn: number; smx: number; sst: number;
 }
@@ -211,7 +252,7 @@ export function useOptimizer() {
     params: OptimizerParams,
     bizParams: BizParams
   ): WorkflowSummary => {
-    const { bal: bal0, dd, tgtE: tgt, wr, rrv, ds, dt } = params;
+    const { bal: bal0, dd, ddType = 'trailing', lockFloorAtStart = false, lockOffset = 0, tgtE: tgt, wr, rrv, ds, dt } = params;
     const { tpd: total_tpd, conc, psize, pending } = bizParams;
     const tpa = Math.max(1, Math.ceil(total_tpd / conc));
     const win = risk * rrv;
@@ -237,13 +278,17 @@ export function useOptimizer() {
         if (s.phase === 'DONE') return;
         dayActive = true;
         const lines: string[] = [];
+        let dayBustedOrPaid = false;
+        s.pnl = 0;
         for (let t = 0; t < tpa; t++) {
           const isWin = Math.random() < wr;
           const pnl = isWin ? win : -risk;
-          s.bal += pnl; s.pnl += pnl; s.peak = Math.max(s.peak, s.bal);
+          s.bal += pnl; s.pnl += pnl;
+          if (ddType === 'trailing') s.peak = Math.max(s.peak, s.bal);
           const resultStr = isWin ? tLog('winText', { amount: win }) : tLog('lossText', { amount: risk });
           lines.push(tLog('tradeLog', { id: i + 1, phase: s.phase, tradeNum: t + 1, result: resultStr, balance: Math.round(s.bal).toLocaleString() }));
-          if (s.bal <= s.peak - dd) {
+          const floor = computeSimBreachFloor(bal0, s.peak, dd, ddType, lockFloorAtStart, lockOffset);
+          if (s.bal <= floor) {
             s.busts++;
             let src = '';
             let hasPending = false;
@@ -257,16 +302,21 @@ export function useOptimizer() {
             lines.push(tLog('bustLog', { id: i + 1, src }));
             if (hasPending) lines.push(tLog('evalPassLog', { left: pendingPool }));
             s.bal = bal0; s.peak = bal0; s.pnl = 0;
+            dayBustedOrPaid = true;
             break;
           }
-          if (s.bal >= bal0 + tgt) {
+          if (tgt > 0 && s.bal >= bal0 + tgt) {
             s.payouts++;
             lines.push(tLog('fundedTarget', { id: i + 1, amount: psize.toLocaleString() }));
             s.bal = bal0; s.peak = bal0; s.pnl = 0;
+            dayBustedOrPaid = true;
             break;
           }
-          if (s.pnl <= -ds) { lines.push(tLog('dailyStop', { id: i + 1, amount: ds })); break; }
+          if (ds > 0 && s.pnl <= -ds) { lines.push(tLog('dailyStop', { id: i + 1, amount: ds })); break; }
           if (dt > 0 && s.pnl >= dt) { lines.push(tLog('dailyTarget', { id: i + 1, amount: dt })); break; }
+        }
+        if (!dayBustedOrPaid && ddType === 'eod') {
+          s.peak = Math.max(s.peak, s.bal);
         }
         dayBlocks.push(lines.join('\n'));
       });

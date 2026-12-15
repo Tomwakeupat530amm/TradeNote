@@ -15,6 +15,8 @@ import {
   type AnalysisRow,
   type WorkflowSummary,
 } from './useOptimizer';
+import type { SimDrawdownType } from './optimizerMath';
+import { DEFAULT_TRAILING_LOCK_OFFSET } from '@/lib/propRisk';
 import { GuideModal } from './components/GuideModal';
 import { KPIGrid } from './components/KPIGrid';
 import { ResultsTable } from './components/ResultsTable';
@@ -42,13 +44,15 @@ export default function SimulatorPage() {
   const accountTrades = trades.filter(t => t.accountId === activeAccountId);
 
   // ── Fund Rules ──
-  const [preset, setPreset] = useState('topstep50');
+  const [preset, setPreset] = useState('topstep_50k');
   const [balance, setBalance] = useState(50000);
   const [evalTarget, setEvalTarget] = useState(3000);
   const [payoutTarget, setPayoutTarget] = useState(3000);
   const [evalConsistency, setEvalConsistency] = useState(50);
   const [maxDrawdown, setMaxDrawdown] = useState(2000);
-  const [ddType, setDdType] = useState('trailing');
+  const [ddType, setDdType] = useState<SimDrawdownType>('eod');
+  const [lockFloorAtStart, setLockFloorAtStart] = useState(true);
+  const [lockOffset, setLockOffset] = useState(0);
   const [payoutRule, setPayoutRule] = useState('standard');
 
   // ── Strategy ──
@@ -65,12 +69,26 @@ export default function SimulatorPage() {
       toast.error(t('toast_no_account'));
       return;
     }
-    if (accountTrades.length === 0) {
-      toast.info(t('toast_no_trades', { name: activeAccount.name }));
+    const syncAccountRules = () => {
       if (activeAccount.initialBalance) setBalance(activeAccount.initialBalance);
       if (activeAccount.rules?.trailingMaxDrawdown) setMaxDrawdown(activeAccount.rules.trailingMaxDrawdown);
-      if (activeAccount.rules?.profitTarget) setEvalTarget(activeAccount.rules.profitTarget);
-      if (activeAccount.rules?.maxDailyLoss) setDailyStop(activeAccount.rules.maxDailyLoss);
+      if (activeAccount.rules?.profitTarget !== undefined) setEvalTarget(activeAccount.rules.profitTarget);
+      if (activeAccount.rules?.maxDailyLoss !== undefined) setDailyStop(activeAccount.rules.maxDailyLoss);
+      if (activeAccount.rules?.consistencyPercent !== undefined) setEvalConsistency(activeAccount.rules.consistencyPercent);
+      const mode = activeAccount.rules?.drawdownMode;
+      setDdType(mode === 'Static' ? 'static' : mode === 'End of Day' ? 'eod' : 'trailing');
+      const lockMode = activeAccount.rules?.trailingLockMode ?? 'none';
+      setLockFloorAtStart(mode !== 'Static' && lockMode !== 'none');
+      setLockOffset(
+        lockMode === 'starting_balance_plus'
+          ? (activeAccount.rules?.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET)
+          : 0,
+      );
+    };
+
+    if (accountTrades.length === 0) {
+      toast.info(t('toast_no_trades', { name: activeAccount.name }));
+      syncAccountRules();
       return;
     }
 
@@ -91,10 +109,7 @@ export default function SimulatorPage() {
 
     setWinrate(actualWinrate);
     setRr(calculatedRR);
-    if (activeAccount.initialBalance) setBalance(activeAccount.initialBalance);
-    if (activeAccount.rules?.trailingMaxDrawdown) setMaxDrawdown(activeAccount.rules.trailingMaxDrawdown);
-    if (activeAccount.rules?.profitTarget) setEvalTarget(activeAccount.rules.profitTarget);
-    if (activeAccount.rules?.maxDailyLoss) setDailyStop(activeAccount.rules.maxDailyLoss);
+    syncAccountRules();
 
     toast.success(
       t('toast_sync_success', {
@@ -152,7 +167,11 @@ export default function SimulatorPage() {
     setEvalTarget(p.te);
     setMaxDrawdown(p.dd);
     setDdType(p.dt);
+    setLockFloorAtStart(p.lockFloorAtStart);
+    setLockOffset(p.lockOffset);
     setEvalConsistency(p.ec);
+    if (p.evalFee !== undefined) setEvalFee(p.evalFee);
+    if (p.dailyStop !== undefined) setDailyStop(p.dailyStop);
     // Apply payout rule defaults
     const rule = p.payoutRule?.[payoutRule];
     if (rule) {
@@ -222,6 +241,9 @@ export default function SimulatorPage() {
   const handleRun = async () => {
     const params: OptimizerParams = {
       bal: balance, tgtE: evalTarget, tgtP: payoutTarget, dd: maxDrawdown,
+      ddType,
+      lockFloorAtStart: ddType !== 'static' && lockFloorAtStart,
+      lockOffset: ddType !== 'static' && lockFloorAtStart ? lockOffset : 0,
       ec: evalConsistency / 100,
       wr: winrate / 100, rrv: rr, dRisk: hiddenRisk,
       maxT: maxTrades, ds: dailyStop, dt: dailyTarget,
@@ -260,6 +282,9 @@ export default function SimulatorPage() {
 
   const getParams = (): OptimizerParams => ({
     bal: balance, tgtE: evalTarget, tgtP: payoutTarget, dd: maxDrawdown,
+    ddType,
+    lockFloorAtStart: ddType !== 'static' && lockFloorAtStart,
+    lockOffset: ddType !== 'static' && lockFloorAtStart ? lockOffset : 0,
     ec: evalConsistency / 100, wr: winrate / 100, rrv: rr, dRisk: hiddenRisk,
     maxT: maxTrades, ds: dailyStop, dt: dailyTarget,
     tpd, conc: concurrent, sv: sweepVar, smn: sweepMin, smx: sweepMax, sst: sweepStep
@@ -364,14 +389,28 @@ export default function SimulatorPage() {
             <div className={styles['input-group']}>
               <label>{t('fund.preset')}</label>
               <select value={preset} onChange={e => { setPreset(e.target.value); loadPreset(e.target.value); }}>
+                <optgroup label={t('fund.groupVest')}>
+                  <option value="vest_1step_25k">Vest 1-Step $25K</option>
+                  <option value="vest_instant_25k">Vest Instant $25K</option>
+                </optgroup>
                 <optgroup label={t('fund.groupTopstep')}>
-                  <option value="topstep50">Topstep 50k</option>
-                  <option value="topstep100">Topstep 100k</option>
-                  <option value="topstep150">Topstep 150k</option>
+                  <option value="topstep_50k">Topstep $50K</option>
+                  <option value="topstep_100k">Topstep $100K</option>
+                  <option value="topstep150">Topstep $150K</option>
                 </optgroup>
                 <optgroup label={t('fund.groupBulenox')}>
-                  <option value="blx50">Bulenox 50k</option>
-                  <option value="blx100">Bulenox 100k</option>
+                  <option value="bulenox_opt1_50k">Bulenox Option 1 $50K</option>
+                  <option value="bulenox_opt2_50k">Bulenox Option 2 $50K (EOD)</option>
+                  <option value="blx100">Bulenox $100K</option>
+                </optgroup>
+                <optgroup label={t('fund.groupApex')}>
+                  <option value="apex_50k_eod">Apex $50K (EOD)</option>
+                  <option value="apex_50k_intraday">Apex $50K (Intraday)</option>
+                </optgroup>
+                <optgroup label={t('fund.groupOther')}>
+                  <option value="ftmo_100k">FTMO $100K</option>
+                  <option value="fundednext_stellar_1step">FundedNext Stellar 1-Step $50K</option>
+                  <option value="fundingpips_50k">FundingPips $50K</option>
                 </optgroup>
                 <option value="custom">{t('fund.custom')}</option>
               </select>
@@ -399,11 +438,33 @@ export default function SimulatorPage() {
             </div>
             <div className={styles['input-group']}>
               <label>{t('fund.ddType')}</label>
-              <select value={ddType} onChange={e => setDdType(e.target.value)}>
-                <option value="trailing">{t('fund.ddTrailing')}</option>
+              <select value={ddType} onChange={e => setDdType(e.target.value as SimDrawdownType)}>
                 <option value="static">{t('fund.ddStatic')}</option>
+                <option value="eod">{t('fund.ddEod')}</option>
+                <option value="trailing">{t('fund.ddTrailing')}</option>
               </select>
             </div>
+            {ddType !== 'static' && (
+              <>
+                <div className={styles['input-group']}>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={lockFloorAtStart}
+                      onChange={e => setLockFloorAtStart(e.target.checked)}
+                      style={{ width: 'auto' }}
+                    />
+                    <span>{t('fund.lockFloor')}</span>
+                  </label>
+                </div>
+                {lockFloorAtStart && (
+                  <div className={styles['input-group']}>
+                    <label><span>{t('fund.lockOffset')}</span><span>$</span></label>
+                    <input type="number" min={0} value={lockOffset} onChange={e => setLockOffset(Math.max(0, +e.target.value || 0))} />
+                  </div>
+                )}
+              </>
+            )}
             <div className={styles['input-group']}>
               <label>{t('fund.payoutRule')}</label>
               <select value={payoutRule} onChange={e => { setPayoutRule(e.target.value); updatePayoutRule(e.target.value); }}>
