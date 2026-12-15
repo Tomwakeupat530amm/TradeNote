@@ -166,7 +166,16 @@
     "personal_guard": "Bảo Vệ Vốn Cá Nhân",
     "personal_growth_desc": "Tăng trưởng tài khoản so với số vốn ban đầu",
     "initial_deposit": "Vốn Ban Đầu",
-    "drawdown_bullets": "Theo drawdown:"
+    "drawdown_bullets": "Theo drawdown:",
+    "trading_pnl": "Lãi giao dịch",
+    "total_payouts": "Đã rút",
+    "record_payout": "Ghi Payout",
+    "mode_static": "Cố định (Static)",
+    "mode_eod": "Cuối ngày (EOD)",
+    "mode_intraday": "Trong ngày (Intraday)",
+    "trailing_locked_badge": "Đã khoá sàn",
+    "fixed_from_initial": "Cố định từ vốn gốc",
+    "consistency_since_payout": "Tính từ lần payout gần nhất"
   },
   "Journal": {
     "edit_trade": "Sửa",
@@ -1085,5 +1094,27 @@
   },
   "Ui": {
     "close": "Đóng"
+  },
+  "Payouts": {
+    "modal_title": "Sổ Rút Tiền (Payout Ledger)",
+    "modal_subtitle": "Ghi chép và theo dõi các lần rút tiền của {account}. Payout làm giảm số dư & buffer nhưng không làm méo Lãi giao dịch hay Tỉ lệ thắng.",
+    "total_withdrawn": "Tổng đã rút",
+    "amount_label": "Số tiền rút ($)",
+    "date_label": "Ngày & Giờ rút",
+    "note_label": "Ghi chú (tuỳ chọn)",
+    "note_placeholder": "VD: Rút qua Rise lần 1, Wise...",
+    "add_button": "Ghi Payout",
+    "history_title": "Lịch sử rút tiền",
+    "empty_history": "Chưa có lần rút tiền nào cho tài khoản này.",
+    "delete_payout": "Xoá lần rút này",
+    "invalid_amount": "Số tiền rút phải lớn hơn 0.",
+    "invalid_date": "Vui lòng nhập ngày rút tiền hợp lệ.",
+    "toast_added": "Đã ghi nhận lần rút tiền.",
+    "toast_add_failed": "Không thể lưu lần rút tiền. Vui lòng thử lại.",
+    "toast_deleted": "Đã xoá lần rút tiền.",
+    "toast_delete_failed": "Không thể xoá lần rút tiền. Vui lòng thử lại.",
+    "schema_unavailable": "Bảng sổ rút tiền chưa được tạo trên cơ sở dữ liệu (cần áp patch 110_account_payouts.sql trước).",
+    "close": "Đóng",
+    "loading": "Đang tải..."
   }
 }

@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useTradeStore } from "@/store/useTradeStore";
-import { Target, ShieldAlert, TrendingUp, TrendingDown, Activity, Wallet, Percent, AlertTriangle, Loader2 } from "lucide-react";
+import { usePayoutStore } from "@/store/usePayoutStore";
+import { Target, ShieldAlert, TrendingUp, TrendingDown, Activity, Wallet, Percent, AlertTriangle, Loader2, Lock, Plus } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
 import { TodayRiskPanel } from "@/components/TodayRiskPanel";
+import { AccountPayoutsModal } from "@/components/AccountPayoutsModal";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR, formatAvgR, winRate as computeWinRate } from "@/lib/stats";
 import { computeConsistency, computePropRiskSnapshot, resolveDrawdownMode } from "@/lib/propRisk";
 import { useTradingDay } from "@/hooks/useTradingDay";
+import { useFormat } from "@/lib/useFormat";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 
 const containerVariants: Variants = {
@@ -30,12 +33,15 @@ const itemVariants: Variants = {
 export default function Dashboard() {
   const { accounts, activeAccountId } = useAccountStore();
   const { trades } = useTradeStore();
+  const { payouts } = usePayoutStore();
   const t = useTranslations("Dashboard");
   const tStats = useTranslations("Stats");
   const tradingDay = useTradingDay();
+  const fmt = useFormat();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const [viewUnit, setViewUnit] = useState<'USD' | 'R'>('USD');
+  const [isPayoutsOpen, setIsPayoutsOpen] = useState(false);
   
   if (!activeAccount) {
     return (
@@ -54,9 +60,11 @@ export default function Dashboard() {
   }
 
   const accountTrades = trades.filter((t) => t.accountId === activeAccountId);
+  const accountPayouts = payouts.filter((p) => p.accountId === activeAccountId);
 
   const totalPnL = accountTrades.reduce((acc, trade) => acc + trade.pnl, 0);
-  const currentBalance = activeAccount.initialBalance + totalPnL;
+  const totalPayouts = accountPayouts.reduce((acc, p) => acc + p.amount, 0);
+  const currentBalance = activeAccount.initialBalance + totalPnL - totalPayouts;
   const isPersonalAccount = Boolean(activeAccount.type && activeAccount.type.toLowerCase().includes("personal"));
   const capitalGrowthPercent = activeAccount.initialBalance > 0
     ? ((totalPnL / activeAccount.initialBalance) * 100)
@@ -83,9 +91,20 @@ export default function Dashboard() {
   // keyed by the user-tz trading day. Not computed before preferences have loaded.
   const maxDrawdownLimit = activeAccount.rules.trailingMaxDrawdown;
   const riskTz = tradingDay.tz;
-  const propRisk = riskTz ? computePropRiskSnapshot(accountTrades, activeAccount, { tz: riskTz }) : null;
-  const consistency = riskTz ? computeConsistency(accountTrades, activeAccount, riskTz) : null;
+  const propRisk = riskTz
+    ? computePropRiskSnapshot(accountTrades, activeAccount, { tz: riskTz, payouts: accountPayouts })
+    : null;
+  const consistency = riskTz
+    ? computeConsistency(accountTrades, activeAccount, riskTz, undefined, accountPayouts)
+    : null;
   const drawdownMode = propRisk ? propRisk.drawdownMode : resolveDrawdownMode(activeAccount);
+  const drawdownModeLabel =
+    drawdownMode === "Static"
+      ? t("mode_static")
+      : drawdownMode === "End of Day"
+        ? t("mode_eod")
+        : t("mode_intraday");
+  const isTrailingLocked = propRisk ? propRisk.isTrailingLocked : false;
   const highWaterMark = propRisk ? propRisk.highWaterMark : 0;
   const currentDrawdown = propRisk ? propRisk.currentDrawdown : 0;
   const breachLevel = propRisk ? propRisk.breachLevel : 0;
@@ -98,6 +117,7 @@ export default function Dashboard() {
   const maxDailyProfit = consistency ? consistency.maxDailyProfit : 0;
   const maxDailyProfitDate = consistency ? consistency.maxDailyProfitDate : "";
   const isConsistencyViolated = consistency ? consistency.isViolated : false;
+  const consistencySincePayout = Boolean(consistency?.sincePayoutDate);
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-10">
@@ -178,13 +198,36 @@ export default function Dashboard() {
             <dd className="mt-4">
               {viewUnit === 'USD' ? (
                 <>
-                  <div className="text-4xl font-bold tracking-tight text-white">${currentBalance.toLocaleString()}</div>
-                  {totalPnL !== 0 && (
-                    <div className={clsx("mt-2 flex items-center text-sm font-semibold", totalPnL > 0 ? 'text-green-400' : 'text-red-400')}>
-                      {totalPnL > 0 ? <TrendingUp className="w-4 h-4 mr-1" /> : <TrendingDown className="w-4 h-4 mr-1" />}
-                      {totalPnL > 0 ? '+' : ''}${totalPnL.toLocaleString()} {t('total_pnl')}
+                  <div className="text-4xl font-bold tracking-tight text-white font-mono">
+                    {fmt.money(currentBalance, { decimals: 2 })}
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {totalPnL !== 0 && (
+                      <div className={clsx("flex items-center text-sm font-semibold", totalPnL > 0 ? 'text-green-400' : 'text-red-400')}>
+                        {totalPnL > 0 ? <TrendingUp className="w-4 h-4 mr-1" /> : <TrendingDown className="w-4 h-4 mr-1" />}
+                        <span className="font-mono">{fmt.money(totalPnL, { sign: "always", decimals: 2 })}</span>
+                        <span className="ml-1.5 text-xs font-normal text-gray-400">{t('trading_pnl')}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      {totalPayouts > 0 ? (
+                        <span className="text-xs text-emerald-300 font-mono">
+                          {t('total_payouts')}: {fmt.money(totalPayouts, { decimals: 2 })}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsPayoutsOpen(true)}
+                        data-testid="open-payouts-modal"
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        {t('record_payout')}
+                      </button>
                     </div>
-                  )}
+                  </div>
                 </>
               ) : (
                 <>
@@ -347,9 +390,25 @@ export default function Dashboard() {
                 <p className="text-sm text-gray-400">{t('limit')}: ${maxDrawdownLimit.toLocaleString()}</p>
               </div>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              {drawdownMode}
-            </span>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                {drawdownModeLabel}
+              </span>
+              {drawdownMode === "Static" && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                  {t("fixed_from_initial")}
+                </span>
+              )}
+              {isTrailingLocked && (
+                <span
+                  data-testid="trailing-locked-badge"
+                  className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                >
+                  <Lock className="w-3 h-3" />
+                  {t("trailing_locked_badge")}
+                </span>
+              )}
+            </div>
           </div>
 
           {!propRisk ? (
@@ -431,11 +490,18 @@ export default function Dashboard() {
               </div>
               <div>
                 <h3 className="text-lg font-bold text-white">{t('consistency_rule')}</h3>
-                <p className="text-sm text-gray-400">{t('limit')}: {consistencyLimit}% {t('max_single_day')}</p>
+                <p className="text-sm text-gray-400">
+                  {t('limit')}: {consistencyLimit}% {t('max_single_day')}
+                  {consistencySincePayout && (
+                    <span className="ml-2 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                      {t('consistency_since_payout')}
+                    </span>
+                  )}
+                </p>
               </div>
             </div>
             
-            {totalPnL <= 0 ? (
+            {(consistencySincePayout ? currentConsistency <= 0 : totalPnL <= 0) ? (
               <div className="flex items-center justify-center h-24 border border-dashed border-white/10 rounded-xl bg-white/[0.02]">
                 <p className="text-sm text-gray-500">{t('consistency_rule_applies')}</p>
               </div>
@@ -476,6 +542,11 @@ export default function Dashboard() {
           </motion.div>
         )}
       </motion.div>
+      <AccountPayoutsModal
+        open={isPayoutsOpen}
+        onClose={() => setIsPayoutsOpen(false)}
+        account={activeAccount}
+      />
     </div>
   );
 }

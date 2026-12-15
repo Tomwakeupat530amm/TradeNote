@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   calls: [] as unknown[][],
-  selectResult: { data: [] as unknown[], error: null as unknown },
+  selectResult: { data: [] as unknown[] | null, error: null as unknown },
   insertResult: { data: null as unknown, error: null as unknown },
   deleteResult: { error: null as unknown },
 }));

@@ -166,7 +166,16 @@
     "personal_guard": "Capital Preservation Guard",
     "personal_growth_desc": "Account growth relative to initial deposit",
     "initial_deposit": "Initial Capital",
-    "drawdown_bullets": "Drawdown:"
+    "drawdown_bullets": "Drawdown:",
+    "trading_pnl": "Trading PnL",
+    "total_payouts": "Withdrawn",
+    "record_payout": "Record Payout",
+    "mode_static": "Static",
+    "mode_eod": "End of Day",
+    "mode_intraday": "Intraday",
+    "trailing_locked_badge": "Floor Locked",
+    "fixed_from_initial": "Fixed from Initial",
+    "consistency_since_payout": "Since last payout"
   },
   "Journal": {
     "edit_trade": "Edit",
@@ -1085,5 +1094,27 @@
   },
   "Ui": {
     "close": "Close"
+  },
+  "Payouts": {
+    "modal_title": "Account Payout Ledger",
+    "modal_subtitle": "Record and track withdrawals for {account}. Payouts reduce live balance & buffer without altering Trading PnL or Win Rate.",
+    "total_withdrawn": "Total Withdrawn",
+    "amount_label": "Payout Amount ($)",
+    "date_label": "Payout Date & Time",
+    "note_label": "Note (optional)",
+    "note_placeholder": "e.g. Wise transfer, Rise payout #1",
+    "add_button": "Add Payout",
+    "history_title": "Payout History",
+    "empty_history": "No payouts recorded for this account yet.",
+    "delete_payout": "Delete payout",
+    "invalid_amount": "Payout amount must be greater than 0.",
+    "invalid_date": "Please enter a valid payout date.",
+    "toast_added": "Payout recorded.",
+    "toast_add_failed": "Could not save payout. Please try again.",
+    "toast_deleted": "Payout deleted.",
+    "toast_delete_failed": "Could not delete payout. Please try again.",
+    "schema_unavailable": "Payout ledger table is not installed in the database yet (apply patch 110_account_payouts.sql first).",
+    "close": "Close",
+    "loading": "Loading..."
   }
 }
