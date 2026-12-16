@@ -1,0 +1,378 @@
+import { describe, it, expect } from "vitest";
+import {
+  parseCsv,
+  detectDelimiter,
+  escapeCsvCell,
+  exportTradesToCsv,
+  detectCsvAdapter,
+  parseCsvImport,
+} from "@/lib/csvImport";
+import type { Trade } from "@/store/useTradeStore";
+
+describe("csvParser (RFC-4180 + export safety)", () => {
+  it("strips UTF-8 BOM and parses quoted commas, escaped quotes, and multiline notes", () => {
+    const csv =
+      '\uFEFFDate,Asset,PnL,Notes\r\n' +
+      '2026-10-10T14:00:00Z,MNQ,250.5,"Breakout, ""clean"" entry\nHeld to TP"\r\n' +
+      '2026-10-11T15:00:00Z,ES,-120,"Stopped out, news spike"\r\n';
+
+    const parsed = parseCsv(csv);
+    expect(parsed.delimiter).toBe(",");
+    expect(parsed.headers).toEqual(["Date", "Asset", "PnL", "Notes"]);
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0].Notes).toBe('Breakout, "clean" entry\nHeld to TP');
+    expect(parsed.rows[1].PnL).toBe("-120");
+    expect(parsed.rows[1].Notes).toBe("Stopped out, news spike");
+  });
+
+  it("auto-detects European semicolon (;) and tab (\\t) delimiters", () => {
+    const euCsv = "Date;Asset;Net PnL;Fee\n2026-10-10;EURUSD;125,50;3,50\n2026-10-11;XAUUSD;-80,25;4,00";
+    expect(detectDelimiter(euCsv)).toBe(";");
+    const parsedEu = parseCsv(euCsv);
+    expect(parsedEu.delimiter).toBe(";");
+    expect(parsedEu.rows[0]["Net PnL"]).toBe("125,50");
+
+    const tsv = "Position\tTime\tType\tVolume\tSymbol\tTime\tCommission\tSwap\tProfit\n101\t2026.10.10 09:00:00\tbuy\t0.5\tXAUUSD\t2026.10.10 10:00:00\t-3.50\t-1.20\t200.00";
+    expect(detectDelimiter(tsv)).toBe("\t");
+    const parsedTsv = parseCsv(tsv);
+    expect(parsedTsv.headers).toEqual([
+      "Position",
+      "Time",
+      "Type",
+      "Volume",
+      "Symbol",
+      "Time.1",
+      "Commission",
+      "Swap",
+      "Profit",
+    ]);
+  });
+
+  it("exports UTF-8 BOM CSV with formula-injection protection while preserving negative numbers", () => {
+    expect(escapeCsvCell(-150)).toBe("-150");
+    expect(escapeCsvCell("-150.25")).toBe("-150.25");
+    expect(escapeCsvCell("=SUM(A1:A5)")).toBe("'=SUM(A1:A5)");
+    expect(escapeCsvCell("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
+    expect(escapeCsvCell("@HYPERLINK")).toBe("'@HYPERLINK");
+    expect(escapeCsvCell("-1+1")).toBe("'-1+1");
+
+    const sampleTrades: Trade[] = [
+      {
+        id: "t-1",
+        accountId: "acc-1",
+        asset: "BTC-PERP",
+        lotSize: 0.25,
+        pnl: -150,
+        result: "Loss",
+        setup: "Breakout",
+        confluences: [],
+        emotion: "Calm",
+        mistake: "None",
+        notes: "=IMPORTXML(bad), note",
+        date: "2026-10-10T14:00:00.000Z",
+        riskAmount: 100,
+        rMultiple: -1.5,
+        riskIsEstimated: false,
+        session: "New York",
+        side: "Short",
+        grossPnl: -140,
+        fee: 8,
+        funding: -2,
+        externalId: "vest:abc123",
+      },
+    ];
+
+    const out = exportTradesToCsv(sampleTrades);
+    expect(out.startsWith("\uFEFF")).toBe(true);
+    expect(out).toContain(",-140,8,-2,-150,Loss,100,-1.5,");
+    expect(out).toContain('"\'=IMPORTXML(bad), note"');
+
+    // Re-importing exported CSV via generic adapter works cleanly
+    const reimported = parseCsvImport(out, { accountId: "acc-1", adapter: "generic" });
+    expect(reimported.trades).toHaveLength(1);
+    expect(reimported.trades[0].pnl).toBe(-150);
+    expect(reimported.trades[0].grossPnl).toBe(-140);
+    expect(reimported.trades[0].fee).toBe(8);
+    expect(reimported.trades[0].funding).toBe(-2);
+    expect(reimported.trades[0].riskAmount).toBe(100);
+    expect(reimported.trades[0].side).toBe("Short");
+  });
+});
+
+describe("multi-firm CSV adapters", () => {
+  it("auto-detects and parses TopstepX / ProjectX CSV with default null (Unrated) risk", () => {
+    const csv = [
+      "Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,Commissions",
+      "9001,MNQZ26,10/14/2026 09:30:00 -05:00,10/14/2026 09:45:00 -05:00,20100,20150,1.24,100.00,1,Long,10/14/2026,0.50",
+      "9002,MNQZ26,10/14/2026 10:00:00 -05:00,10/14/2026 10:10:00 -05:00,20150,20175,1.24,-50.00,1,Short,10/14/2026,0.50",
+    ].join("\n");
+
+    const res = parseCsvImport(csv, { accountId: "acc-topstep" });
+    expect(res.detectedAdapter).toBe("topstepx");
+    expect(res.adapter).toBe("topstepx");
+    expect(res.trades).toHaveLength(2);
+
+    expect(res.trades[0]).toMatchObject({
+      accountId: "acc-topstep",
+      asset: "MNQZ26",
+      side: "Long",
+      lotSize: 1,
+      grossPnl: 100,
+      fee: 1.74,
+      funding: 0,
+      pnl: 98.26,
+      result: "Win",
+      riskAmount: null,
+      externalId: "topstepx:9001",
+    });
+    expect(res.trades[1]).toMatchObject({
+      side: "Short",
+      grossPnl: -50,
+      fee: 1.74,
+      pnl: -51.74,
+      result: "Loss",
+      riskAmount: null,
+      externalId: "topstepx:9002",
+    });
+    expect(res.totals).toEqual({
+      grossPnl: 50,
+      fee: 3.48,
+      funding: 0,
+      netPnl: 46.52,
+    });
+  });
+
+  it("auto-detects and parses Tradovate Performance CSV (accounting negatives + Long/Short from timestamps)", () => {
+    const csv = [
+      "symbol,_priceFormat,_priceFormatType,_tickSize,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp,duration",
+      "MNQZ6,-2,0,0.25,111,222,2,20000,20025,$100.00,10/15/2026 13:30:00,10/15/2026 13:35:00,5m",
+      "NQZ6,-2,0,0.25,333,444,1,20100,20090,$(200.00),10/15/2026 14:10:00,10/15/2026 14:00:00,10m",
+    ].join("\n");
+
+    const res = parseCsvImport(csv, { accountId: "acc-tv" });
+    expect(res.detectedAdapter).toBe("tradovate");
+    expect(res.trades).toHaveLength(2);
+
+    // Bought before sold -> Long, exit = soldTimestamp
+    expect(res.trades[0]).toMatchObject({
+      asset: "MNQZ6",
+      side: "Long",
+      lotSize: 2,
+      pnl: 100,
+      result: "Win",
+      riskAmount: null,
+      externalId: "tradovate:111-222",
+      date: "2026-10-15T13:35:00.000Z",
+    });
+    // Sold before bought -> Short, exit = boughtTimestamp, $(200.00) -> -200
+    expect(res.trades[1]).toMatchObject({
+      asset: "NQZ6",
+      side: "Short",
+      lotSize: 1,
+      pnl: -200,
+      result: "Loss",
+      externalId: "tradovate:333-444",
+      date: "2026-10-15T14:10:00.000Z",
+    });
+  });
+
+  it("auto-detects and parses Bulenox / Rithmic / NinjaTrader CSV", () => {
+    const csv = [
+      "Trade number,Instrument,Account,Strategy,Market pos.,Qty,Entry price,Exit price,Entry time,Exit time,Profit,Commission",
+      "1,MNQ 12-26,Sim101,ORB,Long,3,20000,20020,$115.50,$4.50,115.50,4.50",
+    ].join("\n");
+    // Real NinjaTrader has 12 columns matching header count:
+    const ntCsv = [
+      "Trade number,Instrument,Account,Strategy,Market pos.,Qty,Entry price,Exit price,Entry time,Exit time,Profit,Commission",
+      "1,MNQ 12-26,Bulenox50K,ORB,Long,3,20000,20020,10/15/2026 09:30:00,10/15/2026 09:42:00,$115.50,$4.50",
+      "2,MES 12-26,Bulenox50K,VWAP,Short,2,5800,5810,10/15/2026 10:00:00,10/15/2026 10:15:00,($103.00),$3.00",
+    ].join("\n");
+    expect(csv.length).toBeGreaterThan(0);
+
+    const res = parseCsvImport(ntCsv, { accountId: "acc-bulenox" });
+    expect(res.detectedAdapter).toBe("rithmic");
+    expect(res.trades).toHaveLength(2);
+    expect(res.trades[0]).toMatchObject({
+      asset: "MNQ 12-26",
+      side: "Long",
+      lotSize: 3,
+      pnl: 115.5,
+      fee: 4.5,
+      grossPnl: 120,
+      externalId: "rithmic:1",
+    });
+    expect(res.trades[1]).toMatchObject({
+      asset: "MES 12-26",
+      side: "Short",
+      lotSize: 2,
+      pnl: -103,
+      fee: 3,
+      grossPnl: -100,
+      externalId: "rithmic:2",
+    });
+  });
+
+  it("auto-detects and parses MetaTrader 4/5 TSV/CSV, skips balance rows, and computes Net = Gross - Fee + Swap", () => {
+    const tsv = [
+      "Position\tTime\tType\tVolume\tSymbol\tPrice\tTime\tPrice\tCommission\tSwap\tProfit\tComment",
+      "5001\t2026.10.12 08:00:00\tbalance\t0\t\t0\t2026.10.12 08:00:00\t0\t0\t0\t50000\tDeposit",
+      "5002\t2026.10.12 09:00:00\tbuy\t1.00\tXAUUSD\t2650.00\t2026.10.12 11:30:00\t2655.00\t-7.00\t-2.50\t500.00\tLondon breakout",
+      "5003\t2026.10.13 13:00:00\tsell\t0.50\tEURUSD\t1.0950\t2026.10.13 15:00:00\t1.0970\t-3.50\t1.20\t-100.00\t",
+    ].join("\n");
+
+    const res = parseCsvImport(tsv, { accountId: "acc-ftmo" });
+    expect(res.detectedAdapter).toBe("mt5");
+    expect(res.skippedRows).toBe(1); // balance row skipped
+    expect(res.trades).toHaveLength(2);
+
+    expect(res.trades[0]).toMatchObject({
+      asset: "XAUUSD",
+      side: "Long",
+      lotSize: 1,
+      grossPnl: 500,
+      fee: 7,
+      funding: -2.5,
+      pnl: 490.5,
+      result: "Win",
+      date: "2026-10-12T11:30:00.000Z",
+      notes: "London breakout",
+      externalId: "mt5:5002",
+    });
+    expect(res.trades[1]).toMatchObject({
+      asset: "EURUSD",
+      side: "Short",
+      lotSize: 0.5,
+      grossPnl: -100,
+      fee: 3.5,
+      funding: 1.2,
+      pnl: -102.3,
+      result: "Loss",
+      externalId: "mt5:5003",
+    });
+  });
+
+  it("auto-detects Vest raw fills, pairs FIFO across scale-ins, partial closes, flips, and reports unclosed fills", () => {
+    const vestCsv = [
+      "fillId,symbol,side,qty,price,fee,funding,timestamp",
+      // Open Long 1 BTC @ 60000, fee 10, funding -2
+      "f1,BTC-PERP,BUY,1,60000,10,-2,2026-10-10T01:00:00Z",
+      // Add Long 1 BTC @ 62000, fee 10, funding 0
+      "f2,BTC-PERP,BUY,1,62000,10,0,2026-10-10T02:00:00Z",
+      // Standalone funding payment while open (-3)
+      "f_fund,BTC-PERP,,0,0,0,-3,2026-10-10T03:00:00Z",
+      // Partial close Sell 1.5 BTC @ 64000, fee 15, funding 0:
+      //   FIFO matches 1.0 from f1 (gross +4000, openFee 10, openFunding -5)
+      //   + 0.5 from f2 (gross +1000, openFee 5, openFunding 0)
+      //   + closeFee 15 -> totalGross 5000, totalFee 30, totalFunding -5, Net = 4965!
+      "f3,BTC-PERP,SELL,1.5,64000,15,0,2026-10-10T04:00:00Z",
+      // Flip close: Sell 1.0 BTC @ 63000, fee 10, funding 0:
+      //   Closes remaining 0.5 of f2 (gross +500, openFee 5, closeFee 5 -> totalFee 10, Net = 490)
+      //   Opens Short 0.5 BTC @ 63000 (fee 5) -> left open!
+      "f4,BTC-PERP,SELL,1.0,63000,10,0,2026-10-10T05:00:00Z",
+      // Completely open ETH-PERP fill (never closed)
+      "f5,ETH-PERP,BUY,2,2500,4,0,2026-10-10T06:00:00Z",
+    ].join("\n");
+
+    const res = parseCsvImport(vestCsv, { accountId: "acc-vest" });
+    expect(res.detectedAdapter).toBe("vest_fills");
+    expect(res.trades).toHaveLength(2);
+
+    // First round-turn trade (1.5 BTC closed)
+    expect(res.trades[0]).toMatchObject({
+      asset: "BTC-PERP",
+      side: "Long",
+      lotSize: 1.5,
+      grossPnl: 5000,
+      fee: 30,
+      funding: -5,
+      pnl: 4965,
+      result: "Win",
+      riskAmount: null,
+      date: "2026-10-10T04:00:00.000Z",
+    });
+
+    // Second round-turn trade (0.5 BTC closed on flip)
+    expect(res.trades[1]).toMatchObject({
+      asset: "BTC-PERP",
+      side: "Long",
+      lotSize: 0.5,
+      grossPnl: 500,
+      fee: 10,
+      funding: 0,
+      pnl: 490,
+      result: "Win",
+      date: "2026-10-10T05:00:00.000Z",
+    });
+
+    // Remaining open fills: 0.5 Short BTC-PERP + 2 Long ETH-PERP = 2 open lots across 2 symbols
+    expect(res.openFillsCount).toBe(2);
+    expect(res.openFillsSymbols).toEqual(["BTC-PERP", "ETH-PERP"]);
+
+    // Deterministic externalId on re-import
+    const reimport = parseCsvImport(vestCsv, { accountId: "acc-vest" });
+    expect(reimport.trades.map((t) => t.externalId)).toEqual(res.trades.map((t) => t.externalId));
+    expect(res.trades[0].externalId?.startsWith("vest:")).toBe(true);
+  });
+
+  it("supports Generic adapter with custom mapping, EU decimals, optional CSV Risk column, and deterministic duplicate fingerprints", () => {
+    const csv = [
+      "Trade Date;Ticker;Direction;Net;RiskUSD;Memo",
+      "2026-10-10 14:00:00;XAUUSD;Buy;250,50;100,00;Good setup",
+      "2026-10-10 14:00:00;XAUUSD;Buy;250,50;;Second identical scalp without Risk",
+    ].join("\n");
+
+    expect(detectCsvAdapter(["Trade Date", "Ticker", "Direction", "Net", "RiskUSD", "Memo"])).toBe("generic");
+
+    const resDefault = parseCsvImport(csv, {
+      accountId: "acc-gen",
+      adapter: "generic",
+      columnMapping: {
+        date: "Trade Date",
+        asset: "Ticker",
+        side: "Direction",
+        netPnl: "Net",
+        riskAmount: "RiskUSD",
+        notes: "Memo",
+      },
+    });
+
+    expect(resDefault.trades).toHaveLength(2);
+    expect(resDefault.trades[0].riskAmount).toBe(100);
+    // Row 2 has no Risk in CSV and no fallbackRiskAmount -> stays null (Unrated!)
+    expect(resDefault.trades[1].riskAmount).toBeNull();
+    // Identical rows within the same CSV get distinct deterministic fingerprints
+    expect(resDefault.trades[0].externalId).not.toBe(resDefault.trades[1].externalId);
+
+    // Re-importing produces the EXACT same fingerprints for deduplication
+    const resAgain = parseCsvImport(csv, {
+      accountId: "acc-gen",
+      adapter: "generic",
+      columnMapping: {
+        date: "Trade Date",
+        asset: "Ticker",
+        side: "Direction",
+        netPnl: "Net",
+        riskAmount: "RiskUSD",
+        notes: "Memo",
+      },
+    });
+    expect(resAgain.trades.map((t) => t.externalId)).toEqual(resDefault.trades.map((t) => t.externalId));
+
+    // When user explicitly opts in with fallbackRiskAmount (checkbox checked), only missing-Risk rows receive it
+    const resOptIn = parseCsvImport(csv, {
+      accountId: "acc-gen",
+      adapter: "generic",
+      fallbackRiskAmount: 125,
+      columnMapping: {
+        date: "Trade Date",
+        asset: "Ticker",
+        side: "Direction",
+        netPnl: "Net",
+        riskAmount: "RiskUSD",
+        notes: "Memo",
+      },
+    });
+    expect(resOptIn.trades[0].riskAmount).toBe(100); // CSV Risk takes precedence
+    expect(resOptIn.trades[1].riskAmount).toBe(125); // Opt-in fallback applies only when CSV Risk is blank
+  });
+});

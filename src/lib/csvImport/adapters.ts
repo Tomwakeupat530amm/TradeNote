@@ -1,0 +1,1108 @@
+import { detectSession } from "@/lib/sessionUtils";
+import { UNRATED } from "@/lib/psychology";
+import { computeNetPnlFromCosts, resultOfPnl } from "@/lib/tradeForm";
+import type { NewTradeInput, TradeSide } from "@/store/useTradeStore";
+import { parseCsv, type CsvDelimiter } from "./csvParser";
+
+export type CsvAdapterId =
+  | "topstepx"
+  | "tradovate"
+  | "rithmic"
+  | "mt5"
+  | "vest_fills"
+  | "generic";
+
+export const CSV_ADAPTER_IDS: readonly CsvAdapterId[] = [
+  "topstepx",
+  "tradovate",
+  "rithmic",
+  "mt5",
+  "vest_fills",
+  "generic",
+] as const;
+
+export interface GenericColumnMapping {
+  date: string;
+  asset: string;
+  netPnl?: string;
+  grossPnl?: string;
+  side?: string;
+  lotSize?: string;
+  fee?: string;
+  funding?: string;
+  riskAmount?: string;
+  notes?: string;
+  externalId?: string;
+}
+
+export interface ParseAdapterOptions {
+  accountId: string;
+  /** Default null = Unrated. Only set when the user explicitly opts in via UI. */
+  fallbackRiskAmount?: number | null;
+  /** Column mapping used when adapter === "generic". */
+  columnMapping?: Partial<GenericColumnMapping>;
+}
+
+export interface ParsedCsvImport {
+  adapter: CsvAdapterId;
+  detectedAdapter: CsvAdapterId;
+  headers: string[];
+  delimiter: CsvDelimiter;
+  trades: NewTradeInput[];
+  skippedRows: number;
+  openFillsCount: number;
+  openFillsSymbols: string[];
+  totals: {
+    grossPnl: number;
+    fee: number;
+    funding: number;
+    netPnl: number;
+  };
+}
+
+function round2(n: number): number {
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function roundQty(n: number): number {
+  const r = Math.round(n * 1e6) / 1e6;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+/** Normalize header key to lowercase alphanumeric only for tolerant matching. */
+function normKey(header: string): string {
+  return header.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function buildHeaderLookup(headers: readonly string[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const h of headers) {
+    const k = normKey(h);
+    if (k && !map.has(k)) map.set(k, h);
+  }
+  return map;
+}
+
+function pickCell(
+  row: Record<string, string>,
+  lookup: Map<string, string>,
+  candidates: readonly string[],
+): string {
+  for (const cand of candidates) {
+    const exact = row[cand];
+    if (exact !== undefined && exact !== "") return exact;
+    const mapped = lookup.get(normKey(cand));
+    if (mapped !== undefined && row[mapped] !== undefined && row[mapped] !== "") {
+      return row[mapped];
+    }
+  }
+  return "";
+}
+
+/**
+ * Parses numbers from US/EU broker CSVs: handles $, €, £, USD/USDT, spaces,
+ * accounting negatives `($125.00)`, US thousands `1,250.50`, and EU decimals `-120,50` / `1.250,50`.
+ */
+export function parseBrokerNumber(raw: string | undefined): number | null {
+  if (!raw) return null;
+  let text = raw.trim();
+  if (!text || text === "-" || text === "--" || /^n\/?a$/i.test(text)) return null;
+
+  let negative = false;
+  text = text.replace(/[$€£¥]/g, "").replace(/\b(USD|USDT|USDC|EUR)\b/gi, "").replace(/\s+/g, "");
+  if (!text) return null;
+
+  if (text.startsWith("(") && text.endsWith(")")) {
+    negative = true;
+    text = text.slice(1, -1).trim();
+  }
+  if (!text) return null;
+
+  if (text.startsWith("+")) text = text.slice(1);
+  if (text.startsWith("-")) {
+    negative = !negative;
+    text = text.slice(1);
+  }
+
+  const hasComma = text.includes(",");
+  const hasDot = text.includes(".");
+  if (hasComma && hasDot) {
+    if (text.lastIndexOf(",") > text.lastIndexOf(".")) {
+      // EU: 1.250,50
+      text = text.replace(/\./g, "").replace(",", ".");
+    } else {
+      // US: 1,250.50
+      text = text.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    if (/^\d{1,3}(,\d{3})+$/.test(text)) {
+      // US thousands: 1,250 or 1,250,000
+      text = text.replace(/,/g, "");
+    } else {
+      // EU decimal: 120,50 or 0,25
+      text = text.replace(",", ".");
+    }
+  }
+
+  const num = Number(text);
+  if (!Number.isFinite(num)) return null;
+  const signed = negative ? -num : num;
+  return Object.is(signed, -0) ? 0 : signed;
+}
+
+/**
+ * Parses common broker date strings into ISO-8601 UTC strings:
+ * - ISO 8601 (`2026-10-15T14:30:00Z`, `2026-10-15 14:30:00`)
+ * - MT4/MT5 dot format (`2026.10.15 14:30:00` or `2026.10.15 14:30`)
+ * - US slash format (`10/15/2026 14:30:00`, `10/15/2026 2:30:00 PM`, `10/15/2026 14:30:00 -05:00`)
+ * - Unix epoch seconds (10 digits) or milliseconds (13 digits)
+ */
+export function parseBrokerDate(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const text = raw.trim();
+  if (!text) return null;
+
+  // Unix timestamp (seconds or ms)
+  if (/^\d{10}$/.test(text)) {
+    const d = new Date(Number(text) * 1000);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (/^\d{13}$/.test(text)) {
+    const d = new Date(Number(text));
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  // MT4/MT5: YYYY.MM.DD HH:mm[:ss]
+  const mtMatch = /^(\d{4})\.(\d{2})\.(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  if (mtMatch) {
+    const [, y, mo, da, hh = "00", mm = "00", ss = "00"] = mtMatch;
+    const d = new Date(`${y}-${mo}-${da}T${hh}:${mm}:${ss}Z`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  // ISO-like YYYY-MM-DD HH:mm[:ss] without TZ -> treat as UTC for deterministic parsing
+  const isoSpaceMatch = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/.exec(text);
+  if (isoSpaceMatch) {
+    const d = new Date(`${isoSpaceMatch[1]}T${isoSpaceMatch[2]}Z`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  // YYYY-MM-DD date only
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const d = new Date(`${text}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  // US MM/DD/YYYY [HH:mm[:ss]] [AM|PM] [offset]
+  const usMatch =
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?(?:\s*([+-]\d{2}:?\d{2}|Z))?)?$/i.exec(
+      text,
+    );
+  if (usMatch) {
+    const [, mStr, dStr, yStr, hStr = "0", minStr = "0", secStr = "0", ampm, tz] = usMatch;
+    let hour = Number(hStr);
+    if (ampm) {
+      const upper = ampm.toUpperCase();
+      if (upper === "PM" && hour < 12) hour += 12;
+      if (upper === "AM" && hour === 12) hour = 0;
+    }
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const tzPart = tz ? (tz === "Z" ? "Z" : tz.includes(":") ? tz : `${tz.slice(0, 3)}:${tz.slice(3)}`) : "Z";
+    const iso = `${yStr}-${pad(Number(mStr))}-${pad(Number(dStr))}T${pad(hour)}:${pad(Number(minStr))}:${pad(Number(secStr))}${tzPart}`;
+    const parsed = new Date(iso);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
+  // Fallback native Date.parse (handles full RFC/ISO with offsets)
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+export function parseBrokerSide(raw: string | undefined): TradeSide | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === "long" || s === "buy" || s === "b" || s === "bid" || s.startsWith("buy ") || s.startsWith("long ")) {
+    return "Long";
+  }
+  if (s === "short" || s === "sell" || s === "s" || s === "ask" || s.startsWith("sell ") || s.startsWith("short ")) {
+    return "Short";
+  }
+  return null;
+}
+
+export function normalizeAssetSymbol(raw: string): string {
+  return raw.trim().replace(/^\/+/, "").toUpperCase();
+}
+
+/** Dual 32-bit FNV-1a hash -> 16-char deterministic hex fingerprint (sync, works in Node & browser). */
+function fnv1aHex(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x050c5d1f;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export function buildExternalId(
+  prefix: string,
+  explicitId: string | null | undefined,
+  fingerprintParts: readonly (string | number | null | undefined)[],
+  occurrenceMap: Map<string, number>,
+): string {
+  const cleaned = explicitId?.trim();
+  if (cleaned) {
+    return `${prefix}:${cleaned}`;
+  }
+  const baseKey = fingerprintParts.map((p) => (p === null || p === undefined ? "" : String(p))).join("|");
+  const count = occurrenceMap.get(baseKey) ?? 0;
+  occurrenceMap.set(baseKey, count + 1);
+  return `${prefix}:${fnv1aHex(`${baseKey}#${count}`)}`;
+}
+
+function resolveRisk(csvRiskRaw: string, fallbackRiskAmount: number | null | undefined): number | null {
+  const parsed = parseBrokerNumber(csvRiskRaw);
+  if (parsed !== null && parsed > 0) return round2(parsed);
+  if (fallbackRiskAmount != null && Number.isFinite(fallbackRiskAmount) && fallbackRiskAmount > 0) {
+    return round2(fallbackRiskAmount);
+  }
+  return null;
+}
+
+function finalizeTrade(params: {
+  accountId: string;
+  asset: string;
+  date: string;
+  side: TradeSide | null;
+  lotSize: number;
+  pnl: number;
+  grossPnl: number | null;
+  fee: number;
+  funding: number;
+  riskAmount: number | null;
+  notes: string;
+  externalId: string;
+}): NewTradeInput {
+  const netPnl = round2(params.pnl);
+  const fee = round2(Math.max(0, params.fee));
+  const funding = round2(params.funding);
+  const grossPnl = params.grossPnl != null ? round2(params.grossPnl) : null;
+  const lotSize = params.lotSize > 0 ? roundQty(params.lotSize) : 1;
+
+  return {
+    accountId: params.accountId,
+    asset: normalizeAssetSymbol(params.asset),
+    lotSize,
+    pnl: netPnl,
+    result: resultOfPnl(netPnl),
+    setup: UNRATED,
+    confluences: [],
+    emotion: UNRATED,
+    mistake: UNRATED,
+    notes: params.notes.trim(),
+    date: params.date,
+    session: detectSession(params.date),
+    riskAmount: params.riskAmount,
+    side: params.side,
+    grossPnl,
+    fee,
+    funding,
+    externalId: params.externalId,
+  };
+}
+
+/**
+ * Automatically detects the most likely broker/platform CSV adapter from the column headers.
+ * Falls back to `"generic"` when no specific firm signature matches.
+ */
+export function detectCsvAdapter(headers: readonly string[]): CsvAdapterId {
+  const keys = new Set(headers.map(normKey));
+  const has = (...names: string[]) => names.some((n) => keys.has(normKey(n)));
+
+  // 1. TopstepX / ProjectX
+  if (has("ContractName") && (has("EnteredAt", "ExitedAt", "TradeDay") || has("TradeDuration"))) {
+    return "topstepx";
+  }
+
+  // 2. Tradovate Performance / Orders
+  if (
+    (has("buyFillId") && has("sellFillId")) ||
+    (has("symbol") && has("buyPrice") && has("sellPrice") && has("pnl"))
+  ) {
+    return "tradovate";
+  }
+
+  // 3. MetaTrader 4 / 5 History
+  if (
+    has("Symbol", "Item") &&
+    has("Profit") &&
+    (has("Swap") || (has("Position") && has("Volume")))
+  ) {
+    return "mt5";
+  }
+
+  // 4. Bulenox / Rithmic / NinjaTrader
+  if (
+    (has("Instrument") && (has("Market pos.", "Exit time", "Trade number"))) ||
+    (has("Realized P&L", "Closed P&L") && has("Symbol", "Instrument"))
+  ) {
+    return "rithmic";
+  }
+
+  // 5. Vest Markets raw fills
+  if (
+    has("symbol", "market") &&
+    has("side") &&
+    has("price", "fillPrice", "execPrice") &&
+    has("qty", "size", "quantity", "amount") &&
+    (has("fillId", "fill_id", "orderId", "tradeId", "id") || has("fee", "funding", "fundingFee"))
+  ) {
+    return "vest_fills";
+  }
+
+  return "generic";
+}
+
+/** Infers reasonable default column selections for the Generic adapter from headers. */
+export function inferGenericMapping(headers: readonly string[]): Partial<GenericColumnMapping> {
+  const lookup = buildHeaderLookup(headers);
+  const find = (...candidates: string[]): string | undefined => {
+    for (const c of candidates) {
+      const hit = lookup.get(normKey(c));
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+
+  return {
+    date: find("Date", "Close Time", "Exit Time", "ExitedAt", "Time", "Timestamp", "CreatedAt"),
+    asset: find("Asset", "Symbol", "Instrument", "Contract", "ContractName", "Market", "Item", "Ticker"),
+    netPnl: find("Net PnL", "Net Profit", "PnL", "P&L", "Profit", "Realized PnL", "Realized P&L", "Net"),
+    grossPnl: find("Gross PnL", "Gross Profit", "Gross"),
+    side: find("Side", "Direction", "Type", "Market pos.", "B/S", "Action"),
+    lotSize: find("Lot Size", "Lots", "Qty", "Quantity", "Size", "Volume", "Contracts"),
+    fee: find("Fee", "Fees", "Commission", "Commissions"),
+    funding: find("Funding", "Swap", "Funding Fee"),
+    riskAmount: find("Risk ($)", "Risk Amount", "Risk", "Initial Risk"),
+    notes: find("Notes", "Comment", "Comments", "Memo"),
+    externalId: find("External ID", "Trade ID", "Order ID", "Id", "Ticket", "Position", "Deal"),
+  };
+}
+
+function parseTopstepX(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  for (const row of rows) {
+    const asset = pickCell(row, lookup, ["ContractName", "Symbol", "Contract"]);
+    const dateIso = parseBrokerDate(
+      pickCell(row, lookup, ["ExitedAt", "EnteredAt", "TradeDay", "Date"]),
+    );
+    const rawPnl = parseBrokerNumber(pickCell(row, lookup, ["PnL", "GrossPnL", "Profit"]));
+    const explicitNet = parseBrokerNumber(pickCell(row, lookup, ["NetPnL", "Net PnL", "NetProfit"]));
+
+    if (!asset || !dateIso || (rawPnl === null && explicitNet === null)) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const fees = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["Fees", "Fee"])) ?? 0);
+    const commissions = Math.abs(
+      parseBrokerNumber(pickCell(row, lookup, ["Commissions", "Commission"])) ?? 0,
+    );
+    const totalFee = round2(fees + commissions);
+
+    let grossPnl: number | null;
+    let netPnl: number;
+    if (explicitNet !== null) {
+      netPnl = explicitNet;
+      grossPnl = rawPnl !== null ? rawPnl : totalFee > 0 ? round2(explicitNet + totalFee) : null;
+    } else {
+      grossPnl = rawPnl as number;
+      netPnl = computeNetPnlFromCosts(grossPnl, totalFee, 0);
+    }
+
+    const side = parseBrokerSide(pickCell(row, lookup, ["Type", "Side", "Direction"]));
+    const lotSize = parseBrokerNumber(pickCell(row, lookup, ["Size", "Qty", "Quantity"])) ?? 1;
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+      options.fallbackRiskAmount,
+    );
+    const notes = pickCell(row, lookup, ["Notes", "Comment"]);
+    const rawId = pickCell(row, lookup, ["Id", "TradeId", "OrderId"]);
+    const externalId = buildExternalId(
+      "topstepx",
+      rawId,
+      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side,
+        lotSize,
+        pnl: netPnl,
+        grossPnl,
+        fee: totalFee,
+        funding: 0,
+        riskAmount,
+        notes,
+        externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+function parseTradovate(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  for (const row of rows) {
+    const asset = pickCell(row, lookup, ["symbol", "Contract", "Product", "Instrument"]);
+    const boughtIso = parseBrokerDate(pickCell(row, lookup, ["boughtTimestamp", "Buy Time", "Open Time"]));
+    const soldIso = parseBrokerDate(pickCell(row, lookup, ["soldTimestamp", "Sell Time", "Close Time"]));
+    const fallbackIso = parseBrokerDate(pickCell(row, lookup, ["Timestamp", "Date", "Time"]));
+    const rawPnl = parseBrokerNumber(pickCell(row, lookup, ["pnl", "Profit/Loss", "P&L", "Net PnL"]));
+
+    let dateIso: string | null = fallbackIso;
+    let inferredSide: TradeSide | null = parseBrokerSide(pickCell(row, lookup, ["B/S", "Side", "Type"]));
+
+    if (boughtIso && soldIso) {
+      const bMs = Date.parse(boughtIso);
+      const sMs = Date.parse(soldIso);
+      dateIso = sMs >= bMs ? soldIso : boughtIso;
+      if (!inferredSide) {
+        inferredSide = bMs <= sMs ? "Long" : "Short";
+      }
+    } else if (!dateIso) {
+      dateIso = soldIso ?? boughtIso;
+    }
+
+    if (!asset || !dateIso || rawPnl === null) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const fee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["commission", "fees", "fee"])) ?? 0);
+    const grossPnl = fee > 0 ? rawPnl : null;
+    const netPnl = fee > 0 ? computeNetPnlFromCosts(rawPnl, fee, 0) : rawPnl;
+    const lotSize = parseBrokerNumber(pickCell(row, lookup, ["qty", "Filled Qty", "Quantity", "Size"])) ?? 1;
+    const buyFillId = pickCell(row, lookup, ["buyFillId"]);
+    const sellFillId = pickCell(row, lookup, ["sellFillId"]);
+    const explicitId =
+      buyFillId && sellFillId
+        ? `${buyFillId}-${sellFillId}`
+        : pickCell(row, lookup, ["Order ID", "Id", "Fill ID"]);
+
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+      options.fallbackRiskAmount,
+    );
+    const notes = pickCell(row, lookup, ["Notes", "Comment", "duration"]);
+    const externalId = buildExternalId(
+      "tradovate",
+      explicitId,
+      [dateIso, normalizeAssetSymbol(asset), inferredSide, lotSize, netPnl.toFixed(4)],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side: inferredSide,
+        lotSize,
+        pnl: netPnl,
+        grossPnl,
+        fee,
+        funding: 0,
+        riskAmount,
+        notes,
+        externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+function parseRithmic(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  for (const row of rows) {
+    const asset = pickCell(row, lookup, ["Instrument", "Symbol", "Contract"]);
+    const dateIso = parseBrokerDate(
+      pickCell(row, lookup, ["Exit time", "Close Time", "Time", "Entry time", "Date"]),
+    );
+    const grossRaw = parseBrokerNumber(pickCell(row, lookup, ["Gross Profit", "Gross P&L", "Gross PnL"]));
+    const netOrProfit = parseBrokerNumber(
+      pickCell(row, lookup, ["Net Profit", "Profit", "Realized P&L", "Closed P&L", "PnL"]),
+    );
+
+    if (!asset || !dateIso || (grossRaw === null && netOrProfit === null)) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const commission = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["Commission", "Commissions"])) ?? 0);
+    const extraFee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["Fee", "Fees"])) ?? 0);
+    const totalFee = round2(commission + extraFee);
+
+    let grossPnl: number | null;
+    let netPnl: number;
+    if (grossRaw !== null) {
+      grossPnl = grossRaw;
+      netPnl = netOrProfit !== null ? netOrProfit : computeNetPnlFromCosts(grossRaw, totalFee, 0);
+    } else {
+      // NinjaTrader/Rithmic "Profit" / "Realized P&L" with separate Commission column: keep Profit as Net PnL
+      // and reconstruct Gross = Net + Fee so gross - fee = net stays consistent when fee > 0.
+      netPnl = netOrProfit as number;
+      grossPnl = totalFee > 0 ? round2(netPnl + totalFee) : null;
+    }
+
+    const side = parseBrokerSide(pickCell(row, lookup, ["Market pos.", "Side", "Buy/Sell", "Type"]));
+    const lotSize = parseBrokerNumber(pickCell(row, lookup, ["Qty", "Quantity", "Size", "Contracts"])) ?? 1;
+    const rawId = pickCell(row, lookup, ["Trade number", "Order Number", "Trade ID", "Order ID", "Id"]);
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+      options.fallbackRiskAmount,
+    );
+    const notes = pickCell(row, lookup, ["Strategy", "Notes", "Comment", "Exit name"]);
+    const externalId = buildExternalId(
+      "rithmic",
+      rawId,
+      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side,
+        lotSize,
+        pnl: netPnl,
+        grossPnl,
+        fee: totalFee,
+        funding: 0,
+        riskAmount,
+        notes,
+        externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+const MT5_NON_TRADE_TYPES = new Set(["balance", "credit", "deposit", "withdrawal", "charge", "correction", "bonus"]);
+
+function parseMt5(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  for (const row of rows) {
+    const rawType = pickCell(row, lookup, ["Type", "Direction", "Action"]).trim().toLowerCase();
+    if (MT5_NON_TRADE_TYPES.has(rawType)) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const asset = pickCell(row, lookup, ["Symbol", "Item", "Asset"]);
+    // MT5 Position history often has duplicate "Time" headers: first = open time, second ("Time.1") = close time.
+    const dateIso = parseBrokerDate(
+      pickCell(row, lookup, ["Close Time", "Time.1", "Time", "Open Time", "Date"]),
+    );
+    const grossProfit = parseBrokerNumber(pickCell(row, lookup, ["Profit", "Gross Profit", "PnL"]));
+
+    if (!asset || !dateIso || grossProfit === null) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const commission = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["Commission", "Fee"])) ?? 0);
+    const taxes = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["Taxes", "Tax"])) ?? 0);
+    const totalFee = round2(commission + taxes);
+    const swap = parseBrokerNumber(pickCell(row, lookup, ["Swap", "Funding"])) ?? 0;
+    const netPnl = computeNetPnlFromCosts(grossProfit, totalFee, swap);
+
+    const side = parseBrokerSide(rawType);
+    const lotSize = parseBrokerNumber(pickCell(row, lookup, ["Volume", "Lots", "Size", "Qty"])) ?? 1;
+    const rawId = pickCell(row, lookup, ["Position", "Ticket", "Deal", "Order", "Id"]);
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+      options.fallbackRiskAmount,
+    );
+    const notes = pickCell(row, lookup, ["Comment", "Notes"]);
+    const externalId = buildExternalId(
+      "mt5",
+      rawId,
+      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4), swap.toFixed(4)],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side,
+        lotSize,
+        pnl: netPnl,
+        grossPnl: grossProfit,
+        fee: totalFee,
+        funding: swap,
+        riskAmount,
+        notes,
+        externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+interface VestFill {
+  index: number;
+  fillId: string;
+  symbol: string;
+  side: TradeSide | null;
+  qty: number;
+  price: number;
+  fee: number;
+  funding: number;
+  realizedPnl: number | null;
+  riskAmount: number | null;
+  notes: string;
+  dateIso: string;
+  timestampMs: number;
+}
+
+interface OpenFifoLot {
+  side: TradeSide;
+  remainingQty: number;
+  entryPrice: number;
+  remainingFee: number;
+  remainingFunding: number;
+  fillId: string;
+  riskAmount: number | null;
+}
+
+const EPS = 1e-10;
+
+function parseVestFills(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number; openFillsCount: number; openFillsSymbols: string[] } {
+  const lookup = buildHeaderLookup(headers);
+  const fills: VestFill[] = [];
+  let skippedRows = 0;
+
+  for (let idx = 0; idx < rows.length; idx++) {
+    const row = rows[idx];
+    const rawSymbol = pickCell(row, lookup, ["symbol", "market", "asset", "pair", "instrument"]);
+    const dateIso = parseBrokerDate(
+      pickCell(row, lookup, ["time", "timestamp", "createdAt", "executedAt", "date"]),
+    );
+    const qty = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["qty", "size", "quantity", "amount"])) ?? 0);
+    const price = parseBrokerNumber(pickCell(row, lookup, ["price", "fillPrice", "execPrice", "avgPrice"])) ?? 0;
+    const fee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["fee", "commission", "fees"])) ?? 0);
+    const funding = parseBrokerNumber(pickCell(row, lookup, ["funding", "fundingFee", "fundingPayment", "swap"])) ?? 0;
+    const realizedPnl = parseBrokerNumber(pickCell(row, lookup, ["realizedPnl", "realized_pnl", "pnl"]));
+    const side = parseBrokerSide(pickCell(row, lookup, ["side", "direction", "type"]));
+
+    // Allow standalone funding rows (qty === 0 && funding !== 0) if symbol & date exist.
+    const isFundingOnly = qty <= EPS && Math.abs(funding) > EPS && !!rawSymbol && !!dateIso;
+    if (!rawSymbol || !dateIso || (!isFundingOnly && (qty <= EPS || !side))) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const symbol = normalizeAssetSymbol(rawSymbol);
+    const explicitFillId = pickCell(row, lookup, ["fillId", "fill_id", "tradeId", "trade_id", "id", "orderId"]);
+    const fillId =
+      explicitFillId.trim() ||
+      fnv1aHex(`${symbol}|${side ?? "FUND"}|${qty}|${price}|${dateIso}|${idx}`);
+
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+      options.fallbackRiskAmount,
+    );
+    const notes = pickCell(row, lookup, ["notes", "comment"]);
+
+    fills.push({
+      index: idx,
+      fillId,
+      symbol,
+      side,
+      qty,
+      price,
+      fee,
+      funding,
+      realizedPnl,
+      riskAmount,
+      notes,
+      dateIso,
+      timestampMs: Date.parse(dateIso),
+    });
+  }
+
+  // Chronological FIFO order
+  fills.sort((a, b) => a.timestampMs - b.timestampMs || a.index - b.index);
+
+  const openQueues = new Map<string, OpenFifoLot[]>();
+  const trades: NewTradeInput[] = [];
+
+  for (const fill of fills) {
+    let queue = openQueues.get(fill.symbol);
+    if (!queue) {
+      queue = [];
+      openQueues.set(fill.symbol, queue);
+    }
+
+    // Standalone funding payment attaches to the front open lot of that symbol.
+    if (fill.qty <= EPS) {
+      if (queue.length > 0) {
+        queue[0].remainingFunding += fill.funding;
+      }
+      continue;
+    }
+
+    const fillSide = fill.side as TradeSide;
+
+    // Opening / adding in the same direction
+    if (queue.length === 0 || queue[0].side === fillSide) {
+      queue.push({
+        side: fillSide,
+        remainingQty: fill.qty,
+        entryPrice: fill.price,
+        remainingFee: fill.fee,
+        remainingFunding: fill.funding,
+        fillId: fill.fillId,
+        riskAmount: fill.riskAmount,
+      });
+      continue;
+    }
+
+    // Closing (or reducing / flipping) opposite-direction open lots FIFO
+    const closedSide = queue[0].side;
+    let qtyLeftToMatch = fill.qty;
+    let totalMatchedQty = 0;
+    let totalGrossPnl = 0;
+    let totalFee = 0;
+    let totalFunding = 0;
+    const contributingIds: string[] = [];
+    let matchedRisk: number | null = fill.riskAmount;
+
+    while (qtyLeftToMatch > EPS && queue.length > 0) {
+      const lot = queue[0];
+      const matchedQty = Math.min(lot.remainingQty, qtyLeftToMatch);
+      const openRatio = matchedQty / lot.remainingQty;
+      const closeRatio = matchedQty / fill.qty;
+
+      const openFeePart = lot.remainingFee * openRatio;
+      const openFundingPart = lot.remainingFunding * openRatio;
+      const closeFeePart = fill.fee * closeRatio;
+      const closeFundingPart = fill.funding * closeRatio;
+
+      let sliceGross: number;
+      if (lot.entryPrice > 0 && fill.price > 0) {
+        const diff = closedSide === "Long" ? fill.price - lot.entryPrice : lot.entryPrice - fill.price;
+        sliceGross = diff * matchedQty;
+      } else if (fill.realizedPnl !== null) {
+        sliceGross = fill.realizedPnl * closeRatio;
+      } else {
+        sliceGross = 0;
+      }
+
+      totalMatchedQty += matchedQty;
+      totalGrossPnl += sliceGross;
+      totalFee += openFeePart + closeFeePart;
+      totalFunding += openFundingPart + closeFundingPart;
+      contributingIds.push(lot.fillId);
+      if (matchedRisk === null && lot.riskAmount !== null) {
+        matchedRisk = lot.riskAmount;
+      }
+
+      lot.remainingQty -= matchedQty;
+      lot.remainingFee -= openFeePart;
+      lot.remainingFunding -= openFundingPart;
+      if (lot.remainingQty <= EPS) {
+        queue.shift();
+      }
+      qtyLeftToMatch -= matchedQty;
+    }
+
+    if (totalMatchedQty > EPS) {
+      contributingIds.push(fill.fillId);
+      const grossRounded = round2(totalGrossPnl);
+      const feeRounded = round2(totalFee);
+      const fundingRounded = round2(totalFunding);
+      const netRounded = computeNetPnlFromCosts(grossRounded, feeRounded, fundingRounded);
+      const externalId = `vest:${fnv1aHex(
+        `${fill.symbol}|${closedSide}|${contributingIds.join("+")}|${roundQty(totalMatchedQty)}|${fill.dateIso}`,
+      )}`;
+
+      trades.push(
+        finalizeTrade({
+          accountId: options.accountId,
+          asset: fill.symbol,
+          date: fill.dateIso,
+          side: closedSide,
+          lotSize: totalMatchedQty,
+          pnl: netRounded,
+          grossPnl: grossRounded,
+          fee: feeRounded,
+          funding: fundingRounded,
+          riskAmount: matchedRisk,
+          notes: fill.notes,
+          externalId,
+        }),
+      );
+    }
+
+    // Position flip: excess closing qty opens a new opposite lot
+    if (qtyLeftToMatch > EPS) {
+      const flipRatio = qtyLeftToMatch / fill.qty;
+      queue.push({
+        side: fillSide,
+        remainingQty: qtyLeftToMatch,
+        entryPrice: fill.price,
+        remainingFee: fill.fee * flipRatio,
+        remainingFunding: fill.funding * flipRatio,
+        fillId: fill.fillId,
+        riskAmount: fill.riskAmount,
+      });
+    }
+  }
+
+  let openFillsCount = 0;
+  const openFillsSymbols: string[] = [];
+  for (const [symbol, queue] of openQueues.entries()) {
+    const activeLots = queue.filter((lot) => lot.remainingQty > EPS);
+    if (activeLots.length > 0) {
+      openFillsCount += activeLots.length;
+      openFillsSymbols.push(symbol);
+    }
+  }
+
+  return { trades, skippedRows, openFillsCount, openFillsSymbols };
+}
+
+function parseGeneric(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const inferred = inferGenericMapping(headers);
+  const mapping: Partial<GenericColumnMapping> = {
+    ...inferred,
+    ...options.columnMapping,
+  };
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  const readCol = (row: Record<string, string>, col: string | undefined): string => {
+    if (!col) return "";
+    return row[col] ?? "";
+  };
+
+  for (const row of rows) {
+    const asset = readCol(row, mapping.asset);
+    const dateIso = parseBrokerDate(readCol(row, mapping.date));
+    const netVal = parseBrokerNumber(readCol(row, mapping.netPnl));
+    const grossVal = parseBrokerNumber(readCol(row, mapping.grossPnl));
+
+    if (!asset || !dateIso || (netVal === null && grossVal === null)) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const fee = Math.abs(parseBrokerNumber(readCol(row, mapping.fee)) ?? 0);
+    const funding = parseBrokerNumber(readCol(row, mapping.funding)) ?? 0;
+
+    let grossPnl: number | null;
+    let netPnl: number;
+    if (grossVal !== null && netVal !== null) {
+      grossPnl = grossVal;
+      netPnl = netVal;
+    } else if (grossVal !== null) {
+      grossPnl = grossVal;
+      netPnl = computeNetPnlFromCosts(grossVal, fee, funding);
+    } else {
+      netPnl = netVal as number;
+      grossPnl = null;
+    }
+
+    const side = parseBrokerSide(readCol(row, mapping.side));
+    const lotSize = parseBrokerNumber(readCol(row, mapping.lotSize)) ?? 1;
+    const riskAmount = resolveRisk(readCol(row, mapping.riskAmount), options.fallbackRiskAmount);
+    const notes = readCol(row, mapping.notes);
+    const rawId = readCol(row, mapping.externalId);
+    const externalId = buildExternalId(
+      "csv",
+      rawId,
+      [
+        dateIso,
+        normalizeAssetSymbol(asset),
+        side,
+        lotSize,
+        netPnl.toFixed(4),
+        fee.toFixed(4),
+        funding.toFixed(4),
+      ],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side,
+        lotSize,
+        pnl: netPnl,
+        grossPnl,
+        fee,
+        funding,
+        riskAmount,
+        notes,
+        externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+function summarizeTotals(trades: readonly NewTradeInput[]) {
+  let grossPnl = 0;
+  let fee = 0;
+  let funding = 0;
+  let netPnl = 0;
+
+  for (const t of trades) {
+    const tFee = t.fee ?? 0;
+    const tFunding = t.funding ?? 0;
+    const tGross = t.grossPnl ?? round2(t.pnl + tFee - tFunding);
+    grossPnl += tGross;
+    fee += tFee;
+    funding += tFunding;
+    netPnl += t.pnl;
+  }
+
+  return {
+    grossPnl: round2(grossPnl),
+    fee: round2(fee),
+    funding: round2(funding),
+    netPnl: round2(netPnl),
+  };
+}
+
+export function parseCsvImport(
+  rawText: string,
+  options: ParseAdapterOptions & { adapter?: CsvAdapterId | "auto" },
+): ParsedCsvImport {
+  const parsed = parseCsv(rawText);
+  const detectedAdapter = detectCsvAdapter(parsed.headers);
+  const adapter: CsvAdapterId =
+    !options.adapter || options.adapter === "auto" ? detectedAdapter : options.adapter;
+
+  let trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+  let openFillsCount = 0;
+  let openFillsSymbols: string[] = [];
+
+  switch (adapter) {
+    case "topstepx": {
+      const res = parseTopstepX(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
+    case "tradovate": {
+      const res = parseTradovate(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
+    case "rithmic": {
+      const res = parseRithmic(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
+    case "mt5": {
+      const res = parseMt5(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
+    case "vest_fills": {
+      const res = parseVestFills(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      openFillsCount = res.openFillsCount;
+      openFillsSymbols = res.openFillsSymbols;
+      break;
+    }
+    case "generic": {
+      const res = parseGeneric(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
+  }
+
+  return {
+    adapter,
+    detectedAdapter,
+    headers: parsed.headers,
+    delimiter: parsed.delimiter,
+    trades,
+    skippedRows,
+    openFillsCount,
+    openFillsSymbols,
+    totals: summarizeTotals(trades),
+  };
+}
