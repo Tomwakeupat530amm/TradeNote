@@ -246,7 +246,12 @@
     "filter_res_loss": "🔴 Lệnh Thua (Loss)",
     "filter_res_be": "⚪ Hòa Vốn (BE)",
     "filter_session_all": "🌐 Tất cả phiên",
+    "filter_mistake_all": "⚠️ Tất cả lỗi sai",
     "filter_reset": "Đặt lại",
+    "side_long": "Long",
+    "side_short": "Short",
+    "cost_fee_short": "Phí {amount}",
+    "cost_funding_short": "Funding {amount}",
     "showing_trades": "Hiển thị {filtered} / {total} lệnh",
     "net_pnl_label": "Net PnL",
     "win_rate_label": "Tỷ lệ Thắng",
@@ -479,7 +484,19 @@
     "leakage_item_stats": "{lossCount} lệnh thua / {totalCount} lần vi phạm ({winRate}% win)",
     "no_leakage_title": "Không có rò rỉ vốn!",
     "no_leakage_desc": "Bạn chưa ghi nhận lệnh thua nào xuất phát từ lỗi sai kỷ luật. Hãy tiếp tục duy trì phong độ này!",
-    "btn_monte_carlo_sim": "Mô Phỏng Monte Carlo ↗"
+    "btn_monte_carlo_sim": "Mô Phỏng Monte Carlo ↗",
+    "side_section_title": "Hiệu Suất Long vs Short",
+    "side_section_desc": "So sánh lợi thế theo chiều lệnh (các lệnh cũ chưa chọn chiều không bị gán bừa)",
+    "side_long": "Long",
+    "side_short": "Short",
+    "side_unspecified_note": "{count} lệnh cũ / chưa gán chiều (không tính)",
+    "side_no_data": "Chọn Long hoặc Short khi ghi lệnh để so sánh tỉ lệ thắng và PnL theo chiều.",
+    "costs_section_title": "Tổng Phí & Funding",
+    "costs_section_desc": "Đối chiếu Gross PnL với phí giao dịch và funding / swap trong kỳ",
+    "costs_gross_pnl": "Gross PnL",
+    "costs_total_fees": "Tổng Phí",
+    "costs_total_funding": "Tổng Funding",
+    "costs_tracked_count": "{count} lệnh có tách chi phí"
   },
   "Calendar": {
     "title": "Lịch",
@@ -520,6 +537,12 @@
     "r_multiple": "Hệ số R-Multiple",
     "session": "Phiên Giao Dịch",
     "risk_amount": "Mức Rủi Ro ($)",
+    "side_label": "Chiều lệnh",
+    "side_long": "Long",
+    "side_short": "Short",
+    "gross_pnl": "Gross PnL",
+    "fee": "Phí giao dịch",
+    "funding": "Funding",
     "zoomed_image_alt": "Ảnh setup giao dịch phóng to",
     "screenshot_alt": "Ảnh setup giao dịch"
   },
@@ -902,7 +925,11 @@
     "win_btn": "Thắng",
     "loss_btn": "Thua",
     "risk_label": "1R Rủi Ro ($)",
-    "set_risk_prompt": "Đặt rủi ro 1R trong Cài đặt Tài khoản"
+    "set_risk_prompt": "Đặt rủi ro 1R trong Cài đặt Tài khoản",
+    "side_label": "Chiều lệnh (tuỳ chọn)",
+    "side_long": "Long",
+    "side_short": "Short",
+    "side_none": "—"
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
@@ -949,7 +976,17 @@
     "err_invalid_asset": "Hãy nhập mã tài sản.",
     "err_invalid_pnl": "Hãy nhập số PnL hợp lệ.",
     "err_invalid_date": "Hãy nhập ngày giờ hợp lệ.",
-    "err_invalid_costs": "Hãy nhập Gross PnL hợp lệ, Phí không âm và Funding hữu hạn."
+    "err_invalid_costs": "Hãy nhập Gross PnL hợp lệ, Phí không âm và Funding hữu hạn.",
+    "side_label": "Chiều lệnh (tuỳ chọn)",
+    "side_long": "Long",
+    "side_short": "Short",
+    "side_none": "—",
+    "costs_toggle": "Chi tiết phí & Funding",
+    "costs_gross_label": "Gross PnL ($)",
+    "costs_fee_label": "Phí ($)",
+    "costs_funding_label": "Funding (+/- $)",
+    "costs_auto_net_hint": "Net PnL tự tính: {net} (Gross − Phí + Funding)",
+    "costs_manual_hint": "Để trống Gross PnL nếu muốn nhập trực tiếp Net PnL."
   },
   "MobileNav": {
     "dashboard": "Tổng quan",

@@ -39,8 +39,11 @@ import {
   calculateDrawdownSeries,
   calculateDailyPnLSeries,
   calculateMistakeLeakage,
-  calculateEmotionBreakdown
+  calculateEmotionBreakdown,
+  calculateSidePerformance,
+  calculateCostSummary,
 } from "@/lib/analyticsMath";
+import { useFormat } from "@/lib/useFormat";
 import { detectSession } from "@/lib/sessionUtils";
 import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
@@ -67,6 +70,7 @@ export default function AnalyticsPage() {
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const t = useTranslations("Analytics");
   const tStats = useTranslations("Stats");
+  const fmt = useFormat();
   const tradingDay = useTradingDay();
   const resetOverride = useMemo(() => accountResetOverride(activeAccount), [activeAccount]);
   const [isAICoachOpen, setIsAICoachOpen] = useState(false);
@@ -132,6 +136,10 @@ export default function AnalyticsPage() {
   const emotionBreakdown = useMemo(() => {
     return calculateEmotionBreakdown(accountTrades);
   }, [accountTrades]);
+
+  // Directional (Long vs Short) & Cost (Fee / Funding) Breakdown
+  const sidePerformance = useMemo(() => calculateSidePerformance(accountTrades), [accountTrades]);
+  const costSummary = useMemo(() => calculateCostSummary(accountTrades), [accountTrades]);
 
   // Summary Stats
   const summaryStats = useMemo(() => {
@@ -485,6 +493,83 @@ export default function AnalyticsPage() {
               </h3>
               <p className="text-[11px] text-gray-400 mt-1 truncate">
                 {t('expectancy_equiv', { r: extendedStats.expectancyR >= 0 ? `+${extendedStats.expectancyR}R` : `${extendedStats.expectancyR}R` })}
+              </p>
+            </div>
+          </motion.div>
+
+          {/* Row 2b: Long vs Short & Trading Costs (Fees / Funding) */}
+          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Long vs Short */}
+            <div className="bg-gray-900/50 border border-white/10 p-5 rounded-lg space-y-3">
+              <div>
+                <h3 className="text-base font-bold text-white">{t("side_section_title")}</h3>
+                <p className="text-xs text-gray-400">{t("side_section_desc")}</p>
+              </div>
+              {sidePerformance.long.count === 0 && sidePerformance.short.count === 0 ? (
+                <p className="text-xs text-gray-400">{t("side_no_data")}</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                    <div className="flex items-center justify-between text-xs text-emerald-300 font-semibold mb-1">
+                      <span>{t("side_long")}</span>
+                      <span>{t("trades_count_unit", { count: sidePerformance.long.count })}</span>
+                    </div>
+                    <div className="text-lg font-bold font-mono text-white">
+                      {sidePerformance.long.winRate}%
+                    </div>
+                    <div className={clsx("text-xs font-mono font-semibold mt-0.5", sidePerformance.long.netPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                      {fmt.money(sidePerformance.long.netPnl, { sign: "always" })}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20">
+                    <div className="flex items-center justify-between text-xs text-rose-300 font-semibold mb-1">
+                      <span>{t("side_short")}</span>
+                      <span>{t("trades_count_unit", { count: sidePerformance.short.count })}</span>
+                    </div>
+                    <div className="text-lg font-bold font-mono text-white">
+                      {sidePerformance.short.winRate}%
+                    </div>
+                    <div className={clsx("text-xs font-mono font-semibold mt-0.5", sidePerformance.short.netPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                      {fmt.money(sidePerformance.short.netPnl, { sign: "always" })}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {sidePerformance.unspecifiedCount > 0 && (
+                <p className="text-xs text-gray-500">
+                  {t("side_unspecified_note", { count: sidePerformance.unspecifiedCount })}
+                </p>
+              )}
+            </div>
+
+            {/* Trading Costs & Funding */}
+            <div className="bg-gray-900/50 border border-white/10 p-5 rounded-lg space-y-3">
+              <div>
+                <h3 className="text-base font-bold text-white">{t("costs_section_title")}</h3>
+                <p className="text-xs text-gray-400">{t("costs_section_desc")}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="p-3 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-xs text-gray-400">{t("costs_gross_pnl")}</p>
+                  <p className={clsx("text-base font-bold font-mono mt-1", costSummary.totalGrossPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                    {fmt.money(costSummary.totalGrossPnl, { sign: "always" })}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-xs text-gray-400">{t("costs_total_fees")}</p>
+                  <p className="text-base font-bold font-mono text-rose-400 mt-1">
+                    {costSummary.totalFees > 0 ? fmt.money(-costSummary.totalFees, { sign: "always" }) : fmt.money(0)}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-xs text-gray-400">{t("costs_total_funding")}</p>
+                  <p className={clsx("text-base font-bold font-mono mt-1", costSummary.totalFunding > 0 ? "text-emerald-400" : costSummary.totalFunding < 0 ? "text-rose-400" : "text-gray-300")}>
+                    {costSummary.totalFunding !== 0 ? fmt.money(costSummary.totalFunding, { sign: "always" }) : fmt.money(0)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">
+                {t("costs_tracked_count", { count: costSummary.tradesWithCostData })}
               </p>
             </div>
           </motion.div>

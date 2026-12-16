@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useTradeStore, SaveTradeError, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, SaveTradeError, HardStopError, type TradeSide } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { useAccountStore } from "@/store/useAccountStore";
@@ -57,6 +57,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
 
   // Form State
   const [asset, setAsset] = useState(defaultAsset);
+  const [side, setSide] = useState<TradeSide | null>(null);
   const [lotSize, setLotSize] = useState("1");
   const [pnl, setPnl] = useState("0");
   const [pnlSign, setPnlSign] = useState<"+" | "-">("+");
@@ -213,7 +214,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const built = buildNewTrade(
-      { asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot },
+      { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot },
       activeAccount?.id,
     );
     if (!built.ok) {
@@ -253,6 +254,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       const numericPnl = finiteOrZero(parseFloat(pnl));
       const draftData = {
         asset: asset.toUpperCase().trim(),
+        side,
         lotSize: lotSize.trim(),
         pnl: Math.abs(numericPnl).toString(),
         pnlSign: pnlSign,
@@ -364,9 +366,35 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
               <HardStopBanner state={hardStop} />
               {/* Asset Selector & Quick Chips */}
               <div>
-                <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
-                  {t("asset_label")}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                    {t("asset_label")}
+                  </label>
+                  <div className="flex items-center gap-1" role="group" aria-label={t("side_label")}>
+                    {([null, "Long", "Short"] as const).map((opt) => {
+                      const active = side === opt;
+                      return (
+                        <button
+                          key={opt ?? "none"}
+                          type="button"
+                          onClick={() => setSide(opt)}
+                          className={clsx(
+                            "px-2 py-0.5 rounded-md text-xs font-semibold transition-colors border",
+                            active
+                              ? opt === "Long"
+                                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                                : opt === "Short"
+                                  ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                                  : "bg-white/15 text-white border-white/25"
+                              : "bg-white/5 text-gray-400 border-white/5 hover:text-white hover:bg-white/10"
+                          )}
+                        >
+                          {opt === "Long" ? t("side_long") : opt === "Short" ? t("side_short") : t("side_none")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"

@@ -9,6 +9,7 @@ import { VisualRRBox } from "./VisualRRBox";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
 import { EstimatedRiskBadge } from "./EstimatedRiskBadge";
 import { UNRATED } from "@/lib/psychology";
+import { useFormat } from "@/lib/useFormat";
 
 interface TradeViewDetailsProps {
   trade: Trade;
@@ -27,6 +28,9 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
   const screenshotPath = trade.screenshotPath ?? null;
   const signedShot = useSignedUrl(screenshotPath);
   const tTag = useTagTranslation();
+  const fmt = useFormat();
+  const hasCostDetails =
+    trade.grossPnl != null || (trade.fee ?? 0) !== 0 || (trade.funding ?? 0) !== 0;
 
   return (
     <>
@@ -51,6 +55,22 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
               </span>
             </div>
 
+            {trade.side && (
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-400">{t("side_label")}</span>
+                <span
+                  className={clsx(
+                    "px-2.5 py-0.5 rounded-md text-xs font-bold border",
+                    trade.side === "Long"
+                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      : "bg-rose-500/15 border-rose-500/30 text-rose-300"
+                  )}
+                >
+                  {trade.side === "Long" ? t("side_long") : t("side_short")}
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-400">{t("pnl")}</span>
               <span
@@ -59,9 +79,38 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
                   trade.pnl > 0 ? "text-green-400" : trade.pnl < 0 ? "text-red-400" : "text-gray-400"
                 )}
               >
-                ${trade.pnl > 0 ? `+${trade.pnl}` : trade.pnl}
+                {fmt.money(trade.pnl, { sign: "always" })}
               </span>
             </div>
+
+            {hasCostDetails && (
+              <div className="rounded-lg bg-white/[0.03] border border-white/10 p-2.5 space-y-1.5 text-xs">
+                {trade.grossPnl != null && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400">{t("gross_pnl")}</span>
+                    <span className="font-mono font-semibold text-gray-200">
+                      {fmt.money(trade.grossPnl, { sign: "always" })}
+                    </span>
+                  </div>
+                )}
+                {(trade.fee ?? 0) !== 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400">{t("fee")}</span>
+                    <span className="font-mono font-semibold text-rose-300">
+                      {fmt.money(-(trade.fee ?? 0), { sign: "always" })}
+                    </span>
+                  </div>
+                )}
+                {(trade.funding ?? 0) !== 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400">{t("funding")}</span>
+                    <span className={clsx("font-mono font-semibold", (trade.funding ?? 0) >= 0 ? "text-emerald-300" : "text-rose-300")}>
+                      {fmt.money(trade.funding ?? 0, { sign: "always" })}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {trade.rMultiple != null && (
               <div className="flex items-center justify-between">

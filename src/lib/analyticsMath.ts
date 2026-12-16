@@ -556,3 +556,104 @@ export function calculateEmotionBreakdown(trades: Trade[]): EmotionDisciplineCom
   return result;
 }
 
+export interface SideStats {
+  count: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  netPnl: number;
+}
+
+export interface SidePerformanceSummary {
+  long: SideStats;
+  short: SideStats;
+  unspecifiedCount: number;
+}
+
+/**
+ * Compares Long vs Short performance. Legacy trades with side = null/undefined are counted
+ * in `unspecifiedCount` and are never attributed to Long or Short.
+ */
+export function calculateSidePerformance(trades: readonly Trade[]): SidePerformanceSummary {
+  const empty = (): SideStats => ({ count: 0, wins: 0, losses: 0, winRate: 0, netPnl: 0 });
+  const longTrades: Trade[] = [];
+  const shortTrades: Trade[] = [];
+  let unspecifiedCount = 0;
+
+  for (const t of trades) {
+    if (t.side === "Long") longTrades.push(t);
+    else if (t.side === "Short") shortTrades.push(t);
+    else unspecifiedCount += 1;
+  }
+
+  const summarize = (items: Trade[]): SideStats => {
+    if (items.length === 0) return empty();
+    let wins = 0;
+    let losses = 0;
+    let netPnl = 0;
+    for (const t of items) {
+      netPnl += t.pnl;
+      if (t.result === "Win") wins += 1;
+      else if (t.result === "Loss") losses += 1;
+    }
+    return {
+      count: items.length,
+      wins,
+      losses,
+      winRate: Math.round(statsWinRate(items)),
+      netPnl: Number(netPnl.toFixed(2)),
+    };
+  };
+
+  return {
+    long: summarize(longTrades),
+    short: summarize(shortTrades),
+    unspecifiedCount,
+  };
+}
+
+export interface TradeCostSummary {
+  totalFees: number;
+  totalFunding: number;
+  totalGrossPnl: number;
+  tradesWithCostData: number;
+}
+
+/**
+ * Aggregates execution fees, funding/swap, and gross PnL across trades.
+ * Legacy trades without cost breakdown contribute 0 fee, 0 funding, and grossPnl = pnl.
+ */
+export function calculateCostSummary(trades: readonly Trade[]): TradeCostSummary {
+  if (!trades || trades.length === 0) {
+    return { totalFees: 0, totalFunding: 0, totalGrossPnl: 0, tradesWithCostData: 0 };
+  }
+
+  let totalFees = 0;
+  let totalFunding = 0;
+  let totalGrossPnl = 0;
+  let tradesWithCostData = 0;
+
+  for (const t of trades) {
+    const fee = typeof t.fee === "number" && Number.isFinite(t.fee) ? t.fee : 0;
+    const funding = typeof t.funding === "number" && Number.isFinite(t.funding) ? t.funding : 0;
+    const hasExplicitGross = typeof t.grossPnl === "number" && Number.isFinite(t.grossPnl);
+    const gross = hasExplicitGross ? t.grossPnl! : t.pnl + fee - funding;
+
+    totalFees += fee;
+    totalFunding += funding;
+    totalGrossPnl += gross;
+
+    if (hasExplicitGross || fee !== 0 || funding !== 0) {
+      tradesWithCostData += 1;
+    }
+  }
+
+  return {
+    totalFees: Number(totalFees.toFixed(2)),
+    totalFunding: Number(totalFunding.toFixed(2)),
+    totalGrossPnl: Number(totalGrossPnl.toFixed(2)),
+    tradesWithCostData,
+  };
+}
+
+

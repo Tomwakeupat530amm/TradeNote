@@ -30,6 +30,7 @@ import { winRate as statsWinRate } from "@/lib/stats";
 import { ESTIMATED_RISK_PARAM, isEstimatedRiskFilterOn, isEstimatedTrade } from "@/lib/estimatedRisk";
 import { EstimatedRiskBadge } from "@/components/EstimatedRiskBadge";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
+import { useFormat } from "@/lib/useFormat";
 
 const SESSIONS: TradingSession[] = ["Asian", "London", "London-NY Overlap", "New York"];
 
@@ -37,7 +38,8 @@ function JournalContent() {
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, deleteTrade } = useTradeStore();
   const tradesLoading = useTradeStore(s => s.isLoading);
-  const { fetchPreferences } = usePreferenceStore();
+  const { preferences, fetchPreferences } = usePreferenceStore();
+  const fmt = useFormat();
   const [isAdding, setIsAdding] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "calendar">("table");
   const [calendarDate, setCalendarDate] = useState(new Date());
@@ -73,7 +75,20 @@ function JournalContent() {
   const [filterMistake, setFilterMistake] = useState<string>("All");
 
   const activeAccount = accounts.find(a => a.id === activeAccountId);
-  const accountTrades = trades.filter(t => t.accountId === activeAccountId);
+  const accountTrades = useMemo(
+    () => trades.filter(t => t.accountId === activeAccountId),
+    [trades, activeAccountId],
+  );
+  const availableMistakes = useMemo(() => {
+    const set = new Set<string>();
+    for (const tr of accountTrades) {
+      if (tr.mistake && tr.mistake !== "None" && tr.mistake !== UNRATED) set.add(tr.mistake);
+    }
+    for (const m of preferences?.mistakeTags ?? []) {
+      if (m && m !== "None" && m !== UNRATED) set.add(m);
+    }
+    return Array.from(set).sort();
+  }, [accountTrades, preferences?.mistakeTags]);
   const selectedTrade: Trade | null = selectedTradeId
     ? trades.find(t => t.id === selectedTradeId) ?? null
     : null;
@@ -411,6 +426,22 @@ function JournalContent() {
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
+              {/* Mistake Filter */}
+              <div className="relative">
+                <select
+                  aria-label={t('filter_mistake_all')}
+                  value={filterMistake}
+                  onChange={(e) => setFilterMistake(e.target.value)}
+                  className="w-full md:w-auto bg-gray-900 border border-white/10 rounded-lg px-3 py-2 pr-8 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer"
+                >
+                  <option value="All">{t('filter_mistake_all')}</option>
+                  {availableMistakes.map(m => (
+                    <option key={m} value={m}>{tTag(m)}</option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
               {/* Reset Button */}
               {hasActiveFilters && (
                 <button
@@ -538,6 +569,16 @@ function JournalContent() {
                                   );
                                 })()}
                                 <span className="text-xs font-medium text-gray-400 font-mono">({trade.lotSize}L)</span>
+                                {trade.side && (
+                                  <span className={clsx(
+                                    "inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-bold border",
+                                    trade.side === "Long"
+                                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                                      : "bg-rose-500/15 border-rose-500/30 text-rose-300"
+                                  )}>
+                                    {trade.side === "Long" ? t('side_long') : t('side_short')}
+                                  </span>
+                                )}
                                 <EstimatedRiskBadge trade={trade} />
                               </div>
                               <div className="flex flex-wrap gap-1 items-center">
@@ -585,6 +626,13 @@ function JournalContent() {
                                     "text-rose-400 bg-rose-500/10 border-rose-500/30"
                                   )}>
                                     {trade.rMultiple > 0 ? `+${trade.rMultiple.toFixed(2)}R` : `${trade.rMultiple.toFixed(2)}R`}
+                                  </span>
+                                )}
+                                {((trade.fee ?? 0) !== 0 || (trade.funding ?? 0) !== 0) && (
+                                  <span className="text-xs font-mono text-gray-400 tabular-nums">
+                                    {(trade.fee ?? 0) !== 0 && t('cost_fee_short', { amount: fmt.money(-(trade.fee ?? 0), { sign: "always" }) })}
+                                    {(trade.fee ?? 0) !== 0 && (trade.funding ?? 0) !== 0 ? " · " : ""}
+                                    {(trade.funding ?? 0) !== 0 && t('cost_funding_short', { amount: fmt.money(trade.funding ?? 0, { sign: "always" }) })}
                                   </span>
                                 )}
                               </div>

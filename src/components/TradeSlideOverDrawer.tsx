@@ -5,19 +5,20 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { 
   X, Zap, Calendar, Clock, Star,
   TrendingUp, Upload, Trash2, AlertCircle,
-  Sparkles, Loader2, Image as ImageIcon
+  Sparkles, Loader2, Image as ImageIcon, ChevronDown
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
 
-import { useTradeStore, Trade, EmotionTag, MistakeTag, SaveTradeError, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, Trade, TradeSide, EmotionTag, MistakeTag, SaveTradeError, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { UNRATED } from "@/lib/psychology";
 import { formRMultiple, suggestedRiskInput } from "@/lib/risk";
-import { buildNewTrade, buildTradeUpdate, resultOfPnl, signedPnl, toDateTimeInput, type TradeFormError } from "@/lib/tradeForm";
+import { buildNewTrade, buildTradeUpdate, computeNetPnlFromCosts, resultOfPnl, signedPnl, toDateTimeInput, type TradeFormError } from "@/lib/tradeForm";
+import { useFormat } from "@/lib/useFormat";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAccountStore } from "@/store/useAccountStore";
 import { detectSession, SESSIONS } from "@/lib/sessionUtils";
@@ -59,6 +60,7 @@ export function TradeSlideOverDrawer({
   const tHardStop = useTranslations("HardStop");
   const tPsych = useTranslations("Psych");
   const tTag = useTagTranslation();
+  const fmt = useFormat();
 
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, addTrade, updateTrade } = useTradeStore();
@@ -87,9 +89,14 @@ export function TradeSlideOverDrawer({
 
   // Form Fields
   const [asset, setAsset] = useState(defaultAsset);
+  const [side, setSide] = useState<TradeSide | null>(null);
   const [lotSize, setLotSize] = useState("1");
   const [pnl, setPnl] = useState("0");
   const [pnlSign, setPnlSign] = useState<"+" | "-">("+");
+  const [grossPnl, setGrossPnl] = useState("");
+  const [fee, setFee] = useState("");
+  const [funding, setFunding] = useState("");
+  const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const [riskAmount, setRiskAmount] = useState(() => riskSuggestion);
   const [riskBadInput, setRiskBadInput] = useState(false);
   const [tradeDate, setTradeDate] = useState(() => toDateTimeInput(new Date()));
@@ -137,9 +144,14 @@ export function TradeSlideOverDrawer({
     const now = new Date();
     dateTouchedRef.current = false;
     setAsset(defaultAsset);
+    setSide(null);
     setLotSize("1");
     setPnl("0");
     setPnlSign("+");
+    setGrossPnl("");
+    setFee("");
+    setFunding("");
+    setShowCostBreakdown(false);
     setRiskAmount(riskSuggestion);
     setRiskBadInput(false);
     setTradeDate(toDateTimeInput(now));
@@ -168,9 +180,18 @@ export function TradeSlideOverDrawer({
         newFormSeededRef.current = false;
         setCompressionRatio(null);
         setAsset(tradeToEdit.asset);
+        setSide(tradeToEdit.side ?? null);
         setLotSize(tradeToEdit.lotSize.toString());
         setPnl(Math.abs(tradeToEdit.pnl).toString());
         setPnlSign(tradeToEdit.pnl < 0 ? "-" : "+");
+        const hasCosts =
+          tradeToEdit.grossPnl != null ||
+          (tradeToEdit.fee ?? 0) !== 0 ||
+          (tradeToEdit.funding ?? 0) !== 0;
+        setGrossPnl(tradeToEdit.grossPnl != null ? String(tradeToEdit.grossPnl) : "");
+        setFee(tradeToEdit.fee ? String(tradeToEdit.fee) : "");
+        setFunding(tradeToEdit.funding ? String(tradeToEdit.funding) : "");
+        setShowCostBreakdown(hasCosts);
         setRiskAmount(tradeToEdit.riskAmount != null ? tradeToEdit.riskAmount.toString() : "");
         setRiskBadInput(false);
         setTradeDate(toDateTimeInput(tradeToEdit.date));
@@ -204,9 +225,22 @@ export function TradeSlideOverDrawer({
         }
         if (draft) {
           if (draft.asset) setAsset(draft.asset);
+          if (draft.side === "Long" || draft.side === "Short") setSide(draft.side);
           if (draft.lotSize) setLotSize(draft.lotSize);
           if (draft.pnl) setPnl(draft.pnl);
           if (draft.pnlSign) setPnlSign(draft.pnlSign);
+          if (typeof draft.grossPnl === "string" && draft.grossPnl !== "") {
+            setGrossPnl(draft.grossPnl);
+            setShowCostBreakdown(true);
+          }
+          if (typeof draft.fee === "string" && draft.fee !== "") {
+            setFee(draft.fee);
+            setShowCostBreakdown(true);
+          }
+          if (typeof draft.funding === "string" && draft.funding !== "") {
+            setFunding(draft.funding);
+            setShowCostBreakdown(true);
+          }
           if (typeof draft.riskAmount === "string") { setRiskAmount(draft.riskAmount); setRiskBadInput(false); }
           if (draft.date && draft.session) {
             dateTouchedRef.current = true;
@@ -233,6 +267,7 @@ export function TradeSlideOverDrawer({
         // If initialData provided from Quick Log, override
         if (initialData) {
           if (initialData.asset) setAsset(initialData.asset);
+          if (initialData.side === "Long" || initialData.side === "Short") setSide(initialData.side);
           if (initialData.lotSize) setLotSize(initialData.lotSize.toString());
           if (initialData.pnl !== undefined) {
             setPnl(Math.abs(initialData.pnl).toString());
@@ -259,9 +294,13 @@ export function TradeSlideOverDrawer({
       if (!draftAccountId) return;
       const draftData = {
         asset,
+        side,
         lotSize,
         pnl,
         pnlSign,
+        grossPnl,
+        fee,
+        funding,
         riskAmount,
         setup,
         emotion,
@@ -281,7 +320,7 @@ export function TradeSlideOverDrawer({
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [isOpen, tradeToEdit, draftKey, draftAccountId, asset, lotSize, pnl, pnlSign, riskAmount, setup, emotion, mistake, notes, confluences, tradeDate, session, screenshot, tDraft]);
+  }, [isOpen, tradeToEdit, draftKey, draftAccountId, asset, side, lotSize, pnl, pnlSign, grossPnl, fee, funding, riskAmount, setup, emotion, mistake, notes, confluences, tradeDate, session, screenshot, tDraft]);
 
   const handleDiscardDraft = useCallback(() => {
     if (draftAccountId && typeof window !== "undefined") {
@@ -304,8 +343,22 @@ export function TradeSlideOverDrawer({
     }
   };
 
+  // Live cost-breakdown computation: active whenever grossPnl has a value
+  const hasCostBreakdown = grossPnl.trim() !== "";
+  const costBreakdownNet = useMemo(() => {
+    if (!hasCostBreakdown) return null;
+    const g = Number(grossPnl.trim().replace(",", "."));
+    const f = fee.trim() === "" ? 0 : Number(fee.trim().replace(",", "."));
+    const fn = funding.trim() === "" ? 0 : Number(funding.trim().replace(",", "."));
+    if (!Number.isFinite(g) || !Number.isFinite(f) || f < 0 || !Number.isFinite(fn)) return null;
+    return computeNetPnlFromCosts(g, f, fn);
+  }, [hasCostBreakdown, grossPnl, fee, funding]);
+
   // Live PnL & R calculation: shows exactly what will be saved
-  const numericPnl = useMemo(() => signedPnl(pnl, pnlSign) ?? 0, [pnl, pnlSign]);
+  const numericPnl = useMemo(
+    () => (costBreakdownNet !== null ? costBreakdownNet : signedPnl(pnl, pnlSign) ?? 0),
+    [costBreakdownNet, pnl, pnlSign],
+  );
 
   // null = no risk set (blank input); the suggestion is never saved implicitly
   const liveRMultiple = useMemo(() => formRMultiple(numericPnl, riskAmount), [numericPnl, riskAmount]);
@@ -430,7 +483,7 @@ export function TradeSlideOverDrawer({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const values = {
-      asset, lotSize, pnl, pnlSign, riskAmount, riskBadInput, date: tradeDate, session,
+      asset, side, lotSize, pnl, pnlSign, grossPnl, fee, funding, riskAmount, riskBadInput, date: tradeDate, session,
       setup, confluences, emotion, mistake, notes, screenshot, screenshotRemoved,
     };
     // Locked trading day: the update carries only the allow-listed fields (notes/tags/screenshot).
@@ -633,15 +686,42 @@ export function TradeSlideOverDrawer({
                         </button>
                       ))}
                     </div>
-                    <input
-                      type="text"
-                      required
-                      value={asset}
-                      disabled={editRestricted}
-                      onChange={(e) => setAsset(e.target.value.toUpperCase())}
-                      placeholder="e.g. BTCUSDT, EURUSD, MNQ..."
-                      className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white font-mono uppercase focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={asset}
+                        disabled={editRestricted}
+                        onChange={(e) => setAsset(e.target.value.toUpperCase())}
+                        placeholder="e.g. BTCUSDT, EURUSD, MNQ..."
+                        className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white font-mono uppercase focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
+                      />
+                      <div className="flex items-center gap-1 shrink-0" role="group" aria-label={t("side_label")}>
+                        {([null, "Long", "Short"] as const).map((opt) => {
+                          const active = side === opt;
+                          return (
+                            <button
+                              key={opt ?? "none"}
+                              type="button"
+                              disabled={editRestricted}
+                              onClick={() => setSide(opt)}
+                              className={clsx(
+                                "px-2.5 py-2 rounded-lg text-xs font-bold transition-colors border",
+                                active
+                                  ? opt === "Long"
+                                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                                    : opt === "Short"
+                                      ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                                      : "bg-white/15 text-white border-white/25"
+                                  : "bg-white/5 text-gray-400 border-white/10 hover:text-white hover:bg-white/10"
+                              )}
+                            >
+                              {opt === "Long" ? t("side_long") : opt === "Short" ? t("side_short") : t("side_none")}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Lot Size & Net PnL */}
@@ -668,23 +748,23 @@ export function TradeSlideOverDrawer({
                       <div className="flex rounded-xl border border-white/10 bg-white/5 overflow-hidden focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 transition-all">
                         <button
                           type="button"
-                          disabled={editRestricted}
+                          disabled={editRestricted || hasCostBreakdown}
                           onClick={() => setPnlSign((prev) => (prev === "+" ? "-" : "+"))}
                           className={clsx(
                             "px-3 font-mono font-bold text-sm transition-colors border-r border-white/10 flex items-center justify-center",
-                            pnlSign === "+"
+                            (hasCostBreakdown ? numericPnl >= 0 : pnlSign === "+")
                               ? "bg-emerald-500/20 text-emerald-400"
                               : "bg-rose-500/20 text-rose-400"
                           )}
                         >
-                          {pnlSign}
+                          {hasCostBreakdown ? (numericPnl < 0 ? "-" : "+") : pnlSign}
                         </button>
                         <input
                           type="number"
                           step="any"
-                          required
-                          value={pnl}
-                          disabled={editRestricted}
+                          required={!hasCostBreakdown}
+                          value={hasCostBreakdown ? (costBreakdownNet !== null ? String(Math.abs(costBreakdownNet)) : "") : pnl}
+                          disabled={editRestricted || hasCostBreakdown}
                           onChange={(e) => setPnl(e.target.value)}
                           className={clsx(
                             "w-full bg-transparent px-3 py-2 text-sm font-mono font-bold outline-none tabular-nums",
@@ -693,6 +773,66 @@ export function TradeSlideOverDrawer({
                         />
                       </div>
                     </div>
+                  </div>
+
+                  {/* Collapsible Fee & Funding Breakdown */}
+                  <div className="rounded-lg border border-white/10 bg-white/[0.02]">
+                    <button
+                      type="button"
+                      onClick={() => setShowCostBreakdown((v) => !v)}
+                      className="w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-gray-300 hover:text-white transition-colors"
+                    >
+                      <span>{t("costs_toggle")}</span>
+                      <ChevronDown className={clsx("w-4 h-4 transition-transform", showCostBreakdown && "rotate-180")} />
+                    </button>
+                    {showCostBreakdown && (
+                      <div className="px-3.5 pb-3.5 pt-1 border-t border-white/10 space-y-2.5">
+                        <div className="grid grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block text-xs text-gray-400 mb-1">{t("costs_gross_label")}</label>
+                            <input
+                              type="number"
+                              step="any"
+                              value={grossPnl}
+                              disabled={editRestricted}
+                              onChange={(e) => setGrossPnl(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs text-gray-400 mb-1">{t("costs_fee_label")}</label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={fee}
+                              disabled={editRestricted}
+                              onChange={(e) => setFee(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs text-gray-400 mb-1">{t("costs_funding_label")}</label>
+                            <input
+                              type="number"
+                              step="any"
+                              value={funding}
+                              disabled={editRestricted}
+                              onChange={(e) => setFunding(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-400">
+                          {costBreakdownNet !== null
+                            ? t("costs_auto_net_hint", { net: fmt.money(costBreakdownNet, { sign: "always" }) })
+                            : t("costs_manual_hint")}
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {/* Risk 1R & Live R-Multiple Preview */}
