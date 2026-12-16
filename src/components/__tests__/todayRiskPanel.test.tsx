@@ -43,7 +43,7 @@ function trades(...pnls: number[]): Trade[] {
 const panel = (list: Trade[], account: Account = ACC) =>
   render(<TodayRiskPanel account={account} trades={list} viewUnit="USD" />);
 const text = () => document.body.textContent ?? "";
-const BANNERS = ["hard_stop_breached_title", "warning_loss_title", "cool_down_title", "high_freq_title"];
+const BANNERS = ["hard_stop_breached_title", "warning_loss_title", "max_trades_reached_title", "cool_down_title", "high_freq_title"];
 const banners = () => BANNERS.filter((k) => text().includes(`Cockpit.${k}`));
 
 beforeAll(() => {
@@ -112,15 +112,37 @@ describe("TodayRiskPanel", () => {
     expect(screen.queryByTestId("daily-bullets")).toBeNull();
   });
 
-  it("R view sums rated trades", () => {
+  it("R view sums rated trades and converts hard-stop distance to R", () => {
     render(<TodayRiskPanel account={ACC} trades={trades(150)} viewUnit="R" />);
     expect(screen.getByTestId("today-pnl").textContent).toBe("+1.50R");
+    // Daily limit $500, lossToday 0 => buffer $500 / $100 1R = 5.00R
+    expect(screen.getByTestId("hard-stop-distance").textContent).toBe("5.00R");
   });
 
-  it("tz null (preferences not loaded): renders, PnL is a dash, no day-based banner", () => {
+  it("shows multiple discipline banners simultaneously when not breached", () => {
+    // 5 trades, last 2 losses, net loss -$400 (80% of $500 limit -> warn + cool-down + high_freq)
+    panel(trades(10, 10, -20, -200, -200));
+    expect(banners()).toEqual(["warning_loss_title", "cool_down_title", "high_freq_title"]);
+  });
+
+  it("shows warn + max_trades_reached + cool_down simultaneously when maxTradesPerDay is set", () => {
+    const capped = { ...ACC, rules: { ...ACC.rules, maxTradesPerDay: 2 } } as Account;
+    panel(trades(-200, -200), capped);
+    expect(banners()).toEqual(["warning_loss_title", "max_trades_reached_title", "cool_down_title"]);
+  });
+
+  it("renders reset countdown pill when tradingDay is ready and hides when not loaded", () => {
+    panel(trades(-100));
+    const pill = screen.getByTestId("reset-countdown");
+    expect(pill.textContent).toContain("Cockpit.reset_countdown");
+    expect(pill).toHaveAttribute("title", "UTC");
+  });
+
+  it("tz null (preferences not loaded): renders, PnL is a dash, no day-based banner or countdown", () => {
     usePreferenceStore.setState({ preferences: null as never, prefsLoaded: false });
     panel(trades(10, 10, 10, -1, -1));
     expect(screen.getByTestId("today-pnl").textContent).toBe("—");
+    expect(screen.queryByTestId("reset-countdown")).toBeNull();
     expect(banners()).toEqual([]);
   });
 });

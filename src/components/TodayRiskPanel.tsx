@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Coffee, Flame, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Clock, Coffee, Flame, ShieldAlert } from "lucide-react";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
 import type { Trade } from "@/store/useTradeStore";
@@ -9,6 +10,7 @@ import { useTradingDay } from "@/hooks/useTradingDay";
 import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
 import { accountResetOverride } from "@/lib/propRisk";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
+import { computeResetCountdown } from "@/lib/dashboardMath";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useFormat } from "@/lib/useFormat";
@@ -39,15 +41,26 @@ function Banner({ tone, icon: Icon, title, desc }: { tone: keyof typeof TONES; i
   );
 }
 
-/** Today's PnL, Hard Stop distance, daily-loss bullets and the discipline warnings. */
+/** Today's PnL, Hard Stop distance, daily-loss bullets, reset countdown and the discipline warnings. */
 export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProps) {
   const t = useTranslations("Cockpit");
   const fmt = useFormat();
   const tradingDay = useTradingDay();
+  const [, setTick] = useState(0);
 
+  // Refresh the reset countdown every minute while mounted.
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const now = new Date();
   // Day-based output waits for preferences: no tz, no "today" trades.
   const resetOverride = accountResetOverride(account);
-  const todayKey = tradingDay.ready ? tradingDay.key(new Date(), resetOverride) : null;
+  const todayKey = tradingDay.ready ? tradingDay.key(now, resetOverride) : null;
+  const countdown = tradingDay.ready && tradingDay.tz
+    ? computeResetCountdown(tradingDay.tz, resetOverride, now)
+    : null;
   const todayTrades =
     todayKey && tradingDay.tz
       ? tradesOfTradingDay(trades, todayKey, tradingDay.tz, resetOverride).sort(
@@ -64,7 +77,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
     todayTrades?.reduce((sum, x) => sum + ((isRatedForR(x) ? rMultiple(x.pnl, x.riskAmount) : null) ?? 0), 0) ?? 0;
 
   // Same decision as the store guard. The warning shows even when enforcement is off.
-  const hardStop = evaluateHardStop({ trades, account, tz: tradingDay.tz, prefsLoaded: tradingDay.ready });
+  const hardStop = evaluateHardStop({ trades, account, tz: tradingDay.tz, prefsLoaded: tradingDay.ready, now });
   const limit = hardStop.limit ?? 0;
   const buffer = limit > 0 ? Math.max(0, limit - hardStop.lossToday) : null;
   const oneR = calculateAccount1RRisk(account).riskDollar;
@@ -74,6 +87,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   const twoLosses = count >= 2 && todayTrades![0].pnl < 0 && todayTrades![1].pnl < 0;
   const maxTradesCap = hardStop.maxTradesPerDay;
   const capExceeded = Boolean(todayTrades && maxTradesCap !== null && hardStop.tradeCountExceeded);
+  const highFreq = Boolean(todayTrades && maxTradesCap === null && count >= 5);
 
   const shown = viewUnit === "R" ? totalR : pnl;
   const pnlText = !todayTrades
@@ -82,28 +96,82 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
       ? `${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`
       : fmt.money(Math.round(pnl), { decimals: 0, sign: "always" });
 
+  const distanceText =
+    buffer === null
+      ? null
+      : viewUnit === "R" && oneR > 0
+        ? fmt.r(buffer / oneR)
+        : fmt.money(Math.round(buffer), { decimals: 0 });
+
   return (
     <div data-testid="today-risk-panel" className="mb-6 pb-6 border-b border-white/5 space-y-4">
       {breached ? (
-        <Banner tone="rose" icon={ShieldAlert} title={t("hard_stop_breached_title")}
-          desc={t("hard_stop_breached_desc", { limit: fmt.money(limit, { decimals: 0, withSymbol: false }) })} />
-      ) : warned ? (
-        <Banner tone="amber" icon={AlertTriangle} title={t("warning_loss_title", { percent: hardStop.pct.toFixed(0) })}
-          desc={t("warning_loss_desc", { buffer: fmt.money(buffer ?? 0, { decimals: 0, withSymbol: false }), bullets: bullets ?? 0 })} />
-      ) : capExceeded && maxTradesCap !== null ? (
-        <Banner tone="amber" icon={AlertTriangle}
-          title={t("max_trades_reached_title", { count, max: maxTradesCap })}
-          desc={t("max_trades_reached_desc", { max: maxTradesCap })} />
-      ) : twoLosses ? (
-        <Banner tone="indigo" icon={Coffee} title={t("cool_down_title")} desc={t("cool_down_desc")} />
-      ) : maxTradesCap === null && count >= 5 ? (
-        <Banner tone="plain" icon={Flame} title={t("high_freq_title", { count })} desc={t("high_freq_desc")} />
+        <Banner
+          tone="rose"
+          icon={ShieldAlert}
+          title={t("hard_stop_breached_title")}
+          desc={t("hard_stop_breached_desc", { limit: fmt.money(limit, { decimals: 0, withSymbol: false }) })}
+        />
+      ) : (warned || (capExceeded && maxTradesCap !== null) || twoLosses || highFreq) ? (
+        <div className="space-y-2.5">
+          {warned && (
+            <Banner
+              tone="amber"
+              icon={AlertTriangle}
+              title={t("warning_loss_title", { percent: hardStop.pct.toFixed(0) })}
+              desc={t("warning_loss_desc", {
+                buffer: fmt.money(buffer ?? 0, { decimals: 0, withSymbol: false }),
+                bullets: bullets ?? 0,
+              })}
+            />
+          )}
+          {capExceeded && maxTradesCap !== null && (
+            <Banner
+              tone="amber"
+              icon={AlertTriangle}
+              title={t("max_trades_reached_title", { count, max: maxTradesCap })}
+              desc={t("max_trades_reached_desc", { max: maxTradesCap })}
+            />
+          )}
+          {twoLosses && (
+            <Banner
+              tone="indigo"
+              icon={Coffee}
+              title={t("cool_down_title")}
+              desc={t("cool_down_desc")}
+            />
+          )}
+          {highFreq && (
+            <Banner
+              tone="plain"
+              icon={Flame}
+              title={t("high_freq_title", { count })}
+              desc={t("high_freq_desc")}
+            />
+          )}
+        </div>
       ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-gray-400">{t("pnl_today")}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-gray-400">{t("pnl_today")}</span>
+              {countdown && (
+                <span
+                  data-testid="reset-countdown"
+                  title={countdown.zone}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono text-gray-400 bg-white/[0.04] border border-white/10"
+                >
+                  <Clock className="w-3 h-3 text-gray-500" aria-hidden="true" />
+                  {t("reset_countdown", {
+                    hours: countdown.hours,
+                    minutes: countdown.minutes,
+                    time: countdown.resetLabel,
+                  })}
+                </span>
+              )}
+            </div>
             {todayTrades && maxTradesCap !== null && (
               <span
                 data-testid="today-trade-progress"
@@ -143,7 +211,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
           ) : (
             <>
               <div data-testid="hard-stop-distance" className="mt-2 text-3xl font-bold font-mono text-white">
-                {fmt.money(Math.round(buffer), { decimals: 0 })}
+                {distanceText}
               </div>
               <div role="progressbar" aria-label={t("hard_stop_dist")} aria-valuemin={0} aria-valuemax={100}
                 aria-valuenow={Math.round(Math.min(hardStop.pct, 100))}
