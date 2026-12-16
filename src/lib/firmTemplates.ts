@@ -58,6 +58,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "XAUUSD", "EURUSD"],
     },
   },
   {
@@ -84,6 +85,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP", "NQ-PERP"],
     },
     simulator: {
       payoutTarget: 2000,
@@ -116,6 +118,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP", "NQ-PERP"],
     },
     simulator: {
       payoutTarget: 1500,
@@ -148,6 +151,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 3000,
@@ -183,6 +187,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 3000,
@@ -219,6 +224,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 3000,
@@ -255,6 +261,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 3000,
@@ -291,6 +298,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 2600,
@@ -324,6 +332,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
     },
     simulator: {
       payoutTarget: 2600,
@@ -356,6 +365,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["XAUUSD", "EURUSD", "GBPUSD", "US100", "US30"],
     },
     simulator: {
       payoutTarget: 5000,
@@ -388,6 +398,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["XAUUSD", "EURUSD", "GBPUSD", "US100", "US30"],
     },
     simulator: {
       payoutTarget: 2500,
@@ -420,6 +431,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
+      quickAssets: ["XAUUSD", "EURUSD", "GBPUSD", "US100", "US30"],
     },
     simulator: {
       payoutTarget: 2500,

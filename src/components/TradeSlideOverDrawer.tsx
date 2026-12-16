@@ -21,6 +21,7 @@ import { buildNewTrade, buildTradeUpdate, resultOfPnl, signedPnl, toDateTimeInpu
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAccountStore } from "@/store/useAccountStore";
 import { detectSession, SESSIONS } from "@/lib/sessionUtils";
+import { resolveQuickAssets } from "@/lib/quickAssets";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { processClipboardImage } from "@/lib/imageCompressor";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
@@ -35,7 +36,6 @@ interface TradeSlideOverDrawerProps {
   initialData?: Partial<Trade>;
 }
 
-const QUICK_ASSETS = ["MNQ", "NQ", "MES", "ES", "XAUUSD", "EURUSD"];
 const DEFAULT_EMOTIONS: EmotionTag[] = ["Calm", "FOMO", "Greedy", "Fearful", "Revenge", "Confident", "Hesitant"];
 const DEFAULT_MISTAKES: MistakeTag[] = ["None", "Moved SL", "Early Entry", "Late Entry", "Overleveraged", "Forced Trade", "Chasing", "Early Exit"];
 const COMMON_CONFLUENCES = ["Key Level S/R", "VWAP", "Fair Value Gap", "Liquidity Sweep", "Trendline Break", "EMA 20/50", "Session Open"];
@@ -61,10 +61,20 @@ export function TradeSlideOverDrawer({
   const tTag = useTagTranslation();
 
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade, updateTrade } = useTradeStore();
+  const { trades, addTrade, updateTrade } = useTradeStore();
   const { preferences } = usePreferenceStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
+  const drawerAccount = accounts.find((a) => a.id === (tradeToEdit?.accountId ?? activeAccount?.id)) || activeAccount;
+  const accountTrades = useMemo(
+    () => trades.filter((tr) => tr.accountId === drawerAccount?.id),
+    [trades, drawerAccount?.id],
+  );
+  const quickAssets = useMemo(
+    () => resolveQuickAssets(drawerAccount, accountTrades),
+    [drawerAccount, accountTrades],
+  );
+  const defaultAsset = quickAssets[0] ?? "MNQ";
   const hardStop = useHardStop(tradeToEdit?.accountId ?? activeAccount?.id ?? null);
   // Locked day: a new trade is blocked; an edit of a trade of the locked day sends only the allow-list.
   const editRestricted = tradeToEdit ? hardStop.isLockedDay(tradeToEdit.date) : false;
@@ -76,7 +86,7 @@ export function TradeSlideOverDrawer({
   const [activeTab, setActiveTab] = useState<"execution" | "psychology">("execution");
 
   // Form Fields
-  const [asset, setAsset] = useState("MNQ");
+  const [asset, setAsset] = useState(defaultAsset);
   const [lotSize, setLotSize] = useState("1");
   const [pnl, setPnl] = useState("0");
   const [pnlSign, setPnlSign] = useState<"+" | "-">("+");
@@ -126,7 +136,7 @@ export function TradeSlideOverDrawer({
   const resetForm = useCallback(() => {
     const now = new Date();
     dateTouchedRef.current = false;
-    setAsset("MNQ");
+    setAsset(defaultAsset);
     setLotSize("1");
     setPnl("0");
     setPnlSign("+");
@@ -141,7 +151,7 @@ export function TradeSlideOverDrawer({
     setNotes("");
     setScreenshot(null);
     setCompressionRatio(null);
-  }, [riskSuggestion]);
+  }, [riskSuggestion, defaultAsset]);
 
   // Reset or Populate form when drawer opens or tradeToEdit changes
   useEffect(() => {
@@ -605,7 +615,7 @@ export function TradeSlideOverDrawer({
                       <span className="text-[11px] text-gray-400">{activeAccount?.name}</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5 mb-2.5">
-                      {QUICK_ASSETS.map((sym) => (
+                      {quickAssets.map((sym) => (
                         <button
                           key={sym}
                           type="button"

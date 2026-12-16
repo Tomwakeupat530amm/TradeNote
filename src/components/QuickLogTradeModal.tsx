@@ -20,6 +20,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/routing";
 import { processClipboardImage } from "@/lib/imageCompressor";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
+import { resolveQuickAssets } from "@/lib/quickAssets";
 import { sanitizeDraftScreenshot, writeDrawerDraft } from "@/lib/draftScreenshotHolder";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 
@@ -28,8 +29,6 @@ interface QuickLogTradeModalProps {
   onClose: () => void;
   onOpenDetailedDrawer?: () => void;
 }
-
-const QUICK_ASSETS = ["MNQ", "NQ", "MES", "ES", "XAUUSD", "EURUSD"];
 
 export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: QuickLogTradeModalProps) {
   const router = useRouter();
@@ -40,15 +39,24 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const tHardStop = useTranslations("HardStop");
   const tDraft = useTranslations("Draft");
   const { accounts, activeAccountId } = useAccountStore();
-  const { addTrade } = useTradeStore();
+  const { trades, addTrade } = useTradeStore();
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
+  const accountTrades = useMemo(
+    () => trades.filter((tr) => tr.accountId === activeAccount?.id),
+    [trades, activeAccount?.id],
+  );
+  const quickAssets = useMemo(
+    () => resolveQuickAssets(activeAccount, accountTrades),
+    [activeAccount, accountTrades],
+  );
+  const defaultAsset = quickAssets[0] ?? "MNQ";
   const hardStop = useHardStop(activeAccount?.id ?? null);
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("quick-log", isOpen);
 
   // Form State
-  const [asset, setAsset] = useState("MNQ");
+  const [asset, setAsset] = useState(defaultAsset);
   const [lotSize, setLotSize] = useState("1");
   const [pnl, setPnl] = useState("0");
   const [pnlSign, setPnlSign] = useState<"+" | "-">("+");
@@ -78,11 +86,12 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     }
   }, [isOpen]);
 
-  // Synchronize default risk when active account switches
+  // Synchronize default risk and default asset when active account switches
   if (activeAccount && activeAccount.id !== prevAccountId) {
     setPrevAccountId(activeAccount.id);
     setRiskAmount(suggestedRiskInput(activeAccount));
     setRiskBadInput(false);
+    setAsset(defaultAsset);
   }
 
   // Esc key to close
@@ -367,7 +376,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                     className="w-36 rounded-xl bg-gray-950/80 border border-white/10 px-3.5 py-2 text-sm font-bold font-mono text-white focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 uppercase"
                   />
                   <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto py-1">
-                    {QUICK_ASSETS.map((item) => {
+                    {quickAssets.map((item) => {
                       const style = getAssetBadgeStyle(item);
                       const isSelected = asset === item;
                       return (

@@ -13,6 +13,7 @@ import {
   type TrailingLockMode,
 } from "@/lib/propRisk";
 import { FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
+import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
 import { useFormat } from "@/lib/useFormat";
 import { isValidTimeZone } from "@/lib/tradingDay";
 import { Link } from "@/i18n/routing";
@@ -52,6 +53,10 @@ export default function AccountsPage() {
   // Rule State
   const [profitTarget, setProfitTarget] = useState("1500");
   const [maxPositions, setMaxPositions] = useState("20");
+  const [maxTradesPerDay, setMaxTradesPerDay] = useState("");
+  const [quickAssetsInput, setQuickAssetsInput] = useState(() =>
+    formatQuickAssetsInput(getFirmTemplate("custom")?.rules.quickAssets),
+  );
   const [consistencyPercent, setConsistencyPercent] = useState("50");
   const [consistencyResetOnPayout, setConsistencyResetOnPayout] = useState(false);
   const [trailingMaxDrawdown, setTrailingMaxDrawdown] = useState("1000");
@@ -82,6 +87,8 @@ export default function AccountsPage() {
     setInitialBalance(String(tpl.initialBalance));
     setProfitTarget(String(tpl.rules.profitTarget ?? 0));
     setMaxPositions(String(tpl.rules.maxPositions ?? 10));
+    setMaxTradesPerDay(tpl.rules.maxTradesPerDay !== undefined ? String(tpl.rules.maxTradesPerDay) : "");
+    setQuickAssetsInput(formatQuickAssetsInput(tpl.rules.quickAssets));
     setConsistencyPercent(String(tpl.rules.consistencyPercent ?? 0));
     setConsistencyResetOnPayout(Boolean(tpl.rules.consistencyResetOnPayout));
     setTrailingMaxDrawdown(String(tpl.rules.trailingMaxDrawdown));
@@ -107,6 +114,8 @@ export default function AccountsPage() {
     setStatus("Challenge");
     setProfitTarget("1500");
     setMaxPositions("20");
+    setMaxTradesPerDay("");
+    setQuickAssetsInput(formatQuickAssetsInput(getFirmTemplate("custom")?.rules.quickAssets));
     setConsistencyPercent("50");
     setConsistencyResetOnPayout(false);
     setTrailingMaxDrawdown("1000");
@@ -155,6 +164,8 @@ export default function AccountsPage() {
     setSelectedTemplate("custom");
     setProfitTarget(rules.profitTarget !== undefined ? rules.profitTarget.toString() : "0");
     setMaxPositions(rules.maxPositions !== undefined ? rules.maxPositions.toString() : "0");
+    setMaxTradesPerDay(rules.maxTradesPerDay !== undefined ? String(rules.maxTradesPerDay) : "");
+    setQuickAssetsInput(formatQuickAssetsInput(rules.quickAssets));
     setConsistencyPercent(rules.consistencyPercent !== undefined ? rules.consistencyPercent.toString() : "0");
     setConsistencyResetOnPayout(Boolean(rules.consistencyResetOnPayout));
     setTrailingMaxDrawdown(rules.trailingMaxDrawdown?.toString() || "");
@@ -187,6 +198,17 @@ export default function AccountsPage() {
       toast.error(t('resetOverride.invalidTz'));
       return;
     }
+    const trimmedMaxTrades = maxTradesPerDay.trim();
+    let parsedMaxTrades: number | undefined = undefined;
+    if (trimmedMaxTrades !== "") {
+      const n = Number(trimmedMaxTrades);
+      if (!Number.isInteger(n) || n <= 0) {
+        toast.error(t("max_trades_per_day_invalid"));
+        return;
+      }
+      parsedMaxTrades = n;
+    }
+    const parsedQuickAssets = parseQuickAssetsInput(quickAssetsInput);
     const accountData = {
       name,
       type: `${platform} - ${status}`,
@@ -194,6 +216,8 @@ export default function AccountsPage() {
       rules: {
         profitTarget: Number(profitTarget) || 0,
         maxPositions: Number(maxPositions) || 0,
+        maxTradesPerDay: parsedMaxTrades,
+        quickAssets: parsedQuickAssets.length > 0 ? parsedQuickAssets : undefined,
         consistencyPercent: Number(consistencyPercent) || 0,
         consistencyResetOnPayout,
         trailingMaxDrawdown: Number(trailingMaxDrawdown),
@@ -347,6 +371,52 @@ export default function AccountsPage() {
                 <div className="mt-2">
                   <input type="number" name="maxPositions" id="maxPositions" required value={maxPositions} onChange={e => setMaxPositions(e.target.value)} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3" />
                 </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="maxTradesPerDay" className="block text-sm font-medium leading-6 text-white">{t('max_trades_per_day_label')}</label>
+                <div className="mt-2">
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    name="maxTradesPerDay"
+                    id="maxTradesPerDay"
+                    value={maxTradesPerDay}
+                    onChange={e => setMaxTradesPerDay(e.target.value)}
+                    placeholder={t('max_trades_per_day_placeholder')}
+                    className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">{t('max_trades_per_day_hint')}</p>
+              </div>
+
+              <div className="sm:col-span-6">
+                <label htmlFor="quickAssets" className="block text-sm font-medium leading-6 text-white">{t('quick_assets_label')}</label>
+                <div className="mt-2">
+                  <input
+                    type="text"
+                    name="quickAssets"
+                    id="quickAssets"
+                    value={quickAssetsInput}
+                    onChange={e => setQuickAssetsInput(e.target.value)}
+                    placeholder={t('quick_assets_placeholder')}
+                    className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white font-mono shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">{t('quick_assets_hint')}</p>
+                {parseQuickAssetsInput(quickAssetsInput).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {parseQuickAssetsInput(quickAssetsInput).map((sym) => (
+                      <span
+                        key={sym}
+                        className="inline-flex items-center rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-xs font-mono text-gray-200"
+                      >
+                        {sym}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2">
@@ -716,6 +786,14 @@ export default function AccountsPage() {
                 <dt className="text-sm font-medium text-gray-400">{t('consistency')}</dt>
                 <dd className="mt-1 text-sm text-white">{account.rules.consistencyPercent}%</dd>
               </div>
+              {account.rules.maxTradesPerDay != null && account.rules.maxTradesPerDay > 0 && (
+                <div className="sm:col-span-1">
+                  <dt className="text-sm font-medium text-gray-400">{t('max_trades_per_day_label')}</dt>
+                  <dd className="mt-1 text-sm text-amber-300 font-medium">
+                    {t('card_max_trades_day', { count: account.rules.maxTradesPerDay })}
+                  </dd>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <dt className="text-sm font-medium text-gray-400">{t('card_1r_bullets')}</dt>
                 <dd className="mt-1 flex flex-wrap items-center justify-between gap-1 text-sm">

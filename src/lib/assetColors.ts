@@ -14,8 +14,8 @@ export interface AssetBadgeStyle {
 export function getAssetBadgeStyle(asset: string): AssetBadgeStyle {
   const a = (asset || "").toUpperCase().trim();
 
-  // Nasdaq Tech Futures (MNQ, NQ, QQQ, NAS100)
-  if (a.includes("NQ") || a.includes("MNQ") || a.includes("NAS") || a.includes("QQQ")) {
+  // Nasdaq Tech Futures (MNQ, NQ, QQQ, NAS100, US100)
+  if (a.includes("NQ") || a.includes("MNQ") || a.includes("NAS") || a.includes("QQQ") || a.includes("US100")) {
     return {
       bg: "bg-purple-500/10",
       text: "text-purple-300",
@@ -34,8 +34,8 @@ export function getAssetBadgeStyle(asset: string): AssetBadgeStyle {
     };
   }
 
-  // Dow Jones Futures (MYM, YM, DIA)
-  if (a.includes("YM") || a.includes("MYM") || a.includes("DOW") || a.includes("DIA")) {
+  // Dow Jones Futures (MYM, YM, DIA, US30)
+  if (a.includes("YM") || a.includes("MYM") || a.includes("DOW") || a.includes("DIA") || a.includes("US30")) {
     return {
       bg: "bg-sky-500/10",
       text: "text-sky-300",

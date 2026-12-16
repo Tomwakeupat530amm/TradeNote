@@ -42,6 +42,10 @@ export type DailyLossBasis = "initial_balance" | "sod_balance";
 
 export interface AccountRules {
   maxPositions?: number;
+  /** Optional soft daily trade-count cap (warns prominently when reached, does not block saves). */
+  maxTradesPerDay?: number;
+  /** Account-specific quick-pick asset tickers shown in Quick Log and Detailed Drawer. */
+  quickAssets?: string[];
   drawdownMode?: DrawdownMode;
   trailingMaxDrawdown: number;
   trailingLockMode?: TrailingLockMode;
