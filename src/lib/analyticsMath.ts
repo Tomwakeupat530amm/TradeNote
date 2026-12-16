@@ -656,4 +656,124 @@ export function calculateCostSummary(trades: readonly Trade[]): TradeCostSummary
   };
 }
 
+export interface CleanEdgeComparison {
+  actualPnl: number;
+  actualWinRate: number;
+  totalTrades: number;
+  cleanTradesCount: number;
+  cleanPnl: number;
+  cleanWinRate: number;
+  mistakeTradesCount: number;
+  mistakeImpactDollar: number;
+}
+
+function hasDisciplineMistake(t: Trade): boolean {
+  return Boolean(t.mistake && t.mistake.trim() !== "" && t.mistake !== "None" && t.mistake !== UNRATED);
+}
+
+/**
+ * Compares actual trading results against "Clean Edge" (excluding mistake-tagged trades).
+ */
+export function calculateCleanEdgeComparison(trades: readonly Trade[]): CleanEdgeComparison {
+  if (!trades || trades.length === 0) {
+    return {
+      actualPnl: 0,
+      actualWinRate: 0,
+      totalTrades: 0,
+      cleanTradesCount: 0,
+      cleanPnl: 0,
+      cleanWinRate: 0,
+      mistakeTradesCount: 0,
+      mistakeImpactDollar: 0,
+    };
+  }
+
+  let actualSum = 0;
+  let cleanSum = 0;
+  const cleanTrades: Trade[] = [];
+
+  for (const t of trades) {
+    actualSum += t.pnl;
+    if (!hasDisciplineMistake(t)) {
+      cleanTrades.push(t);
+      cleanSum += t.pnl;
+    }
+  }
+
+  const actualPnl = Number(actualSum.toFixed(2));
+  const cleanPnl = Number(cleanSum.toFixed(2));
+  const mistakeImpactDollar = Number((actualPnl - cleanPnl).toFixed(2));
+
+  return {
+    actualPnl,
+    actualWinRate: Math.round(statsWinRate(trades)),
+    totalTrades: trades.length,
+    cleanTradesCount: cleanTrades.length,
+    cleanPnl,
+    cleanWinRate: Math.round(statsWinRate(cleanTrades)),
+    mistakeTradesCount: trades.length - cleanTrades.length,
+    mistakeImpactDollar,
+  };
+}
+
+export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+export interface DayOfWeekPerformance {
+  dayKey: WeekdayKey;
+  netPnl: number;
+  tradeCount: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+}
+
+const ORDERED_WEEKDAYS: readonly WeekdayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/**
+ * Aggregates performance into 7 ordered Monday -> Sunday buckets using `tradingDayKey`
+ * so overnight futures/crypto trades align 100% with Dashboard & Calendar.
+ */
+export function calculateDayOfWeekPerformance(
+  trades: readonly Trade[],
+  opts?: Pick<TradingDayOptions, "tz" | "resetOverride">,
+): DayOfWeekPerformance[] {
+  const buckets = ORDERED_WEEKDAYS.map((dayKey) => ({
+    dayKey,
+    netPnl: 0,
+    wins: 0,
+    losses: 0,
+    trades: [] as Trade[],
+  }));
+
+  if (trades && trades.length > 0) {
+    const tz = opts?.tz || fallbackTimeZone();
+    for (const t of trades) {
+      try {
+        const parsed = typeof t.date === "string" ? parseISO(t.date) : new Date(t.date);
+        if (isNaN(parsed.getTime())) continue;
+        const dayKey = tradingDayKey(parsed, tz, opts?.resetOverride);
+        const utcDay = new Date(`${dayKey}T12:00:00Z`).getUTCDay(); // 0=Sun..6=Sat
+        const idx = (utcDay + 6) % 7; // 0=Mon..6=Sun
+        const bucket = buckets[idx];
+        bucket.netPnl += t.pnl;
+        if (t.pnl > 0) bucket.wins += 1;
+        else if (t.pnl < 0) bucket.losses += 1;
+        bucket.trades.push(t);
+      } catch {
+        // ignore unparseable trade dates
+      }
+    }
+  }
+
+  return buckets.map((b) => ({
+    dayKey: b.dayKey,
+    netPnl: Number(b.netPnl.toFixed(2)),
+    tradeCount: b.trades.length,
+    wins: b.wins,
+    losses: b.losses,
+    winRate: Math.round(statsWinRate(b.trades)),
+  }));
+}
+
+
 
