@@ -10,7 +10,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, Variants } from "framer-motion";
 import {
@@ -80,11 +80,13 @@ function AnalyticsContent() {
   const router = useRouter();
   const pathname = usePathname();
   const urlTab: AnalyticsTab = searchParams?.get("tab") === "simulator" ? "simulator" : "overview";
+  const [prevUrlTab, setPrevUrlTab] = useState<AnalyticsTab>(urlTab);
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(urlTab);
 
-  useEffect(() => {
+  if (urlTab !== prevUrlTab) {
+    setPrevUrlTab(urlTab);
     setActiveTab(urlTab);
-  }, [urlTab]);
+  }
 
   const handleTabChange = (nextTab: AnalyticsTab) => {
     setActiveTab(nextTab);
