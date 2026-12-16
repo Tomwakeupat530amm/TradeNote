@@ -168,11 +168,48 @@ describe("usePayoutStore", () => {
       payouts: [{ id: "p1", accountId: "a1", amount: 500, date: "2026-03-01T10:00:00Z" }],
       schemaUnavailable: true,
       lastError: "err",
+      allPayoutsLoaded: true,
     });
     useAuthStore.setState({ user: null });
     const state = usePayoutStore.getState();
     expect(state.payouts).toEqual([]);
     expect(state.schemaUnavailable).toBe(false);
     expect(state.lastError).toBeNull();
+    expect(state.allPayoutsLoaded).toBe(false);
+  });
+
+  it("fetchAllPayouts fetches portfolio-wide payouts across all accounts without account_id filter", async () => {
+    h.selectResult = {
+      data: [
+        { id: "p1", account_id: "a1", amount: 1000, date: "2026-03-01T10:00:00Z" },
+        { id: "p2", account_id: "a2", amount: 750, date: "2026-03-05T10:00:00Z" },
+      ],
+      error: null,
+    };
+
+    await usePayoutStore.getState().fetchAllPayouts();
+
+    const state = usePayoutStore.getState();
+    expect(state.allPayoutsLoaded).toBe(true);
+    expect(state.payouts).toHaveLength(2);
+    expect(state.payouts.map((p) => p.accountId)).toEqual(["a2", "a1"]);
+    // Must not filter by a single account_id
+    expect(h.calls.some((c) => c[0] === "account_payouts" && c[1] === "eq")).toBe(false);
+  });
+
+  it("fetchPayouts(accountId) preserves existing payouts from other accounts", async () => {
+    usePayoutStore.setState({
+      payouts: [{ id: "p-other", accountId: "a2", amount: 900, date: "2026-03-01T10:00:00Z" }],
+    });
+    h.selectResult = {
+      data: [{ id: "p-a1", account_id: "a1", amount: 400, date: "2026-03-04T10:00:00Z" }],
+      error: null,
+    };
+
+    await usePayoutStore.getState().fetchPayouts("a1");
+
+    const state = usePayoutStore.getState();
+    expect(state.payouts.map((p) => p.id)).toEqual(["p-a1", "p-other"]);
+    expect(h.calls.some((c) => c[0] === "account_payouts" && c[1] === "eq" && c[2] === "account_id" && c[3] === "a1")).toBe(true);
   });
 });

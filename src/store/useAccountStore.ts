@@ -74,7 +74,27 @@ export interface Account {
   name: string;
   type: string;
   initialBalance: number;
+  /** Optional prop-firm purchase/reset cost in USD (>= 0, patch 113). Defaults to 0. */
+  purchaseCost?: number;
   rules: AccountRules;
+}
+
+export type TradingAccount = Account;
+
+const PATCH_113_COL_RE = /\bpurchase_cost\b/i;
+
+function normalizePurchaseCost(value: unknown): number {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Number(n.toFixed(2));
+}
+
+/** True ONLY when DB rejects an insert/update because patch 113 (`purchase_cost`) is not installed yet. */
+function isMissingPatch113ColumnError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = String(error.code ?? '');
+  if (code !== 'PGRST204' && code !== '42703') return false;
+  return PATCH_113_COL_RE.test(String(error.message ?? ''));
 }
 
 interface AccountState {
@@ -118,6 +138,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         name: d.name,
         type: d.type,
         initialBalance: d.initial_balance,
+        purchaseCost: normalizePurchaseCost(d.purchase_cost),
         rules: d.rules && typeof d.rules === "object" ? d.rules : { trailingMaxDrawdown: 0 },
       }));
       
@@ -140,17 +161,31 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     const user = useAuthStore.getState().user;
     if (!user) return;
 
-    const { data, error } = await supabase
+    const baseRow = {
+      user_id: user.id,
+      name: account.name,
+      type: account.type,
+      initial_balance: account.initialBalance,
+      rules: account.rules,
+    };
+
+    let { data, error } = await supabase
       .from('accounts')
       .insert([{
-        user_id: user.id,
-        name: account.name,
-        type: account.type,
-        initial_balance: account.initialBalance,
-        rules: account.rules
+        ...baseRow,
+        purchase_cost: normalizePurchaseCost(account.purchaseCost),
       }])
       .select()
       .single();
+
+    if (error && isMissingPatch113ColumnError(error)) {
+      console.warn('[useAccountStore] public.accounts.purchase_cost unavailable (apply patch 113); retrying insert without purchase_cost.');
+      ({ data, error } = await supabase
+        .from('accounts')
+        .insert([baseRow])
+        .select()
+        .single());
+    }
 
     if (error) {
       console.error('Error adding account:', error);
@@ -163,6 +198,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         name: data.name,
         type: data.type,
         initialBalance: data.initial_balance,
+        purchaseCost: normalizePurchaseCost(data.purchase_cost),
         rules: data.rules,
       };
       
@@ -192,15 +228,31 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       }
     }
 
-    const { error } = await supabase
+    const basePayload: Record<string, unknown> = {
+      name: updates.name,
+      type: updates.type,
+      initial_balance: updates.initialBalance,
+      rules: updates.rules,
+    };
+    const updatePayload: Record<string, unknown> =
+      updates.purchaseCost !== undefined
+        ? { ...basePayload, purchase_cost: normalizePurchaseCost(updates.purchaseCost) }
+        : basePayload;
+
+    let { error } = await supabase
       .from('accounts')
-      .update({
-        name: updates.name,
-        type: updates.type,
-        initial_balance: updates.initialBalance,
-        rules: updates.rules
-      })
+      .update(updatePayload)
       .eq('id', id);
+
+    let persistedPurchaseCost = updates.purchaseCost !== undefined ? normalizePurchaseCost(updates.purchaseCost) : undefined;
+    if (error && isMissingPatch113ColumnError(error)) {
+      console.warn('[useAccountStore] public.accounts.purchase_cost unavailable (apply patch 113); retrying update without purchase_cost.');
+      persistedPurchaseCost = undefined;
+      ({ error } = await supabase
+        .from('accounts')
+        .update(basePayload)
+        .eq('id', id));
+    }
 
     if (error) {
       console.error('Error updating account:', error);
@@ -211,9 +263,18 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       throw error;
     }
 
+    const normalizedUpdates: Partial<Account> =
+      persistedPurchaseCost !== undefined
+        ? { ...updates, purchaseCost: persistedPurchaseCost }
+        : (() => {
+            const rest = { ...updates };
+            delete rest.purchaseCost;
+            return rest;
+          })();
+
     const currentAccounts = get().accounts;
     const newAccounts = currentAccounts.map(a => 
-      a.id === id ? { ...a, ...updates } : a
+      a.id === id ? { ...a, ...normalizedUpdates } : a
     );
     set({ accounts: newAccounts });
   },

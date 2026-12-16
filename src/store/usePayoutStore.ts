@@ -32,10 +32,14 @@ export class PayoutValidationError extends Error {
 interface PayoutState {
   payouts: AccountPayout[];
   isLoading: boolean;
+  /** True once a portfolio-wide (all accounts) payout query has completed for this session. */
+  allPayoutsLoaded: boolean;
   /** True when the database does not yet have public.account_payouts (patch 110 pending). */
   schemaUnavailable: boolean;
   lastError: string | null;
   fetchPayouts: (accountId?: string) => Promise<void>;
+  /** Explicitly fetches payouts across ALL user accounts (used by portfolio cashflow summary). */
+  fetchAllPayouts: () => Promise<void>;
   addPayout: (input: NewPayoutInput) => Promise<AccountPayout | null>;
   deletePayout: (id: string) => Promise<void>;
   clearPayouts: () => void;
@@ -99,8 +103,13 @@ function mapPayoutRow(row: any): AccountPayout {
 export const usePayoutStore = create<PayoutState>((set, get) => ({
   payouts: [],
   isLoading: false,
+  allPayoutsLoaded: false,
   schemaUnavailable: false,
   lastError: null,
+
+  fetchAllPayouts: async () => {
+    await get().fetchPayouts();
+  },
 
   fetchPayouts: async (accountId) => {
     const user = useAuthStore.getState().user;
@@ -150,6 +159,7 @@ export const usePayoutStore = create<PayoutState>((set, get) => ({
       } else {
         set({
           payouts: mapped,
+          allPayoutsLoaded: true,
           schemaUnavailable: false,
           lastError: null,
           isLoading: false,
@@ -222,7 +232,7 @@ export const usePayoutStore = create<PayoutState>((set, get) => ({
   },
 
   clearPayouts: () => {
-    set({ payouts: [], schemaUnavailable: false, lastError: null, isLoading: false });
+    set({ payouts: [], allPayoutsLoaded: false, schemaUnavailable: false, lastError: null, isLoading: false });
   },
 }));
 
