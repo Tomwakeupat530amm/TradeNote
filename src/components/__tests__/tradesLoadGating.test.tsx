@@ -87,7 +87,7 @@ const src = (rel: string) => readFileSync(path.join(process.cwd(), rel), "utf8")
 
 describe("static wiring guards (B4/B5)", () => {
   it("simulator run and sync are gated by useHistoryReady", () => {
-    const s = src("src/app/[locale]/simulator/page.tsx");
+    const s = src("src/app/[locale]/simulator/components/SimulatorWorkspace.tsx");
     expect(s).toContain("const historyReady = useHistoryReady();");
     expect(s).toMatch(/data-testid="simulator-run"[^>]*disabled=\{isCalculating \|\| !historyReady\}/);
     expect(s).toMatch(/onClick=\{handleSyncFromAccount\}\s*disabled=\{!historyReady\}/);
@@ -98,7 +98,7 @@ describe("static wiring guards (B4/B5)", () => {
     "src/app/[locale]/analytics/page.tsx",
     "src/app/[locale]/journal/page.tsx",
     "src/components/AICoachModal.tsx",
-    "src/app/[locale]/simulator/page.tsx",
+    "src/app/[locale]/simulator/components/SimulatorWorkspace.tsx",
   ])("%s renders the load banner", (rel) => {
     const s = src(rel);
     expect(s).toMatch(/from ["']@\/components\/TradesLoadBanner["']/);

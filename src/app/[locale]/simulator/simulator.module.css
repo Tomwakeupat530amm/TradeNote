@@ -11,12 +11,45 @@
   --border: #30363D;
 }
 
+/* ─── Workspace Shell (embedded in Analytics) ─── */
+.workspace {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.workspace-header {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: rgba(22, 27, 34, 0.7);
+}
+
 /* ─── Layout ─── */
 .layout {
   display: grid;
   grid-template-columns: 300px 1fr;
   flex: 1;
-  height: calc(100vh - 57px);
+  min-height: 700px;
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .sidebar {

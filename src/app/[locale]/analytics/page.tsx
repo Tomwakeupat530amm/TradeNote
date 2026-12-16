@@ -10,7 +10,8 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion, Variants } from "framer-motion";
 import {
   Activity,
@@ -29,9 +30,10 @@ import {
   Zap,
   Dice5,
 } from "lucide-react";
-import { Link } from "@/i18n/routing";
+import { usePathname, useRouter } from "@/i18n/routing";
 import { useTranslations } from "next-intl";
 import { AICoachModal } from "@/components/AICoachModal";
+import { SimulatorWorkspace } from "@/app/[locale]/simulator/components/SimulatorWorkspace";
 import { 
   calculateExtendedStats, 
   filterTradesByTimeframe, 
@@ -64,7 +66,9 @@ const itemVariants: Variants = {
   show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
 };
 
-export default function AnalyticsPage() {
+type AnalyticsTab = "overview" | "simulator";
+
+function AnalyticsContent() {
   const { trades } = useTradeStore();
   const { accounts, activeAccountId } = useAccountStore();
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
@@ -72,6 +76,28 @@ export default function AnalyticsPage() {
   const tStats = useTranslations("Stats");
   const fmt = useFormat();
   const tradingDay = useTradingDay();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const urlTab: AnalyticsTab = searchParams?.get("tab") === "simulator" ? "simulator" : "overview";
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>(urlTab);
+
+  useEffect(() => {
+    setActiveTab(urlTab);
+  }, [urlTab]);
+
+  const handleTabChange = (nextTab: AnalyticsTab) => {
+    setActiveTab(nextTab);
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    if (nextTab === "simulator") {
+      params.set("tab", "simulator");
+    } else {
+      params.delete("tab");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
   const resetOverride = useMemo(() => accountResetOverride(activeAccount), [activeAccount]);
   const [isAICoachOpen, setIsAICoachOpen] = useState(false);
   const [timeframe, setTimeframe] = useState<TimeframeFilter>("all");
@@ -258,82 +284,121 @@ export default function AnalyticsPage() {
 
   const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
 
-  if (!activeAccount) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="text-center py-20 bg-gray-900/50 backdrop-blur-md p-10 rounded-3xl border border-gray-800 shadow-2xl"
-        >
-          <BarChart2 className="w-12 h-12 text-blue-500 mx-auto mb-4 opacity-50" />
-          <h2 className="text-2xl font-bold text-white mb-2">{t('analytics_not_available')}</h2>
-          <p className="text-gray-400 max-w-sm mx-auto">{t('please_create_account')}</p>
-        </motion.div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-10">
       <TradesLoadBanner />
-      {/* Header & Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-          <h2 className="text-3xl font-bold tracking-tight text-white flex items-center gap-2">
-            <Activity className="w-8 h-8 text-blue-500" />
-            {t('analytics')}
-          </h2>
-          <p className="mt-1 text-sm text-gray-400">
-            {t('deep_dive')}
-          </p>
-        </motion.div>
+      {/* Header, Sub-tab Switcher & Filter Bar */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
+            <h2 className="text-3xl font-bold tracking-tight text-white flex items-center gap-2">
+              <Activity className="w-8 h-8 text-blue-500" />
+              {t('analytics')}
+            </h2>
+            <p className="mt-1 text-sm text-gray-400">
+              {t('deep_dive')}
+            </p>
+          </motion.div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Timeframe Filter Pills */}
-          <div className="flex items-center p-1 rounded-2xl bg-gray-900/80 border border-white/10 text-xs font-semibold">
-            {[
-              { id: "all", label: t('filter_all') },
-              { id: "30days", label: t('filter_30days') },
-              { id: "month", label: t('filter_month') },
-              { id: "week", label: t('filter_week') }
-            ].map((tf) => (
-              <button
-                key={tf.id}
-                type="button"
-                onClick={() => setTimeframe(tf.id as TimeframeFilter)}
-                className={clsx(
-                  "px-3 py-1.5 rounded-xl transition-all cursor-pointer",
-                  timeframe === tf.id
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-bold"
-                    : "text-gray-400 hover:text-white"
-                )}
-              >
-                {tf.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Timeframe Filter Pills (scoped to Statistics tab) */}
+            {activeTab === "overview" && activeAccount && (
+              <div className="flex items-center p-1 rounded-2xl bg-gray-900/80 border border-white/10 text-xs font-semibold">
+                {[
+                  { id: "all", label: t('filter_all') },
+                  { id: "30days", label: t('filter_30days') },
+                  { id: "month", label: t('filter_month') },
+                  { id: "week", label: t('filter_week') }
+                ].map((tf) => (
+                  <button
+                    key={tf.id}
+                    type="button"
+                    onClick={() => setTimeframe(tf.id as TimeframeFilter)}
+                    className={clsx(
+                      "px-3 py-1.5 rounded-xl transition-all cursor-pointer",
+                      timeframe === tf.id
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-bold"
+                        : "text-gray-400 hover:text-white"
+                    )}
+                  >
+                    {tf.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsAICoachOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/25 hover:opacity-95 transition-all w-fit cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" />
+              {t('btn_ai_coach')}
+            </button>
           </div>
+        </div>
 
-          {/* Monte Carlo Simulator Bridge Button */}
-          <Link
-            href="/simulator"
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white border border-white/10 text-xs font-bold transition-all shadow-sm group cursor-pointer"
-          >
-            <Dice5 className="h-4 w-4 text-amber-400 group-hover:rotate-12 transition-transform" />
-            <span>{t('btn_monte_carlo_sim')}</span>
-          </Link>
-
+        {/* Minimalist Segmented Sub-Tab Bar: Statistics vs Monte Carlo Simulator */}
+        <div
+          role="tablist"
+          aria-label={t('tabs_aria')}
+          className="inline-flex items-center p-1 rounded-xl bg-gray-900/80 border border-white/10 gap-1"
+        >
           <button
             type="button"
-            onClick={() => setIsAICoachOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/25 hover:opacity-95 transition-all w-fit cursor-pointer"
+            role="tab"
+            id="analytics-tab-overview"
+            aria-selected={activeTab === "overview"}
+            aria-controls="analytics-panel-overview"
+            onClick={() => handleTabChange("overview")}
+            className={clsx(
+              "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              activeTab === "overview"
+                ? "bg-white/10 text-white border border-white/10 shadow-sm"
+                : "text-gray-400 hover:text-white border border-transparent"
+            )}
           >
-            <Sparkles className="h-4 w-4" />
-            {t('btn_ai_coach')}
+            <BarChart2 className="w-4 h-4 text-blue-400" />
+            <span>{t('tab_overview')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="analytics-tab-simulator"
+            aria-selected={activeTab === "simulator"}
+            aria-controls="analytics-panel-simulator"
+            onClick={() => handleTabChange("simulator")}
+            className={clsx(
+              "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+              activeTab === "simulator"
+                ? "bg-white/10 text-white border border-white/10 shadow-sm"
+                : "text-gray-400 hover:text-white border border-transparent"
+            )}
+          >
+            <Dice5 className="w-4 h-4 text-amber-400" />
+            <span>{t('tab_simulator')}</span>
           </button>
         </div>
       </div>
 
+      {activeTab === "simulator" ? (
+        <div role="tabpanel" id="analytics-panel-simulator" aria-labelledby="analytics-tab-simulator">
+          <SimulatorWorkspace />
+        </div>
+      ) : !activeAccount ? (
+        <div role="tabpanel" id="analytics-panel-overview" aria-labelledby="analytics-tab-overview" className="flex h-full items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="text-center py-20 bg-gray-900/50 backdrop-blur-md p-10 rounded-3xl border border-gray-800 shadow-2xl"
+          >
+            <BarChart2 className="w-12 h-12 text-blue-500 mx-auto mb-4 opacity-50" />
+            <h2 className="text-2xl font-bold text-white mb-2">{t('analytics_not_available')}</h2>
+            <p className="text-gray-400 max-w-sm mx-auto">{t('please_create_account')}</p>
+          </motion.div>
+        </div>
+      ) : (
+        <div role="tabpanel" id="analytics-panel-overview" aria-labelledby="analytics-tab-overview" className="space-y-8">
       {/* AI Coach Insight Callout Banner */}
       {quickCoachDiagnosis && (
         <motion.div
@@ -887,6 +952,8 @@ export default function AnalyticsPage() {
           </div>
         </motion.div>
       )}
+        </div>
+      )}
 
       {/* AI Behavioral Coach Modal */}
       <AICoachModal
@@ -894,5 +961,13 @@ export default function AnalyticsPage() {
         onClose={() => setIsAICoachOpen(false)}
       />
     </div>
+  );
+}
+
+export default function AnalyticsPage() {
+  return (
+    <Suspense fallback={<div className="max-w-7xl mx-auto pb-10"><div className="h-12 w-64 rounded-lg bg-white/5" /></div>}>
+      <AnalyticsContent />
+    </Suspense>
   );
 }

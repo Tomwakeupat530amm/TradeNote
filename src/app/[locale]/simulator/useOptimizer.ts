@@ -125,6 +125,57 @@ const TEMPLATE_PRESETS: Record<string, Preset> = Object.fromEntries(
   FIRM_TEMPLATES.filter((t) => t.id !== "custom").map((t) => [t.id, presetFromTemplate(t)]),
 );
 
+export interface PresetGroupOption {
+  value: string;
+  label: string;
+}
+
+export interface PresetGroup {
+  labelKey: 'fund.groupVest' | 'fund.groupTopstep' | 'fund.groupBulenox' | 'fund.groupApex' | 'fund.groupOther';
+  options: PresetGroupOption[];
+}
+
+export const SIMULATOR_PRESET_GROUPS: PresetGroup[] = [
+  {
+    labelKey: 'fund.groupVest',
+    options: [
+      { value: 'vest_1step_25k', label: 'Vest 1-Step $25K' },
+      { value: 'vest_instant_25k', label: 'Vest Instant $25K' },
+    ],
+  },
+  {
+    labelKey: 'fund.groupTopstep',
+    options: [
+      { value: 'topstep_50k', label: 'Topstep $50K' },
+      { value: 'topstep_100k', label: 'Topstep $100K' },
+      { value: 'topstep150', label: 'Topstep $150K' },
+    ],
+  },
+  {
+    labelKey: 'fund.groupBulenox',
+    options: [
+      { value: 'bulenox_opt1_50k', label: 'Bulenox Option 1 $50K' },
+      { value: 'bulenox_opt2_50k', label: 'Bulenox Option 2 $50K (EOD)' },
+      { value: 'blx100', label: 'Bulenox $100K' },
+    ],
+  },
+  {
+    labelKey: 'fund.groupApex',
+    options: [
+      { value: 'apex_50k_eod', label: 'Apex $50K (EOD)' },
+      { value: 'apex_50k_intraday', label: 'Apex $50K (Intraday)' },
+    ],
+  },
+  {
+    labelKey: 'fund.groupOther',
+    options: [
+      { value: 'ftmo_100k', label: 'FTMO $100K' },
+      { value: 'fundednext_stellar_1step', label: 'FundedNext Stellar 1-Step $50K' },
+      { value: 'fundingpips_50k', label: 'FundingPips $50K' },
+    ],
+  },
+];
+
 export const PRESETS: Record<string, Preset> = {
   ...TEMPLATE_PRESETS,
   // Legacy aliases kept for backwards compatibility

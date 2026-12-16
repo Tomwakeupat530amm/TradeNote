@@ -9,7 +9,7 @@ const read = (rel: string) => readFileSync(fileURLToPath(new URL(`../../../${rel
 
 const SITES = [
   "src/app/[locale]/journal/page.tsx",
-  "src/app/[locale]/simulator/page.tsx",
+  "src/app/[locale]/simulator/components/SimulatorWorkspace.tsx",
   "src/app/[locale]/page.tsx",
   "src/lib/analyticsMath.ts",
 ];
