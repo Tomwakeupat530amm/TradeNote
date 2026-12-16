@@ -75,20 +75,18 @@ function JournalContent() {
   const [filterMistake, setFilterMistake] = useState<string>("All");
 
   const activeAccount = accounts.find(a => a.id === activeAccountId);
-  const accountTrades = useMemo(
-    () => trades.filter(t => t.accountId === activeAccountId),
-    [trades, activeAccountId],
-  );
+  const accountTrades = trades.filter(t => t.accountId === activeAccountId);
   const availableMistakes = useMemo(() => {
     const set = new Set<string>();
-    for (const tr of accountTrades) {
+    for (const tr of trades) {
+      if (tr.accountId !== activeAccountId) continue;
       if (tr.mistake && tr.mistake !== "None" && tr.mistake !== UNRATED) set.add(tr.mistake);
     }
     for (const m of preferences?.mistakeTags ?? []) {
       if (m && m !== "None" && m !== UNRATED) set.add(m);
     }
     return Array.from(set).sort();
-  }, [accountTrades, preferences?.mistakeTags]);
+  }, [trades, activeAccountId, preferences?.mistakeTags]);
   const selectedTrade: Trade | null = selectedTradeId
     ? trades.find(t => t.id === selectedTradeId) ?? null
     : null;
