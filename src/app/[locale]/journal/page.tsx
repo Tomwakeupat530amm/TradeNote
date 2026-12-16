@@ -359,7 +359,11 @@ function JournalContent() {
                     )}
                   </h4>
                   <p className="text-xs opacity-90 mt-0.5">
-                    {t('hard_stop_loss_details', { current: dailyLossRule.currentLoss.toLocaleString(), limit: dailyLossRule.maxLossLimit.toLocaleString(), percent: dailyLossRule.lossPercent })}
+                    {t('hard_stop_loss_details', {
+                      current: fmt.money(dailyLossRule.currentLoss, { decimals: 0, withSymbol: false }),
+                      limit: fmt.money(dailyLossRule.maxLossLimit, { decimals: 0, withSymbol: false }),
+                      percent: dailyLossRule.lossPercent,
+                    })}
                     {dailyLossRule.isBreached && dailyLossRule.enableHardStop && t('hard_stop_lock_notice')}
                   </p>
                 </div>
@@ -476,7 +480,7 @@ function JournalContent() {
                   const winRate = Math.round(statsWinRate(filteredTrades));
                   return (
                     <>
-                      <span>{t('net_pnl_label')}: <strong className={pnlSum >= 0 ? "text-emerald-400" : "text-rose-400"}>{pnlSum >= 0 ? `+$${pnlSum.toLocaleString()}` : `-$${Math.abs(pnlSum).toLocaleString()}`}</strong></span>
+                      <span>{t('net_pnl_label')}: <strong className={pnlSum >= 0 ? "text-emerald-400" : "text-rose-400"}>{fmt.money(pnlSum, { sign: "always" })}</strong></span>
                       <span>{t('win_rate_label')}: <strong className="text-white">{winRate}%</strong></span>
                     </>
                   );
@@ -602,7 +606,7 @@ function JournalContent() {
                               <div className="flex flex-col gap-1 items-start">
                                 <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700 text-zinc-200 font-mono text-xs font-bold shadow-xs">
                                   <span className="text-[9px] px-1 py-0.2 rounded bg-zinc-700/80 text-zinc-300 font-bold uppercase tracking-wider">{t('badge_be')}</span>
-                                  <span>$0.00</span>
+                                  <span>{fmt.money(0)}</span>
                                 </div>
                                 <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-zinc-700/60 bg-zinc-800/40 text-zinc-400 tabular-nums">
                                   0.00R
@@ -611,13 +615,10 @@ function JournalContent() {
                             ) : (
                               <div className="flex flex-col gap-0.5">
                                 <span className={clsx(
-                                  "text-sm font-black tracking-tight font-mono tabular-nums flex items-baseline gap-0.5",
+                                  "text-sm font-black tracking-tight font-mono tabular-nums",
                                   trade.pnl > 0 ? 'text-emerald-400' : 'text-rose-400'
                                 )}>
-                                  <span className="text-xs font-medium opacity-70">
-                                    {trade.pnl > 0 ? "+$" : "-$"}
-                                  </span>
-                                  <span>{Math.abs(trade.pnl).toLocaleString()}</span>
+                                  {fmt.money(trade.pnl, { sign: "always" })}
                                 </span>
                                 {trade.rMultiple != null && (
                                   <span className={clsx(

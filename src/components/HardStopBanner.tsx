@@ -3,6 +3,7 @@
 import { ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { HardStopEvaluation } from "@/lib/hardStop";
+import { useFormat } from "@/lib/useFormat";
 
 interface HardStopBannerProps {
   state: Pick<HardStopEvaluation, "locked" | "lossToday" | "limit" | "lockedUntilDayKey" | "isFallback">;
@@ -15,8 +16,9 @@ interface HardStopBannerProps {
  */
 export function HardStopBanner({ state, className }: HardStopBannerProps) {
   const t = useTranslations("HardStop");
+  const fmt = useFormat();
   if (!state.locked) return null;
-  const money = (n: number | null) => (n === null ? "-" : `$${n.toFixed(2)}`);
+  const money = (n: number | null) => (n === null ? "-" : fmt.money(n, { decimals: 2 }));
 
   return (
     <div

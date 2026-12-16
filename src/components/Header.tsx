@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sparkles, Menu, X, PlusCircle } from "lucide-react";
+import { Sparkles, Menu, X, PlusCircle, Eye, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "@/store/useAuthStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
@@ -25,9 +25,14 @@ export function Header() {
   const userEmail = user?.email || "trader@example.com";
   const userInitial = userEmail.charAt(0).toUpperCase();
 
-  const { preferences, prefsLoaded, fetchPreferences } = usePreferenceStore();
+  const { preferences, prefsLoaded, fetchPreferences, updatePreferences } = usePreferenceStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const privacyMode = Boolean(preferences?.privacyMode);
+
+  const handleTogglePrivacy = () => {
+    void updatePreferences({ privacyMode: !privacyMode }).catch(() => undefined);
+  };
 
   useHardStopToast(activeAccountId, hardStop, prefsLoaded);
 
@@ -83,6 +88,23 @@ export function Header() {
             <span className="hidden sm:inline">{t('quick_log_btn')}</span>
             <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-emerald-950/60 border border-emerald-500/40 rounded text-emerald-300">N</kbd>
           </motion.button>
+
+          {/* Privacy Mode Toggle */}
+          <button
+            type="button"
+            onClick={handleTogglePrivacy}
+            aria-label={privacyMode ? t("privacy_disable") : t("privacy_enable")}
+            aria-pressed={privacyMode}
+            title={privacyMode ? t("privacy_disable") : t("privacy_enable")}
+            data-testid="privacy-mode-toggle"
+            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+              privacyMode
+                ? "bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25"
+                : "bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10"
+            }`}
+          >
+            {privacyMode ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+          </button>
 
           {/* Language Switcher */}
           <div className="flex items-center">

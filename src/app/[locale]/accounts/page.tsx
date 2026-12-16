@@ -621,7 +621,7 @@ export default function AccountsPage() {
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-gray-400">{t('preview_actual_1r')}</span>
                           <span className="text-lg font-bold font-mono text-emerald-400">
-                            ${previewDetails.riskDollar.toLocaleString()}
+                            {fmt.money(previewDetails.riskDollar, { decimals: 0, respectPrivacy: false })}
                           </span>
                           <span className="text-xs text-gray-400">{t('per_trade')}</span>
                         </div>
@@ -635,7 +635,7 @@ export default function AccountsPage() {
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] text-gray-400">
-                        {t('bullets_explanation', { riskBaseLabel: previewDetails.riskBaseLabel, bullets: previewDetails.bullets, maxDD: `$${(Number(trailingMaxDrawdown) || 2000).toLocaleString()}` })}
+                        {t('bullets_explanation', { riskBaseLabel: previewDetails.riskBaseLabel, bullets: previewDetails.bullets, maxDD: fmt.money(Number(trailingMaxDrawdown) || 2000, { decimals: 0, respectPrivacy: false }) })}
                       </p>
                       {previewDetails.safetyLevel === 'danger' && (
                         <div className="mt-2 flex items-center gap-1.5 text-xs text-rose-400 font-semibold bg-rose-500/10 p-2 rounded-lg border border-rose-500/20">
@@ -758,7 +758,7 @@ export default function AccountsPage() {
             <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 flex-1">
               <div className="sm:col-span-1">
                 <dt className="text-sm font-medium text-gray-400">{t('balance')}</dt>
-                <dd className="mt-1 text-sm text-white">${account.initialBalance.toLocaleString()}</dd>
+                <dd className="mt-1 text-sm text-white">{fmt.money(account.initialBalance, { decimals: 0 })}</dd>
               </div>
               <div className="sm:col-span-1">
                 <dt className="text-sm font-medium text-gray-400">{t('drawdown')}</dt>
@@ -803,7 +803,7 @@ export default function AccountsPage() {
                       <>
                         <div className="flex items-center gap-1.5">
                           <span className="text-emerald-400 font-bold font-mono text-base">
-                            ${rInfo.riskDollar.toLocaleString()}
+                            {fmt.money(rInfo.riskDollar, { decimals: 0 })}
                           </span>
                           <span className="text-[11px] text-gray-400">
                             ({rInfo.riskBase === 'drawdown' ? `${account.rules.defaultRiskValue ?? 5}% DD` : rInfo.riskBase === 'balance' ? `${account.rules.defaultRiskValue ?? 1}% Balance` : t('risk_fixed_short')})

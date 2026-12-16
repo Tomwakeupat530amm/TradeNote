@@ -10,7 +10,8 @@ import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
 import { accountResetOverride } from "@/lib/propRisk";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
 import { isRatedForR, rMultiple } from "@/lib/risk";
-import { EMPTY_VALUE, formatMoney } from "@/lib/format";
+import { EMPTY_VALUE } from "@/lib/format";
+import { useFormat } from "@/lib/useFormat";
 
 interface TodayRiskPanelProps {
   account: Account;
@@ -41,6 +42,7 @@ function Banner({ tone, icon: Icon, title, desc }: { tone: keyof typeof TONES; i
 /** Today's PnL, Hard Stop distance, daily-loss bullets and the discipline warnings. */
 export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProps) {
   const t = useTranslations("Cockpit");
+  const fmt = useFormat();
   const tradingDay = useTradingDay();
 
   // Day-based output waits for preferences: no tz, no "today" trades.
@@ -78,16 +80,16 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
     ? EMPTY_VALUE
     : viewUnit === "R"
       ? `${totalR > 0 ? "+" : ""}${totalR.toFixed(2)}R`
-      : formatMoney(Math.round(pnl), { decimals: 0, sign: "always" });
+      : fmt.money(Math.round(pnl), { decimals: 0, sign: "always" });
 
   return (
     <div data-testid="today-risk-panel" className="mb-6 pb-6 border-b border-white/5 space-y-4">
       {breached ? (
         <Banner tone="rose" icon={ShieldAlert} title={t("hard_stop_breached_title")}
-          desc={t("hard_stop_breached_desc", { limit: limit.toLocaleString() })} />
+          desc={t("hard_stop_breached_desc", { limit: fmt.money(limit, { decimals: 0, withSymbol: false }) })} />
       ) : warned ? (
         <Banner tone="amber" icon={AlertTriangle} title={t("warning_loss_title", { percent: hardStop.pct.toFixed(0) })}
-          desc={t("warning_loss_desc", { buffer: (buffer ?? 0).toLocaleString(), bullets: bullets ?? 0 })} />
+          desc={t("warning_loss_desc", { buffer: fmt.money(buffer ?? 0, { decimals: 0, withSymbol: false }), bullets: bullets ?? 0 })} />
       ) : capExceeded && maxTradesCap !== null ? (
         <Banner tone="amber" icon={AlertTriangle}
           title={t("max_trades_reached_title", { count, max: maxTradesCap })}
@@ -141,7 +143,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
           ) : (
             <>
               <div data-testid="hard-stop-distance" className="mt-2 text-3xl font-bold font-mono text-white">
-                {formatMoney(Math.round(buffer), { decimals: 0 })}
+                {fmt.money(Math.round(buffer), { decimals: 0 })}
               </div>
               <div role="progressbar" aria-label={t("hard_stop_dist")} aria-valuemin={0} aria-valuemax={100}
                 aria-valuenow={Math.round(Math.min(hardStop.pct, 100))}

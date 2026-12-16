@@ -19,7 +19,9 @@
     "tooltip_quick_log": "Ghi lệnh nhanh (Phím tắt: N)",
     "aria_open_sidebar": "Mở thanh bên",
     "avatar_alt": "Ảnh đại diện",
-    "aria_close_sidebar": "Đóng thanh bên"
+    "aria_close_sidebar": "Đóng thanh bên",
+    "privacy_enable": "Bật Chế độ Riêng tư (ẩn số tiền)",
+    "privacy_disable": "Tắt Chế độ Riêng tư (hiện số tiền)"
   },
   "Sidebar": {
     "brand": "TradeNote",

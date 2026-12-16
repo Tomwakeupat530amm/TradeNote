@@ -5,6 +5,14 @@
  */
 
 export const EMPTY_VALUE = "—";
+export const PRIVACY_MASK = "••••";
+
+/** Masks a formatted monetary string when Privacy Mode is active (leaves empty dashes as-is). */
+export function maskMoney(formatted: string, privacyMode: boolean): string {
+  if (!privacyMode) return formatted;
+  if (!formatted || formatted === EMPTY_VALUE) return formatted;
+  return PRIVACY_MASK;
+}
 
 type Sign = "auto" | "always";
 export type FormatLocale = "en" | "vi";

@@ -845,7 +845,7 @@ export function TradeSlideOverDrawer({
                         </div>
                         <p className="text-xs text-gray-400">
                           {costBreakdownNet !== null
-                            ? t("costs_auto_net_hint", { net: fmt.money(costBreakdownNet, { sign: "always" }) })
+                            ? t("costs_auto_net_hint", { net: fmt.money(costBreakdownNet, { sign: "always", respectPrivacy: false }) })
                             : t("costs_manual_hint")}
                         </p>
                       </div>

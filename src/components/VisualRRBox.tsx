@@ -3,6 +3,7 @@
 import React from "react";
 import type { TradeResult } from "@/store/useTradeStore";
 import { formRMultiple, toPositiveNumber } from "@/lib/risk";
+import { useFormat } from "@/lib/useFormat";
 import { useTranslations } from "next-intl";
 import clsx from "clsx";
 import { ArrowUpRight, ArrowDownRight, Minus, ShieldAlert } from "lucide-react";
@@ -17,6 +18,7 @@ interface VisualRRBoxProps {
 export function VisualRRBox({ rMultiple, pnl, riskAmount, result }: VisualRRBoxProps) {
   const t = useTranslations("VisualRR");
   const tRisk = useTranslations("Risk");
+  const fmt = useFormat();
 
   // P3: no 100 fallback; a trade without risk shows "no risk set" instead of an invented R.
   const effectiveRisk = toPositiveNumber(riskAmount ?? null);
@@ -124,20 +126,20 @@ export function VisualRRBox({ rMultiple, pnl, riskAmount, result }: VisualRRBoxP
           <div className="p-2 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between">
             <span className="text-gray-400">{t("reward_box")}:</span>
             <span className={clsx("font-bold font-mono tabular-nums", isWin ? "text-emerald-400" : "text-gray-400")}>
-              {isWin ? `+$${pnl.toLocaleString()}` : "$0"}
+              {isWin ? fmt.money(pnl, { sign: "always" }) : fmt.money(0, { decimals: 0 })}
             </span>
           </div>
 
           <div className="p-2 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between">
             <span className="text-gray-400">{t("risk_box")}:</span>
             <span className="font-bold font-mono text-gray-300 tabular-nums">
-              ${effectiveRisk.toLocaleString()}
+              {fmt.money(effectiveRisk, { decimals: 0 })}
             </span>
           </div>
 
           <div className="flex items-center gap-1 text-[10px] text-gray-500 px-1">
             <ShieldAlert className="w-3 h-3 text-gray-400 shrink-0" />
-            <span>1R = ${effectiveRisk.toLocaleString()} ({t("entry_level")})</span>
+            <span>1R = {fmt.money(effectiveRisk, { decimals: 0 })} ({t("entry_level")})</span>
           </div>
         </div>
       </div>

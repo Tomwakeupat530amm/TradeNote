@@ -7,6 +7,7 @@ import { groupTradesByTradingDay } from "@/lib/analyticsMath";
 import { fallbackTimeZone, nowTradingDayKey, type ResetOverride } from "@/lib/tradingDay";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
+import { useFormat } from "@/lib/useFormat";
 import { useTranslations } from "next-intl";
 import {
   Calendar as CalendarIcon,
@@ -55,6 +56,7 @@ export function JournalCalendarView({
   const t = useTranslations("Journal");
   const tCal = useTranslations("Calendar");
   const tTag = useTagTranslation();
+  const fmt = useFormat();
   const tradingDay = useTradingDay();
   const effectiveTz = tz || tradingDay.tz || fallbackTimeZone();
   const todayTradingKey = useMemo(
@@ -178,9 +180,7 @@ export function JournalCalendarView({
                         dayData.pnl > 0 ? "text-emerald-400" : dayData.pnl < 0 ? "text-rose-400" : "text-gray-400"
                       )}
                     >
-                      {dayData.pnl > 0
-                        ? `+$${Math.round(dayData.pnl).toLocaleString()}`
-                        : `-$${Math.abs(Math.round(dayData.pnl)).toLocaleString()}`}
+                      {fmt.money(Math.round(dayData.pnl), { decimals: 0, sign: "always" })}
                     </div>
                   </div>
                 ) : (
@@ -212,9 +212,7 @@ export function JournalCalendarView({
                 )}
               >
                 Net:{" "}
-                {selectedDayData.pnl >= 0
-                  ? `+$${selectedDayData.pnl.toLocaleString()}`
-                  : `-$${Math.abs(selectedDayData.pnl).toLocaleString()}`}
+                {fmt.money(selectedDayData.pnl, { sign: "always" })}
               </span>
             )}
           </div>
@@ -246,7 +244,7 @@ export function JournalCalendarView({
                         trade.pnl >= 0 ? "text-emerald-400" : "text-rose-400"
                       )}
                     >
-                      {trade.pnl >= 0 ? `+$${trade.pnl.toLocaleString()}` : `-$${Math.abs(trade.pnl).toLocaleString()}`}
+                      {fmt.money(trade.pnl, { sign: "always" })}
                     </div>
                     {trade.rMultiple != null && (
                       <div className="text-[10px] text-gray-400 font-semibold">

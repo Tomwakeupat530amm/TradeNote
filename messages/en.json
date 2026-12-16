@@ -19,7 +19,9 @@
     "tooltip_quick_log": "Quick Log Trade (Hotkey: N)",
     "aria_open_sidebar": "Open sidebar",
     "avatar_alt": "Avatar",
-    "aria_close_sidebar": "Close sidebar"
+    "aria_close_sidebar": "Close sidebar",
+    "privacy_enable": "Enable Privacy Mode (hide amounts)",
+    "privacy_disable": "Disable Privacy Mode (show amounts)"
   },
   "Sidebar": {
     "brand": "TradeNote",

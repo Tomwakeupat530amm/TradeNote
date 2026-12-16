@@ -288,7 +288,7 @@ export default function Dashboard() {
               
               <div className="mt-4 flex items-baseline gap-2">
                 <span className={clsx("text-4xl font-bold tracking-tight font-mono", totalPnL >= 0 ? "text-emerald-400" : "text-rose-400")}>
-                  {totalPnL >= 0 ? `+$${totalPnL.toLocaleString()}` : `-$${Math.abs(totalPnL).toLocaleString()}`}
+                  {fmt.money(totalPnL, { sign: "always" })}
                 </span>
                 <span className="text-sm text-gray-400">{t('personal_growth_desc')}</span>
               </div>
@@ -296,11 +296,11 @@ export default function Dashboard() {
               <div className="mt-5 grid grid-cols-2 gap-3 pt-3 border-t border-white/5 text-xs">
                 <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5">
                   <span className="text-gray-400 block text-[11px]">{t('initial_deposit')}</span>
-                  <span className="font-bold text-white font-mono text-sm">${activeAccount.initialBalance.toLocaleString()}</span>
+                  <span className="font-bold text-white font-mono text-sm">{fmt.money(activeAccount.initialBalance, { decimals: 0 })}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5">
                   <span className="text-gray-400 block text-[11px]">{t('balance')}</span>
-                  <span className="font-bold text-white font-mono text-sm">${currentBalance.toLocaleString()}</span>
+                  <span className="font-bold text-white font-mono text-sm">{fmt.money(currentBalance, { decimals: 2 })}</span>
                 </div>
               </div>
             </div>
@@ -325,13 +325,13 @@ export default function Dashboard() {
                 )}>
                   {activeAccount.rules.profitTarget && totalPnL >= activeAccount.rules.profitTarget
                     ? t('target_passed')
-                    : `${t('target')}: ${activeAccount.rules.profitTarget ? `$${activeAccount.rules.profitTarget.toLocaleString()}` : "N/A"}`}
+                    : `${t('target')}: ${activeAccount.rules.profitTarget ? fmt.money(activeAccount.rules.profitTarget, { decimals: 0 }) : "N/A"}`}
                 </span>
               </div>
               
               <div className="mt-4 flex items-baseline gap-2">
                 <span className="text-4xl font-bold tracking-tight text-white">
-                  ${Math.max(0, totalPnL).toLocaleString()}
+                  {fmt.money(Math.max(0, totalPnL), { decimals: 0 })}
                 </span>
                 <span className="text-sm text-gray-400">{t('earned')}</span>
               </div>
@@ -352,10 +352,10 @@ export default function Dashboard() {
                     </motion.div>
                   </div>
                   <div className="mt-2 flex justify-between text-xs font-medium">
-                    <span>$0</span>
+                    <span>{fmt.money(0, { decimals: 0 })}</span>
                     {totalPnL >= activeAccount.rules.profitTarget ? (
                       <span className="text-emerald-400 font-bold flex items-center gap-1">
-                        {t('target_exceeded', { exceeded: (totalPnL - activeAccount.rules.profitTarget).toLocaleString() })}
+                        {t('target_exceeded', { exceeded: fmt.money(totalPnL - activeAccount.rules.profitTarget, { decimals: 0, withSymbol: false }) })}
                       </span>
                     ) : (
                       <span className="text-gray-500">
@@ -387,7 +387,7 @@ export default function Dashboard() {
               </div>
               <div>
                 <h3 className="text-lg font-bold text-white">{isPersonalAccount ? t('personal_guard') : t('drawdown_guard')}</h3>
-                <p className="text-sm text-gray-400">{t('limit')}: ${maxDrawdownLimit.toLocaleString()}</p>
+                <p className="text-sm text-gray-400">{t('limit')}: {fmt.money(maxDrawdownLimit, { decimals: 0 })}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -420,7 +420,7 @@ export default function Dashboard() {
           <div className="flex items-baseline justify-between mb-3">
             <div>
               <span className="text-4xl font-bold tracking-tight text-white">
-                ${currentDrawdown.toLocaleString()}
+                {fmt.money(currentDrawdown, { decimals: 0 })}
               </span>
               <span className="text-xs text-gray-400 ml-2">{t('current_drawdown')}</span>
             </div>
@@ -445,17 +445,17 @@ export default function Dashboard() {
           <div className={clsx("grid gap-3 mt-4 pt-4 border-t border-white/5 text-xs", hasConsistencyRule ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-3")}>
             <div className="bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
               <span className="text-gray-400 block text-[11px]">{t('peak_hwm')}</span>
-              <span className="font-bold text-white font-mono text-sm">${highWaterMark.toLocaleString()}</span>
+              <span className="font-bold text-white font-mono text-sm">{fmt.money(highWaterMark, { decimals: 0 })}</span>
             </div>
             <div className={clsx("bg-white/[0.02] p-2.5 rounded-xl border border-white/5", hasConsistencyRule ? "text-right" : "text-left")}>
               <span className="text-gray-400 block text-[11px]">{t('breach_level')}</span>
-              <span className="font-bold text-rose-400 font-mono text-sm">${breachLevel.toLocaleString()}</span>
+              <span className="font-bold text-rose-400 font-mono text-sm">{fmt.money(breachLevel, { decimals: 0 })}</span>
             </div>
             <div className={clsx("flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20", hasConsistencyRule ? "col-span-2" : "col-span-1 sm:col-span-1")}>
               <div className="flex items-center gap-2">
                 <span className="text-gray-300 text-xs font-medium">{t('safe_buffer')}</span>
                 <span className={clsx("font-bold font-mono text-sm", bufferRemaining < maxDrawdownLimit * 0.2 ? "text-rose-400" : "text-emerald-300")}>
-                  ${bufferRemaining.toLocaleString()}
+                  {fmt.money(bufferRemaining, { decimals: 0 })}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -512,7 +512,7 @@ export default function Dashboard() {
                     {currentConsistency.toFixed(1)}%
                   </span>
                   <div className="text-right">
-                    <p className="text-sm text-gray-400 font-medium">{t('max_day')}: <span className="text-white">${maxDailyProfit.toLocaleString()}</span></p>
+                    <p className="text-sm text-gray-400 font-medium">{t('max_day')}: <span className="text-white">{fmt.money(maxDailyProfit, { decimals: 0 })}</span></p>
                     <p className="text-xs text-gray-500">{maxDailyProfitDate}</p>
                   </div>
                 </div>

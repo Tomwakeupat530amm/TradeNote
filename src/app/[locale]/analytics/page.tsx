@@ -184,7 +184,7 @@ export default function AnalyticsPage() {
         badge: t('badge_leak_warning'),
         badgeColor: "bg-rose-500/20 text-rose-400 border-rose-500/30",
         containerBg: "bg-rose-500/10 border-rose-500/20",
-        text: t('text_leak_warning', { mistake: topLoss.mistake, amount: topLoss.totalLoss.toLocaleString(), count: topLoss.lossCount })
+        text: t('text_leak_warning', { mistake: topLoss.mistake, amount: fmt.money(topLoss.totalLoss, { decimals: 0, withSymbol: false }), count: topLoss.lossCount })
       };
     }
     return {
@@ -194,7 +194,7 @@ export default function AnalyticsPage() {
       containerBg: "bg-emerald-500/10 border-emerald-500/20",
       text: t('text_good_discipline', { winRate: summaryStats.winRate, profitFactor: extendedStats.profitFactor })
     };
-  }, [accountTrades.length, extendedStats, mistakeLeakage, summaryStats.winRate, t]);
+  }, [accountTrades.length, extendedStats, mistakeLeakage, summaryStats.winRate, t, fmt]);
 
   // Emotion Impact
   const emotionData = useMemo(() => {
@@ -391,10 +391,13 @@ export default function AnalyticsPage() {
             <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{t('net_pnl')}</p>
               <h3 className={`text-2xl font-bold font-mono ${summaryStats.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {summaryStats.netPnl >= 0 ? '+' : ''}${summaryStats.netPnl.toLocaleString()}
+                {fmt.money(summaryStats.netPnl, { sign: "always" })}
               </h3>
               <p className="text-[11px] text-gray-400 mt-1 truncate">
-                {t('profit_loss_summary', { profit: extendedStats.grossProfit.toLocaleString(), loss: extendedStats.grossLoss.toLocaleString() })}
+                {t('profit_loss_summary', {
+                  profit: fmt.money(extendedStats.grossProfit, { decimals: 0, withSymbol: false }),
+                  loss: fmt.money(extendedStats.grossLoss, { decimals: 0, withSymbol: false }),
+                })}
               </p>
             </div>
 
@@ -412,9 +415,9 @@ export default function AnalyticsPage() {
             <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">Max Win / Max Loss</p>
               <h3 className="text-2xl font-bold font-mono text-white flex items-center gap-1 mt-1 truncate">
-                <span className="text-emerald-400">+${extendedStats.maxWinTrade.toLocaleString()}</span>
+                <span className="text-emerald-400">{fmt.money(extendedStats.maxWinTrade, { decimals: 0, sign: "always" })}</span>
                 <span className="text-gray-600">/</span>
-                <span className="text-rose-400">-${Math.abs(extendedStats.maxLossTrade).toLocaleString()}</span>
+                <span className="text-rose-400">{fmt.money(-Math.abs(extendedStats.maxLossTrade), { decimals: 0, sign: "always" })}</span>
               </h3>
               <p className="text-[11px] text-gray-400 mt-1 truncate">
                 {t('best_worst_trade')}
@@ -428,7 +431,7 @@ export default function AnalyticsPage() {
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
               </div>
               <h3 className="text-2xl font-bold font-mono text-rose-400 mt-1">
-                -${extendedStats.maxHistoricalDrawdown.dollar.toLocaleString()}
+                {fmt.money(-Math.abs(extendedStats.maxHistoricalDrawdown.dollar), { decimals: 0, sign: "always" })}
               </h3>
               <p className="text-[11px] text-gray-400 mt-1 truncate">
                 {t('drawdown_depth', { percent: extendedStats.maxHistoricalDrawdown.percent })}
@@ -489,7 +492,7 @@ export default function AnalyticsPage() {
                 <Award className="w-4 h-4 text-purple-400" />
               </div>
               <h3 className={clsx("text-2xl font-bold font-mono mt-1", extendedStats.expectancyDollar >= 0 ? "text-purple-400" : "text-rose-400")}>
-                {extendedStats.expectancyDollar >= 0 ? `+$${extendedStats.expectancyDollar}` : `-$${Math.abs(extendedStats.expectancyDollar)}`}
+                {fmt.money(extendedStats.expectancyDollar, { sign: "always" })}
               </h3>
               <p className="text-[11px] text-gray-400 mt-1 truncate">
                 {t('expectancy_equiv', { r: extendedStats.expectancyR >= 0 ? `+${extendedStats.expectancyR}R` : `${extendedStats.expectancyR}R` })}
@@ -659,11 +662,11 @@ export default function AnalyticsPage() {
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
                       <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => `$${Number(value).toLocaleString()}`} />
+                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
                       <RechartsTooltip 
                         contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}
                         itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
-                        formatter={(value: any) => [`$${Number(value).toLocaleString()}`, t('balance')]}
+                        formatter={(value: any) => [fmt.money(Number(value), { decimals: 0 }), t('balance')]}
                       />
                       <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" />
                     </AreaChart>
@@ -682,8 +685,9 @@ export default function AnalyticsPage() {
                         contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
                         formatter={(_val: any, _name: any, props: any) => {
                           const item = props?.payload;
+                          const ddDollar = fmt.money(-Math.abs(Number(item?.drawdownDollar || 0)), { decimals: 0 });
                           return [
-                            `-${item?.drawdownPercent || 0}% (-$${Number(item?.drawdownDollar || 0).toLocaleString()})`,
+                            `-${item?.drawdownPercent || 0}% (${ddDollar})`,
                             t('tip_drawdown')
                           ];
                         }}
@@ -694,7 +698,7 @@ export default function AnalyticsPage() {
                     <BarChart data={dailyPnLData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
                       <XAxis dataKey="formattedDate" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => `$${Number(value).toLocaleString()}`} />
+                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
                       <RechartsTooltip 
                         cursor={{ fill: '#ffffff05' }}
                         contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
@@ -702,7 +706,7 @@ export default function AnalyticsPage() {
                           const item = props?.payload;
                           const val = Number(value);
                           return [
-                            t('tip_trades_breakdown', { amount: `${val >= 0 ? '+' : ''}$${val.toLocaleString()}`, count: item?.tradeCount, wins: item?.wins, losses: item?.losses }),
+                            t('tip_trades_breakdown', { amount: fmt.money(val, { decimals: 0, sign: "always" }), count: item?.tradeCount, wins: item?.wins, losses: item?.losses }),
                             t('tip_daily_pnl')
                           ];
                         }}
@@ -734,7 +738,7 @@ export default function AnalyticsPage() {
                   <ComposedChart data={sessionData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
                     <XAxis dataKey="name" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                    <YAxis yAxisId="left" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
+                    <YAxis yAxisId="left" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
                     <YAxis yAxisId="right" orientation="right" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
                     <RechartsTooltip 
                       contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
@@ -775,7 +779,7 @@ export default function AnalyticsPage() {
                     {emotionBreakdown.calm.winRate}% WR
                   </div>
                   <div className={clsx("text-xs font-mono font-semibold mt-1", emotionBreakdown.calm.netPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
-                    {emotionBreakdown.calm.netPnl >= 0 ? '+' : ''}${emotionBreakdown.calm.netPnl.toLocaleString()}
+                    {fmt.money(emotionBreakdown.calm.netPnl, { decimals: 0, sign: "always" })}
                   </div>
                 </div>
 
@@ -789,7 +793,7 @@ export default function AnalyticsPage() {
                     {emotionBreakdown.emotional.winRate}% WR
                   </div>
                   <div className={clsx("text-xs font-mono font-semibold mt-1", emotionBreakdown.emotional.netPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
-                    {emotionBreakdown.emotional.netPnl >= 0 ? '+' : ''}${emotionBreakdown.emotional.netPnl.toLocaleString()}
+                    {fmt.money(emotionBreakdown.emotional.netPnl, { decimals: 0, sign: "always" })}
                   </div>
                 </div>
               </div>
@@ -804,7 +808,7 @@ export default function AnalyticsPage() {
                         <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.isNegative ? '#ef4444' : COLORS[index % COLORS.length] }} />
                         <span className="font-medium">{entry.name}:</span> 
                         <span className={entry.isNegative ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                          {entry.value > 0 ? '+' : ''}${entry.value.toLocaleString()}
+                          {fmt.money(entry.value, { decimals: 0, sign: "always" })}
                         </span>
                       </div>
                     ))}
@@ -829,7 +833,7 @@ export default function AnalyticsPage() {
                 </div>
                 {mistakeLeakage.totalLeaked > 0 && (
                   <span className="px-2.5 py-1 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-400 font-mono font-bold text-xs shrink-0">
-                    {t('total_lost', { amount: mistakeLeakage.totalLeaked.toLocaleString() })}
+                    {t('total_lost', { amount: fmt.money(mistakeLeakage.totalLeaked, { decimals: 0, withSymbol: false }) })}
                   </span>
                 )}
               </div>
@@ -848,7 +852,7 @@ export default function AnalyticsPage() {
                             {item.mistake}
                           </span>
                           <span className="font-mono font-bold text-rose-400">
-                            -${item.totalLoss.toLocaleString()}
+                            {fmt.money(-Math.abs(item.totalLoss), { decimals: 0, sign: "always" })}
                           </span>
                         </div>
                         {/* Progress bar */}
@@ -861,7 +865,7 @@ export default function AnalyticsPage() {
                         <div className="flex items-center justify-between text-[11px] text-gray-400">
                           <span>{t('leakage_item_stats', { lossCount: item.lossCount, totalCount: item.totalCount, winRate: item.winRate })}</span>
                           <span className={item.netPnl >= 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
-                            Net: {item.netPnl >= 0 ? '+' : ''}${item.netPnl.toLocaleString()}
+                            Net: {fmt.money(item.netPnl, { decimals: 0, sign: "always" })}
                           </span>
                         </div>
                       </div>

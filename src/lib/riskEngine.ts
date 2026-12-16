@@ -1,4 +1,5 @@
 import type { Account } from "@/store/useAccountStore";
+import { formatMoney } from "@/lib/format";
 
 export interface Account1RDetails {
   riskDollar: number;
@@ -46,20 +47,23 @@ export function calculateAccount1RRisk(account?: Account | null, locale: string 
   if (riskType === "$") {
     riskDollar = Math.max(1, Math.round(riskVal));
     riskBase = "fixed";
-    riskBaseLabel = isVi ? `$${riskDollar.toLocaleString()} cố định` : `$${riskDollar.toLocaleString()} fixed`;
+    const riskStr = formatMoney(riskDollar, { decimals: 0 });
+    riskBaseLabel = isVi ? `${riskStr} cố định` : `${riskStr} fixed`;
   } else {
     if (effectiveBase === "drawdown") {
       riskDollar = Math.max(1, Math.round(maxDrawdown * (riskVal / 100)));
       riskBase = "drawdown";
+      const ddStr = formatMoney(maxDrawdown, { decimals: 0 });
       riskBaseLabel = isVi
-        ? `${riskVal}% của Max Drawdown ($${maxDrawdown.toLocaleString()})`
-        : `${riskVal}% of Max Drawdown ($${maxDrawdown.toLocaleString()})`;
+        ? `${riskVal}% của Max Drawdown (${ddStr})`
+        : `${riskVal}% of Max Drawdown (${ddStr})`;
     } else {
       riskDollar = Math.max(1, Math.round(account.initialBalance * (riskVal / 100)));
       riskBase = "balance";
+      const balStr = formatMoney(account.initialBalance, { decimals: 0 });
       riskBaseLabel = isVi
-        ? `${riskVal}% của Tổng Vốn ($${account.initialBalance.toLocaleString()})`
-        : `${riskVal}% of Total Balance ($${account.initialBalance.toLocaleString()})`;
+        ? `${riskVal}% của Tổng Vốn (${balStr})`
+        : `${riskVal}% of Total Balance (${balStr})`;
     }
   }
 
