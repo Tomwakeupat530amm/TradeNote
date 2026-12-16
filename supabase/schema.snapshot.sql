@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS public.trades (
     session TEXT,
     checklist_results JSONB DEFAULT '{}'::jsonb,
     risk_is_estimated BOOLEAN, -- NULL = chưa phân loại; true = 500 cũ (031); false = rủi ro thật
+    -- Batch 2 (patch 111): chiều lệnh & tách Gross PnL / Phí / Funding (trades.pnl vẫn là Net PnL)
+    side TEXT CONSTRAINT trades_side_check CHECK (side IS NULL OR side IN ('Long', 'Short')),
+    gross_pnl NUMERIC,
+    fee NUMERIC NOT NULL DEFAULT 0,
+    funding NUMERIC NOT NULL DEFAULT 0,
     -- P1 (patch 010): trade chỉ được trỏ vào account của CHÍNH user đó
     CONSTRAINT trades_account_user_fk FOREIGN KEY (account_id, user_id)
         REFERENCES public.accounts (id, user_id) ON DELETE CASCADE

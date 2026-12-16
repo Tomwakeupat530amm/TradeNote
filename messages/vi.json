@@ -948,7 +948,8 @@
     "err_lot_size_positive": "Khối lượng phải lớn hơn 0.",
     "err_invalid_asset": "Hãy nhập mã tài sản.",
     "err_invalid_pnl": "Hãy nhập số PnL hợp lệ.",
-    "err_invalid_date": "Hãy nhập ngày giờ hợp lệ."
+    "err_invalid_date": "Hãy nhập ngày giờ hợp lệ.",
+    "err_invalid_costs": "Hãy nhập Gross PnL hợp lệ, Phí không âm và Funding hữu hạn."
   },
   "MobileNav": {
     "dashboard": "Tổng quan",

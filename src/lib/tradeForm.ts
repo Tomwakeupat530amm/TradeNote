@@ -8,7 +8,7 @@ import { UNRATED } from "@/lib/psychology";
 import { detectSession } from "@/lib/sessionUtils";
 import { sanitizeDraftScreenshot } from "@/lib/draftScreenshotHolder";
 import { isFieldEditable } from "@/lib/hardStop";
-import type { NewTradeInput, Trade, TradeResult, TradeUpdateInput } from "@/store/useTradeStore";
+import type { NewTradeInput, Trade, TradeResult, TradeSide, TradeUpdateInput } from "@/store/useTradeStore";
 
 export type PnlSign = "+" | "-";
 
@@ -20,6 +20,14 @@ export interface TradeFormValues {
   riskAmount: string;
   /** `input.validity.badInput` of the risk field. */
   riskBadInput?: boolean;
+  /** Optional trade direction (patch 111): "Long" | "Short" | null. */
+  side?: TradeSide | null;
+  /** Optional Gross PnL string; when non-blank, Net PnL = grossPnl - fee + funding. */
+  grossPnl?: string;
+  /** Optional execution fee/commission string (>= 0; blank = 0). */
+  fee?: string;
+  /** Optional funding/swap string (+ received, - paid; blank = 0). */
+  funding?: string;
   /** datetime-local value; omitted = now (Quick Log). */
   date?: string;
   session?: string;
@@ -38,7 +46,14 @@ export interface TradeFormValues {
 export type TradeEditValues = TradeFormValues &
   Required<Pick<TradeFormValues, "date" | "session" | "setup" | "confluences" | "emotion" | "mistake" | "notes">>;
 
-export type TradeFormError = "NO_ACCOUNT" | "INVALID_ASSET" | "INVALID_LOT" | "INVALID_PNL" | "INVALID_RISK" | "INVALID_DATE";
+export type TradeFormError =
+  | "NO_ACCOUNT"
+  | "INVALID_ASSET"
+  | "INVALID_LOT"
+  | "INVALID_PNL"
+  | "INVALID_RISK"
+  | "INVALID_DATE"
+  | "INVALID_COSTS";
 
 export type TradeFormResult<T> = { ok: true; value: T } | { ok: false; error: TradeFormError };
 
@@ -60,6 +75,22 @@ export function resultOfPnl(pnl: number): TradeResult {
   return pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "Break Even";
 }
 
+/** Net PnL from Gross PnL, non-negative fee, and signed funding (+ received / - paid). */
+export function computeNetPnlFromCosts(grossPnl: number, fee: number, funding: number): number {
+  const raw = grossPnl - fee + funding;
+  const rounded = Math.round(raw * 1e6) / 1e6;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function parseOptionalNumber(raw: string | undefined): number | null | "invalid" {
+  if (raw === undefined) return null;
+  const text = raw.trim().replace(",", ".");
+  if (text === "") return null;
+  const n = Number(text);
+  if (!Number.isFinite(n)) return "invalid";
+  return Object.is(n, -0) ? 0 : n;
+}
+
 /** Validates and converts the fields that are locked on a Hard Stop day. */
 function parseNumbers(v: TradeFormValues) {
   const fail = (error: TradeFormError) => ({ ok: false as const, error });
@@ -67,11 +98,39 @@ function parseNumbers(v: TradeFormValues) {
   if (!asset) return fail("INVALID_ASSET");
   const lotSize = toPositiveNumber(v.lotSize);
   if (lotSize === null) return fail("INVALID_LOT");
-  const pnl = signedPnl(v.pnl, v.pnlSign);
-  if (pnl === null) return fail("INVALID_PNL");
+
+  const parsedGross = parseOptionalNumber(v.grossPnl);
+  if (parsedGross === "invalid") return fail("INVALID_COSTS");
+
+  let pnl: number | null;
+  let grossPnl: number | null = null;
+  let fee = 0;
+  let funding = 0;
+  let hasBreakdown = false;
+
+  if (parsedGross !== null) {
+    const parsedFee = parseOptionalNumber(v.fee);
+    const parsedFunding = parseOptionalNumber(v.funding);
+    if (parsedFee === "invalid" || parsedFunding === "invalid") return fail("INVALID_COSTS");
+    fee = parsedFee ?? 0;
+    if (fee < 0) return fail("INVALID_COSTS");
+    funding = parsedFunding ?? 0;
+    grossPnl = parsedGross;
+    pnl = computeNetPnlFromCosts(grossPnl, fee, funding);
+    hasBreakdown = true;
+  } else {
+    pnl = signedPnl(v.pnl, v.pnlSign);
+    if (pnl === null) return fail("INVALID_PNL");
+  }
+
   if (classifyRiskInput(v.riskAmount, v.riskBadInput) === "invalid") return fail("INVALID_RISK");
   const riskAmount = toPositiveNumber(v.riskAmount);
-  return { ok: true as const, value: { asset, lotSize, pnl, result: resultOfPnl(pnl), riskAmount } };
+  const side: TradeSide | null | undefined =
+    v.side === "Long" || v.side === "Short" ? v.side : v.side === null ? null : undefined;
+  return {
+    ok: true as const,
+    value: { asset, lotSize, pnl, result: resultOfPnl(pnl), riskAmount, side, grossPnl, fee, funding, hasBreakdown },
+  };
 }
 
 function tags(v: TradeFormValues) {
@@ -95,14 +154,17 @@ export function buildNewTrade(
   const date = v.date === undefined ? now : new Date(v.date);
   if (Number.isNaN(date.getTime())) return { ok: false, error: "INVALID_DATE" };
   const shot = v.screenshotRemoved ? null : sanitizeDraftScreenshot(v.screenshot);
+  const { side, grossPnl, fee, funding, hasBreakdown, ...core } = numbers.value;
   return {
     ok: true,
     value: {
       accountId,
-      ...numbers.value,
+      ...core,
       ...tags(v),
       date: date.toISOString(),
       session: v.session || detectSession(date),
+      ...(side === "Long" || side === "Short" ? { side } : {}),
+      ...(hasBreakdown ? { grossPnl, fee, funding } : {}),
       ...(shot ? { screenshotFile: shot } : {}),
     },
   };
@@ -123,11 +185,22 @@ export function buildTradeUpdate(v: TradeEditValues, original: Trade, locked: bo
   if (Number.isNaN(date.getTime())) return { ok: false, error: "INVALID_DATE" };
   // The input has minute precision: re-sending an untouched date would drop the stored seconds.
   const dateChanged = v.date !== toDateTimeInput(original.date);
-  const { result, ...fields } = numbers.value;
+  const { result, side, grossPnl, fee, funding, hasBreakdown, ...fields } = numbers.value;
+  const originalSide = original.side ?? null;
+  const sidePatch = side !== undefined && side !== originalSide ? { side } : {};
+  const hadOriginalBreakdown =
+    original.grossPnl != null || (original.fee ?? 0) !== 0 || (original.funding ?? 0) !== 0;
+  const costsPatch = hasBreakdown
+    ? { grossPnl, fee, funding }
+    : hadOriginalBreakdown
+      ? { grossPnl: null, fee: 0, funding: 0 }
+      : {};
   return {
     ok: true,
     value: {
       ...fields,
+      ...sidePatch,
+      ...costsPatch,
       ...always,
       session: v.session,
       // A stored manual result survives edits that leave PnL alone.

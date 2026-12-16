@@ -948,7 +948,8 @@
     "err_lot_size_positive": "Lot size must be greater than 0.",
     "err_invalid_asset": "Enter an asset / ticker.",
     "err_invalid_pnl": "Enter a valid PnL number.",
-    "err_invalid_date": "Enter a valid date and time."
+    "err_invalid_date": "Enter a valid date and time.",
+    "err_invalid_costs": "Enter valid Gross PnL, non-negative Fee, and finite Funding values."
   },
   "MobileNav": {
     "dashboard": "Dashboard",

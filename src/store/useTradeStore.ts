@@ -14,6 +14,7 @@ import { defaultQueueStore, enqueueOrphanPaths, removeOrQueueStorageObjects } fr
 export { HardStopError } from '@/lib/hardStop';
 
 export type TradeResult = "Win" | "Loss" | "Break Even";
+export type TradeSide = "Long" | "Short";
 export type SetupTag = string;
 export type EmotionTag = string;
 export type MistakeTag = string;
@@ -41,6 +42,14 @@ export interface Trade {
   riskIsEstimated: boolean;
   session?: string;
   checklistResults?: Record<string, boolean>;
+  /** Optional direction (patch 111): "Long" | "Short" | null. */
+  side?: TradeSide | null;
+  /** Optional Gross PnL before fee/funding (patch 111). null = Net PnL entered directly. */
+  grossPnl?: number | null;
+  /** Execution fee / commission (>= 0, patch 111). Defaults to 0. */
+  fee?: number;
+  /** Funding / swap (+ received, - paid, patch 111). Defaults to 0. */
+  funding?: number;
 }
 
 /** Fields the caller may send when creating a trade; R-multiple and the flag are derived by the store. */
@@ -82,6 +91,33 @@ export function toRiskIsEstimated(value: unknown): boolean {
 function storedRMultiple(pnl: number, risk: number | null): number | null {
   const r = computeRMultiple(pnl, risk);
   return r === null ? null : Number(r.toFixed(2));
+}
+
+/** DB row -> side & cost fields of a Trade (patch 111; safe on pre-111 DB rows). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapSideAndCostFields(d: any): Pick<Trade, 'side' | 'grossPnl' | 'fee' | 'funding'> {
+  const side: TradeSide | null = d.side === 'Long' || d.side === 'Short' ? d.side : null;
+  const grossPnl = d.gross_pnl != null && Number.isFinite(Number(d.gross_pnl)) ? Number(d.gross_pnl) : null;
+  const fee = d.fee != null && Number.isFinite(Number(d.fee)) ? Number(d.fee) : 0;
+  const funding = d.funding != null && Number.isFinite(Number(d.funding)) ? Number(d.funding) : 0;
+  return { side, grossPnl, fee, funding };
+}
+
+const PATCH_111_COLUMNS = ['side', 'gross_pnl', 'fee', 'funding'] as const;
+const PATCH_111_COL_RE = /\b(side|gross_pnl|fee|funding)\b/i;
+
+/** True ONLY when DB rejects an insert/update specifically because patch 111 columns are not installed yet. */
+function isMissingPatch111ColumnError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = String(error.code ?? '');
+  if (code !== 'PGRST204' && code !== '42703') return false;
+  return PATCH_111_COL_RE.test(String(error.message ?? ''));
+}
+
+function stripPatch111Columns(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...payload };
+  for (const col of PATCH_111_COLUMNS) delete next[col];
+  return next;
 }
 
 /** DB row -> risk fields of a Trade (no 500 fallback). */
@@ -215,6 +251,7 @@ function mapTradeRow(d: any): Trade {
     screenshotPath: d.screenshot_path ?? undefined,
     date: d.date,
     ...mapRiskFields(d),
+    ...mapSideAndCostFields(d),
     session: d.session || 'New York',
     checklistResults: d.checklist_results || {},
   };
@@ -379,13 +416,30 @@ export const useTradeStore = create<TradeState>((set, get) => ({
     if (trade.session !== undefined) insertPayload.session = trade.session;
     if (trade.checklistResults !== undefined) insertPayload.checklist_results = trade.checklistResults;
     if (trade.date) insertPayload.date = trade.date;
+    // Patch 111 optional columns: only send when non-default so pre-111 DBs work on first try for normal logs.
+    if (trade.side === 'Long' || trade.side === 'Short') insertPayload.side = trade.side;
+    if (trade.grossPnl != null) insertPayload.gross_pnl = trade.grossPnl;
+    if (trade.fee != null && trade.fee !== 0) insertPayload.fee = trade.fee;
+    if (trade.funding != null && trade.funding !== 0) insertPayload.funding = trade.funding;
 
-    // Single insert; no reduced-column retry (all columns exist on PROD). Failure -> SaveTradeError.
-    const { data, error: insertError } = await supabase
+    // Single insert for core columns; fallback strips ONLY patch-111 columns if DB has not applied patch 111 yet.
+    let { data, error: insertError } = await supabase
       .from('trades')
       .insert([insertPayload])
       .select()
       .single();
+
+    if (insertError && isMissingPatch111ColumnError(insertError)) {
+      console.warn('[trades] patch 111 columns missing in DB; retrying insert without side/cost columns.');
+      const fallbackPayload = stripPatch111Columns(insertPayload);
+      const retry = await supabase
+        .from('trades')
+        .insert([fallbackPayload])
+        .select()
+        .single();
+      data = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError) {
       console.error('Error adding trade:', insertError.code, insertError.message);
@@ -414,6 +468,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
         screenshotPath: data.screenshot_path ?? undefined,
         date: data.date,
         ...mapRiskFields(data),
+        ...mapSideAndCostFields(data),
         session: trade.session || 'New York',
         checklistResults: trade.checklistResults || {},
       };
@@ -502,6 +557,10 @@ export const useTradeStore = create<TradeState>((set, get) => ({
     if (updates.session !== undefined) payload.session = updates.session;
     if (updates.date !== undefined) payload.date = updates.date;
     if (updates.checklistResults !== undefined) payload.checklist_results = updates.checklistResults;
+    if ('side' in updates) payload.side = updates.side ?? null;
+    if ('grossPnl' in updates) payload.gross_pnl = updates.grossPnl ?? null;
+    if (updates.fee !== undefined) payload.fee = updates.fee;
+    if (updates.funding !== undefined) payload.funding = updates.funding;
     
     const removingImage = updates.screenshotFile === null;
     if (removingImage) {
@@ -510,11 +569,25 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       payload.screenshot_path = newScreenshotPath;
     }
 
-    // Single update; no reduced-column retry. Failure -> SaveTradeError, state untouched.
-    const { error } = await supabase
+    // Single update for core columns; fallback strips ONLY patch-111 columns if DB has not applied patch 111 yet.
+    let { error } = await supabase
       .from('trades')
       .update(payload)
       .eq('id', id);
+
+    let strippedPatch111 = false;
+    if (error && isMissingPatch111ColumnError(error)) {
+      const fallbackPayload = stripPatch111Columns(payload);
+      if (Object.keys(fallbackPayload).length > 0) {
+        console.warn('[trades] patch 111 columns missing in DB; retrying update without side/cost columns.');
+        const retry = await supabase
+          .from('trades')
+          .update(fallbackPayload)
+          .eq('id', id);
+        error = retry.error;
+        strippedPatch111 = !retry.error;
+      }
+    }
 
     if (error) {
       console.error('Error updating trade:', error.code, error.message);
@@ -529,7 +602,12 @@ export const useTradeStore = create<TradeState>((set, get) => ({
 
     const imageChanged = Object.prototype.hasOwnProperty.call(payload, 'screenshot_path');
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { screenshotFile: _ignoredFile, riskAmount: _ignoredRisk, riskIsEstimated: _ignoredFlag, ...stateUpdates } = updates;
+    const { screenshotFile: _ignoredFile, riskAmount: _ignoredRisk, riskIsEstimated: _ignoredFlag, ...rawStateUpdates } = updates;
+    const stateUpdates = strippedPatch111
+      ? Object.fromEntries(
+          Object.entries(rawStateUpdates).filter(([k]) => k !== 'side' && k !== 'grossPnl' && k !== 'fee' && k !== 'funding'),
+        )
+      : rawStateUpdates;
 
     set(state => ({
       trades: state.trades.map(t => 

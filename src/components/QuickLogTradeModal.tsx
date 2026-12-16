@@ -205,6 +205,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       INVALID_LOT: "invalid_lot_size",
       INVALID_PNL: "invalid_pnl",
       INVALID_DATE: "invalid_pnl",
+      INVALID_COSTS: "invalid_pnl",
     } as const;
     toast.error(t(keys[error]));
   };

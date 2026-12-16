@@ -422,6 +422,7 @@ export function TradeSlideOverDrawer({
       INVALID_LOT: "err_lot_size_positive",
       INVALID_PNL: "err_invalid_pnl",
       INVALID_DATE: "err_invalid_date",
+      INVALID_COSTS: "err_invalid_costs",
     } as const;
     toast.error(t(keys[error]));
   };
