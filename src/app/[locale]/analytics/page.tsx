@@ -44,6 +44,9 @@ import {
   calculateEmotionBreakdown,
   calculateSidePerformance,
   calculateCostSummary,
+  calculateCleanEdgeComparison,
+  calculateDayOfWeekPerformance,
+  type WeekdayKey,
 } from "@/lib/analyticsMath";
 import { useFormat } from "@/lib/useFormat";
 import { detectSession } from "@/lib/sessionUtils";
@@ -168,6 +171,30 @@ function AnalyticsContent() {
   // Directional (Long vs Short) & Cost (Fee / Funding) Breakdown
   const sidePerformance = useMemo(() => calculateSidePerformance(accountTrades), [accountTrades]);
   const costSummary = useMemo(() => calculateCostSummary(accountTrades), [accountTrades]);
+
+  // Clean Edge (Actual vs No Mistakes) & Day-of-Week Performance
+  const cleanEdge = useMemo(() => calculateCleanEdgeComparison(accountTrades), [accountTrades]);
+  const weekdayChartData = useMemo(() => {
+    const weekdayLabels: Record<WeekdayKey, string> = {
+      mon: t("weekday_mon"),
+      tue: t("weekday_tue"),
+      wed: t("weekday_wed"),
+      thu: t("weekday_thu"),
+      fri: t("weekday_fri"),
+      sat: t("weekday_sat"),
+      sun: t("weekday_sun"),
+    };
+    const buckets = calculateDayOfWeekPerformance(accountTrades, {
+      tz: tradingDay.tz,
+      resetOverride,
+    });
+    return buckets
+      .filter((b) => (b.dayKey !== "sat" && b.dayKey !== "sun") || b.tradeCount > 0)
+      .map((b) => ({
+        ...b,
+        label: weekdayLabels[b.dayKey],
+      }));
+  }, [accountTrades, tradingDay.tz, resetOverride, t]);
 
   // Summary Stats
   const summaryStats = useMemo(() => {
@@ -641,6 +668,143 @@ function AnalyticsContent() {
               <p className="text-xs text-gray-500">
                 {t("costs_tracked_count", { count: costSummary.tradesWithCostData })}
               </p>
+            </div>
+          </motion.div>
+
+          {/* Row 2c: Clean Edge (Actual vs No Mistakes) & Day-of-Week Performance */}
+          <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Clean Edge vs Actual Card */}
+            <div
+              data-testid="clean-edge-card"
+              className="bg-gray-900/50 border border-white/10 p-5 rounded-lg flex flex-col justify-between gap-4"
+            >
+              <div>
+                <h3 className="text-base font-bold text-white">{t("clean_edge_title")}</h3>
+                <p className="text-xs text-gray-400">{t("clean_edge_desc")}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-xs text-gray-400 font-medium">{t("clean_edge_actual")}</p>
+                  <p
+                    className={clsx(
+                      "text-xl font-bold font-mono mt-1",
+                      cleanEdge.actualPnl >= 0 ? "text-emerald-400" : "text-rose-400",
+                    )}
+                  >
+                    {fmt.money(cleanEdge.actualPnl, { sign: "always" })}
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {t("clean_edge_stats", {
+                      winRate: cleanEdge.actualWinRate,
+                      count: cleanEdge.totalTrades,
+                    })}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                  <p className="text-xs text-emerald-300 font-medium">
+                    {t("clean_edge_without_mistakes")}
+                  </p>
+                  <p
+                    className={clsx(
+                      "text-xl font-bold font-mono mt-1",
+                      cleanEdge.cleanPnl >= 0 ? "text-emerald-400" : "text-rose-400",
+                    )}
+                  >
+                    {fmt.money(cleanEdge.cleanPnl, { sign: "always" })}
+                  </p>
+                  <p className="text-xs text-gray-300 mt-1">
+                    {t("clean_edge_stats", {
+                      winRate: cleanEdge.cleanWinRate,
+                      count: cleanEdge.cleanTradesCount,
+                    })}
+                  </p>
+                </div>
+              </div>
+
+              {cleanEdge.mistakeTradesCount === 0 ? (
+                <p className="text-xs text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-3 py-2">
+                  {t("clean_edge_no_mistakes")}
+                </p>
+              ) : (
+                <div
+                  className={clsx(
+                    "flex items-center gap-2 text-xs font-medium rounded-md px-3 py-2 border",
+                    cleanEdge.mistakeImpactDollar < 0
+                      ? "bg-rose-500/10 border-rose-500/25 text-rose-300"
+                      : "bg-amber-500/10 border-amber-500/25 text-amber-300",
+                  )}
+                >
+                  <span className="font-mono font-bold">
+                    {fmt.money(cleanEdge.mistakeImpactDollar, { sign: "always" })}
+                  </span>
+                  <span>
+                    {t("clean_edge_impact", { count: cleanEdge.mistakeTradesCount })}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Day-of-Week Bar Chart Card */}
+            <div
+              data-testid="weekday-performance-card"
+              className="bg-gray-900/50 border border-white/10 p-5 rounded-lg flex flex-col gap-3"
+            >
+              <div>
+                <h3 className="text-base font-bold text-white">{t("weekday_title")}</h3>
+                <p className="text-xs text-gray-400">{t("weekday_desc")}</p>
+              </div>
+              <div className="h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weekdayChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      stroke="#9ca3af"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                      dy={6}
+                    />
+                    <YAxis
+                      stroke="#9ca3af"
+                      fontSize={12}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })}
+                    />
+                    <RechartsTooltip
+                      cursor={{ fill: "#ffffff05" }}
+                      contentStyle={{
+                        backgroundColor: "#111827E6",
+                        border: "1px solid rgba(255,255,255,0.1)",
+                        borderRadius: "0.75rem",
+                        color: "#fff",
+                      }}
+                      formatter={(value: any, _name: any, props: any) => {
+                        const item = props?.payload;
+                        return [
+                          t("weekday_tooltip_summary", {
+                            amount: fmt.money(Number(value), { sign: "always" }),
+                            winRate: item?.winRate ?? 0,
+                            count: item?.tradeCount ?? 0,
+                          }),
+                          t("weekday_tooltip_label"),
+                        ];
+                      }}
+                    />
+                    <Bar dataKey="netPnl" radius={[4, 4, 0, 0]} maxBarSize={44}>
+                      {weekdayChartData.map((entry) => (
+                        <Cell
+                          key={`weekday-cell-${entry.dayKey}`}
+                          fill={entry.netPnl >= 0 ? "#10b981" : "#ef4444"}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </motion.div>
 
