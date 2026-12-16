@@ -2,8 +2,16 @@ import type { Trade } from "@/store/useTradeStore";
 import { avgR as statsAvgR, countUnratedForR, winRate as statsWinRate } from "@/lib/stats";
 import { UNRATED } from "@/lib/psychology";
 
+export interface AccountCoachContext {
+  name?: string;
+  type?: string;
+  drawdownMode?: string;
+}
+
 export interface AggregatedTradingHabits {
   accountName?: string;
+  accountType?: string;
+  drawdownMode?: string;
   totalTrades: number;
   totalPnL: number;
   winRate: number;
@@ -18,13 +26,23 @@ export interface AggregatedTradingHabits {
   revengeStreakCount: number;
   setupPerformance: Record<string, { count: number; winRate: number; pnl: number }>;
   assetPerformance: Record<string, { count: number; winRate: number; pnl: number }>;
+  sidePerformance?: Record<string, { count: number; winRate: number; pnl: number }>;
+  totalFees?: number;
+  totalFunding?: number;
 }
 
 /**
  * Pre-processes and aggregates raw trade logs into a concise JSON payload (Level 1 Processing).
  * Eliminates noisy data and extracts psychological & execution leaks.
  */
-export function aggregateTradingHabits(trades: Trade[], accountName?: string): AggregatedTradingHabits {
+export function aggregateTradingHabits(
+  trades: Trade[],
+  accountOrName?: string | AccountCoachContext,
+): AggregatedTradingHabits {
+  const accountName = typeof accountOrName === "string" ? accountOrName : accountOrName?.name;
+  const accountType = typeof accountOrName === "object" && accountOrName ? accountOrName.type : undefined;
+  const drawdownMode = typeof accountOrName === "object" && accountOrName ? accountOrName.drawdownMode : undefined;
+
   const sortedTrades = [...trades].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   
   const totalTrades = sortedTrades.length;
@@ -90,7 +108,7 @@ export function aggregateTradingHabits(trades: Trade[], accountName?: string): A
     }
   }
 
-  // 4. Setup Performance
+  // 4. Setup Performance (omitted when every trade is UNRATED)
   const setupMap: Record<string, { count: number; items: Trade[]; pnl: number }> = {};
   sortedTrades.forEach(t => {
     const s = t.setup || 'Other';
@@ -110,7 +128,7 @@ export function aggregateTradingHabits(trades: Trade[], accountName?: string): A
     };
   });
 
-  // 5. Asset Performance (MNQ vs Gold vs others)
+  // 5. Asset Performance (per traded instrument across Perps, Futures, Forex/CFD)
   const assetMap: Record<string, { count: number; items: Trade[]; pnl: number }> = {};
   sortedTrades.forEach(t => {
     const a = t.asset || 'Unknown';
@@ -129,8 +147,37 @@ export function aggregateTradingHabits(trades: Trade[], accountName?: string): A
     };
   });
 
+  // 6. Side Performance (Long vs Short; legacy trades with side=null excluded)
+  const sideMap: Record<string, { count: number; items: Trade[]; pnl: number }> = {};
+  sortedTrades.forEach(t => {
+    if (t.side !== 'Long' && t.side !== 'Short') return;
+    if (!sideMap[t.side]) sideMap[t.side] = { count: 0, items: [], pnl: 0 };
+    sideMap[t.side].count += 1;
+    sideMap[t.side].pnl += t.pnl;
+    sideMap[t.side].items.push(t);
+  });
+
+  const sidePerformance: Record<string, { count: number; winRate: number; pnl: number }> = {};
+  Object.entries(sideMap).forEach(([s, data]) => {
+    sidePerformance[s] = {
+      count: data.count,
+      winRate: Math.round(statsWinRate(data.items)),
+      pnl: Math.round(data.pnl),
+    };
+  });
+
+  // 7. Execution fees & funding totals
+  let totalFees = 0;
+  let totalFunding = 0;
+  for (const t of sortedTrades) {
+    if (typeof t.fee === 'number' && Number.isFinite(t.fee)) totalFees += t.fee;
+    if (typeof t.funding === 'number' && Number.isFinite(t.funding)) totalFunding += t.funding;
+  }
+
   return {
-    accountName,
+    ...(accountName ? { accountName } : {}),
+    ...(accountType ? { accountType } : {}),
+    ...(drawdownMode ? { drawdownMode } : {}),
     totalTrades,
     totalPnL: Math.round(totalPnL),
     winRate,
@@ -143,6 +190,9 @@ export function aggregateTradingHabits(trades: Trade[], accountName?: string): A
     revengeStreakLoss: Math.round(revengeStreakLoss),
     revengeStreakCount,
     setupPerformance,
-    assetPerformance
+    assetPerformance,
+    ...(Object.keys(sidePerformance).length > 0 ? { sidePerformance } : {}),
+    totalFees: Number(totalFees.toFixed(2)),
+    totalFunding: Number(totalFunding.toFixed(2)),
   };
 }

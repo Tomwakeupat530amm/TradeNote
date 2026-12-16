@@ -38,6 +38,8 @@ function boundedRecord<T extends z.ZodType>(value: T) {
 
 export const aiCoachPayloadSchema = z.strictObject({
   accountName: z.string().max(AI_COACH_LIMITS.maxAccountNameLength).optional(),
+  accountType: z.string().max(AI_COACH_LIMITS.maxAccountNameLength).optional(),
+  drawdownMode: z.string().max(AI_COACH_LIMITS.maxKeyLength).optional(),
   totalTrades: count,
   totalPnL: amount,
   winRate: percent,
@@ -48,8 +50,11 @@ export const aiCoachPayloadSchema = z.strictObject({
   mistakeCosts: boundedRecord(z.strictObject({ count, totalLoss: amount })),
   revengeStreakLoss: amount,
   revengeStreakCount: count,
-  setupPerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })),
+  setupPerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })).optional(),
   assetPerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })),
+  sidePerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })).optional(),
+  totalFees: amount.optional(),
+  totalFunding: amount.optional(),
   // P3 (D5) starts sending this; accepted now so P3 does not break the route.
   unratedForR: count.optional(),
   locale: z.enum(["en", "vi"]),

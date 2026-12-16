@@ -128,8 +128,12 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
         return;
       }
 
-      // 1. Level 1 Local Aggregation
-      const aggregatedData = aggregateTradingHabits(accountTrades, activeAccount?.name);
+      // 1. Level 1 Local Aggregation (account-aware: type, drawdownMode, side & cost stats)
+      const aggregatedData = aggregateTradingHabits(accountTrades, {
+        name: activeAccount?.name,
+        type: activeAccount?.type,
+        drawdownMode: activeAccount?.rules?.drawdownMode,
+      });
 
       const requestBody: AiCoachPayload = { ...aggregatedData, locale: locale === "en" ? "en" : "vi" };
 
