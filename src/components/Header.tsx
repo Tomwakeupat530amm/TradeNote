@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sparkles, Menu, X, PlusCircle, Eye, EyeOff } from "lucide-react";
+import { Sparkles, Menu, X, PlusCircle, Eye, EyeOff, Calculator } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "@/store/useAuthStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useTranslations } from "next-intl";
 import { Sidebar } from "./Sidebar";
 import { QuickLogTradeModal } from "./QuickLogTradeModal";
+import { PositionCalculatorModal } from "./PositionCalculatorModal";
 import { useHardStop } from "@/hooks/useHardStop";
 import { useHardStopToast } from "@/hooks/useHardStopToast";
 import { useAccountStore } from "@/store/useAccountStore";
@@ -28,6 +29,7 @@ export function Header() {
   const { preferences, prefsLoaded, fetchPreferences, updatePreferences } = usePreferenceStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const privacyMode = Boolean(preferences?.privacyMode);
 
   const handleTogglePrivacy = () => {
@@ -88,6 +90,18 @@ export function Header() {
             <span className="hidden sm:inline">{t('quick_log_btn')}</span>
             <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-emerald-950/60 border border-emerald-500/40 rounded text-emerald-300">N</kbd>
           </motion.button>
+
+          {/* Position Size Calculator */}
+          <button
+            type="button"
+            onClick={() => setIsCalculatorOpen(true)}
+            aria-label={t("calculator_btn")}
+            title={t("tooltip_calculator")}
+            data-testid="header-calculator-toggle"
+            className="p-2 rounded-lg border bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <Calculator className="h-4 w-4" aria-hidden="true" />
+          </button>
 
           {/* Privacy Mode Toggle */}
           <button
@@ -185,6 +199,12 @@ export function Header() {
     <QuickLogTradeModal
       isOpen={isQuickLogOpen}
       onClose={() => setIsQuickLogOpen(false)}
+    />
+
+    {/* Position Size & Leverage Calculator Modal */}
+    <PositionCalculatorModal
+      isOpen={isCalculatorOpen}
+      onClose={() => setIsCalculatorOpen(false)}
     />
     </>
   );

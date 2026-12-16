@@ -21,7 +21,9 @@
     "avatar_alt": "Avatar",
     "aria_close_sidebar": "Close sidebar",
     "privacy_enable": "Enable Privacy Mode (hide amounts)",
-    "privacy_disable": "Disable Privacy Mode (show amounts)"
+    "privacy_disable": "Disable Privacy Mode (show amounts)",
+    "calculator_btn": "Position Size Calculator",
+    "tooltip_calculator": "Position Size & Leverage Calculator"
   },
   "Sidebar": {
     "brand": "TradeNote",
@@ -937,7 +939,8 @@
     "side_label": "Direction (optional)",
     "side_long": "Long",
     "side_short": "Short",
-    "side_none": "—"
+    "side_none": "—",
+    "open_calculator": "Position Size Calculator"
   },
   "SlideOverDrawer": {
     "title_new": "Log Detailed Trade",
@@ -1240,5 +1243,49 @@
     "toast_success": "Imported {inserted} trades ({duplicates} duplicates skipped, {locked} Hard Stop blocked).",
     "toast_nothing_imported": "No new trades were imported ({duplicates} duplicates, {locked} Hard Stop blocked).",
     "toast_partial_error": "Imported {inserted} trades, {errors} failed to save."
+  },
+  "PositionCalculator": {
+    "title": "Position Size & Leverage Calculator",
+    "description": "Compute safe size before entry with live account 1R and drawdown buffer checks.",
+    "account_context": "Account",
+    "buffer_label": "Buffer left",
+    "max_positions_label": "Max contracts",
+    "use_1r_btn": "Use 1R ({amount})",
+    "tab_perps": "Perps (-PERP)",
+    "tab_futures": "Futures (CME)",
+    "tab_forex": "Forex / CFD",
+    "risk_label": "Risk Amount ($)",
+    "market_category_label": "Market Category",
+    "cat_crypto": "Crypto (BTC/ETH/SOL)",
+    "cat_index_fx": "Index / FX (Weekend cap 5x)",
+    "cat_metals": "Metals (Weekend cap 3x)",
+    "entry_price_label": "Entry Price",
+    "stop_loss_label": "Stop Loss Price",
+    "leverage_label": "Leverage (x)",
+    "preset_label": "Contract / Pair Preset",
+    "preset_custom": "Custom",
+    "stop_points_label": "Stop Loss (Points)",
+    "dollar_per_point_label": "Value per Point ($/pt)",
+    "stop_pips_label": "Stop Loss (Pips / Pts)",
+    "pip_value_label": "Value per Pip / 1.00 Lot ($)",
+    "out_qty": "Position Size (Units)",
+    "out_notional": "Notional Value",
+    "out_margin": "Margin Required",
+    "out_stop_distance": "Stop Distance",
+    "out_side_long": "Long",
+    "out_side_short": "Short",
+    "out_contracts": "Recommended Contracts",
+    "out_risk_per_contract": "Risk / Contract",
+    "out_lots": "Recommended Lots",
+    "out_risk_per_lot": "Risk / 1.00 Lot",
+    "out_actual_risk": "Actual Risk ($)",
+    "warn_weekend_leverage": "Weekend leverage warning: {category} positions above {cap}x risk liquidation or auto-deleveraging over the weekend.",
+    "warn_buffer_danger": "Risk exceeds your remaining drawdown buffer ({buffer}). Reduce risk before entering.",
+    "warn_futures_too_small": "Risk is too small to open even 1 contract ({perContract}/contract). Widen account risk or tighten stop.",
+    "warn_max_positions": "Recommended size ({contracts}) exceeds this account's max position limit ({max}).",
+    "warn_forex_too_small": "Risk is too small for the minimum 0.01 lot size. Reduce stop distance or adjust risk.",
+    "invalid_inputs": "Enter positive numbers (and Entry ≠ Stop Loss) to calculate.",
+    "btn_apply": "Use Size ({size})",
+    "btn_close": "Close"
   }
 }

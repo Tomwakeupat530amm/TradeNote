@@ -11,7 +11,7 @@ import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
   X, Zap, AlertTriangle,
   TrendingUp, TrendingDown, Save, Upload, Trash2,
-  Sparkles, Loader2, Image as ImageIcon
+  Sparkles, Loader2, Image as ImageIcon, Calculator
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import { getAssetBadgeStyle } from "@/lib/assetColors";
 import { resolveQuickAssets } from "@/lib/quickAssets";
 import { sanitizeDraftScreenshot, writeDrawerDraft } from "@/lib/draftScreenshotHolder";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
+import { PositionCalculatorModal } from "@/components/PositionCalculatorModal";
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -73,6 +74,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pnlInputRef = useRef<HTMLInputElement>(null);
 
@@ -98,13 +100,13 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   // Esc key to close
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
+      if (e.key === "Escape" && isOpen && !isCalculatorOpen) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isCalculatorOpen, onClose]);
 
   // Core image processor (Ultra-fast WebP compression)
   const processImageFile = useCallback(async (file: File | Blob) => {
@@ -287,6 +289,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
@@ -352,13 +355,25 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsCalculatorOpen(true)}
+                  aria-label={t("open_calculator")}
+                  title={t("open_calculator")}
+                  data-testid="quicklog-open-calculator"
+                  className="p-2 rounded-lg text-gray-400 hover:text-emerald-300 hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <Calculator className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Form Body */}
@@ -688,5 +703,17 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
         </div>
       )}
     </AnimatePresence>
+    <PositionCalculatorModal
+      isOpen={isCalculatorOpen}
+      onClose={() => setIsCalculatorOpen(false)}
+      onApplySize={({ size, riskDollar }) => {
+        setLotSize(String(size));
+        if (riskDollar > 0) {
+          setRiskAmount(String(riskDollar));
+          setRiskBadInput(false);
+        }
+      }}
+    />
+    </>
   );
 }

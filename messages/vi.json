@@ -21,7 +21,9 @@
     "avatar_alt": "Ảnh đại diện",
     "aria_close_sidebar": "Đóng thanh bên",
     "privacy_enable": "Bật Chế độ Riêng tư (ẩn số tiền)",
-    "privacy_disable": "Tắt Chế độ Riêng tư (hiện số tiền)"
+    "privacy_disable": "Tắt Chế độ Riêng tư (hiện số tiền)",
+    "calculator_btn": "Máy tính Khối lượng lệnh",
+    "tooltip_calculator": "Máy tính Khối lượng & Đòn bẩy"
   },
   "Sidebar": {
     "brand": "TradeNote",
@@ -937,7 +939,8 @@
     "side_label": "Chiều lệnh (tuỳ chọn)",
     "side_long": "Long",
     "side_short": "Short",
-    "side_none": "—"
+    "side_none": "—",
+    "open_calculator": "Mở Máy tính Khối lượng"
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
@@ -1240,5 +1243,49 @@
     "toast_success": "Đã nhập {inserted} lệnh ({duplicates} trùng bỏ qua, {locked} bị chặn Hard Stop).",
     "toast_nothing_imported": "Không có lệnh mới nào được nhập ({duplicates} trùng, {locked} bị chặn Hard Stop).",
     "toast_partial_error": "Đã nhập {inserted} lệnh, {errors} lệnh lưu thất bại."
+  },
+  "PositionCalculator": {
+    "title": "Máy tính Khối lượng & Đòn bẩy",
+    "description": "Tính nhanh khối lượng vào lệnh an toàn theo 1R và vùng đệm drawdown còn lại của tài khoản.",
+    "account_context": "Tài khoản",
+    "buffer_label": "Buffer còn lại",
+    "max_positions_label": "Tối đa hợp đồng",
+    "use_1r_btn": "Dùng 1R ({amount})",
+    "tab_perps": "Perps (-PERP)",
+    "tab_futures": "Futures (CME)",
+    "tab_forex": "Forex / CFD",
+    "risk_label": "Số tiền rủi ro ($)",
+    "market_category_label": "Nhóm tài sản",
+    "cat_crypto": "Crypto (BTC/ETH/SOL)",
+    "cat_index_fx": "Chỉ số / FX (Trần cuối tuần 5x)",
+    "cat_metals": "Kim loại (Trần cuối tuần 3x)",
+    "entry_price_label": "Giá vào lệnh (Entry)",
+    "stop_loss_label": "Giá dừng lỗ (Stop Loss)",
+    "leverage_label": "Đòn bẩy (x)",
+    "preset_label": "Mẫu hợp đồng / Cặp tiền",
+    "preset_custom": "Tuỳ chỉnh",
+    "stop_points_label": "Khoảng dừng lỗ (Điểm)",
+    "dollar_per_point_label": "Giá trị mỗi điểm ($/pt)",
+    "stop_pips_label": "Khoảng dừng lỗ (Pip / Điểm)",
+    "pip_value_label": "Giá trị 1 pip / 1.00 Lot ($)",
+    "out_qty": "Khối lượng (Units)",
+    "out_notional": "Giá trị vị thế (Notional)",
+    "out_margin": "Ký quỹ cần (Margin)",
+    "out_stop_distance": "Khoảng cách SL",
+    "out_side_long": "Long",
+    "out_side_short": "Short",
+    "out_contracts": "Số hợp đồng khuyến nghị",
+    "out_risk_per_contract": "Rủi ro / 1 HĐ",
+    "out_lots": "Số Lot khuyến nghị",
+    "out_risk_per_lot": "Rủi ro / 1.00 Lot",
+    "out_actual_risk": "Rủi ro thực tế ($)",
+    "warn_weekend_leverage": "Cảnh báo đòn bẩy cuối tuần: nhóm {category} vượt {cap}x có nguy cơ bị hạ đòn bẩy hoặc thanh lý cuối tuần.",
+    "warn_buffer_danger": "Rủi ro vượt quá vùng đệm drawdown còn lại ({buffer}). Hãy giảm rủi ro trước khi vào lệnh.",
+    "warn_futures_too_small": "Rủi ro không đủ mở dù chỉ 1 hợp đồng ({perContract}/HĐ). Hãy thu hẹp SL hoặc chọn hợp đồng Micro.",
+    "warn_max_positions": "Số hợp đồng tính ra ({contracts}) vượt giới hạn tối đa của tài khoản ({max}).",
+    "warn_forex_too_small": "Rủi ro không đủ mở mức tối thiểu 0.01 lot. Hãy thu hẹp SL hoặc điều chỉnh rủi ro.",
+    "invalid_inputs": "Nhập các giá trị dương (và Entry ≠ Stop Loss) để tính khối lượng.",
+    "btn_apply": "Dùng khối lượng ({size})",
+    "btn_close": "Đóng"
   }
 }
