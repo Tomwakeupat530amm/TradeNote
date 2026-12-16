@@ -426,7 +426,18 @@
     "card_1r_bullets": "1R Standard & Bullets",
     "hard_stop_active": "Hard Stop Active",
     "hard_stop_locked": "Hard Stop Locked",
-    "label_default_account": "Account"
+    "label_default_account": "Account",
+    "cashflow_title": "Real Prop Cashflow",
+    "cashflow_total_spent": "Account & Reset Costs",
+    "cashflow_total_payouts": "Total Payouts",
+    "cashflow_net": "Net Cashflow",
+    "cashflow_roi_badge": "ROI {percent}%",
+    "cashflow_empty_hint": "Optionally enter purchase or reset costs on each account to track your true out-of-pocket prop cashflow.",
+    "purchase_cost_label": "Purchase / Reset Cost ($)",
+    "purchase_cost_placeholder": "0 (optional)",
+    "purchase_cost_hint": "Optional total fee paid to buy or reset this account.",
+    "purchase_cost_invalid": "Purchase / reset cost must be 0 or greater.",
+    "card_cashflow_label": "Cost / Payouts"
   },
   "Analytics": {
     "title": "Analytics",

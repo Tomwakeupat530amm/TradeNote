@@ -426,7 +426,18 @@
     "card_1r_bullets": "1R Chuẩn & Hộp Đạn",
     "hard_stop_active": "Hard Stop Bật",
     "hard_stop_locked": "Hard Stop Đã Khóa",
-    "label_default_account": "Tài khoản"
+    "label_default_account": "Tài khoản",
+    "cashflow_title": "Dòng Tiền Quỹ Thực Tế",
+    "cashflow_total_spent": "Tổng chi mua/reset quỹ",
+    "cashflow_total_payouts": "Tổng Payout đã rút",
+    "cashflow_net": "Lời/Lỗ tiền thật",
+    "cashflow_roi_badge": "ROI {percent}%",
+    "cashflow_empty_hint": "Nhập tuỳ chọn chi phí mua hoặc reset ở từng tài khoản để theo dõi dòng tiền lời/lỗ thực tế.",
+    "purchase_cost_label": "Chi phí mua/reset ($)",
+    "purchase_cost_placeholder": "0 (tuỳ chọn)",
+    "purchase_cost_hint": "Tuỳ chọn: tổng chi phí đã trả để mua hoặc reset tài khoản này.",
+    "purchase_cost_invalid": "Chi phí mua/reset phải lớn hơn hoặc bằng 0.",
+    "card_cashflow_label": "Chi phí / Payout"
   },
   "Analytics": {
     "title": "Phân tích",

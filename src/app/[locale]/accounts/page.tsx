@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccountStore, Account } from "@/store/useAccountStore";
+import { usePayoutStore } from "@/store/usePayoutStore";
 import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
+import { computePortfolioCashflow, sumPayoutsByAccount } from "@/lib/propCashflow";
 import {
   DEFAULT_DRAWDOWN_MODE,
   DEFAULT_TRAILING_LOCK_MODE,
@@ -29,6 +31,7 @@ const RESET_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export default function AccountsPage() {
   const { accounts, addAccount, updateAccount, deleteAccount, activeAccountId, setActiveAccount } = useAccountStore();
+  const { payouts, allPayoutsLoaded, isLoading: payoutsLoading, schemaUnavailable: payoutsSchemaUnavailable, fetchAllPayouts } = usePayoutStore();
   const [isAdding, setIsAdding] = useState(false);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Account | null>(null);
@@ -43,11 +46,21 @@ export default function AccountsPage() {
   const estimatedCounts = useEstimatedRiskCounts(accounts.map((a) => a.id));
   const totalEstimated = Object.values(estimatedCounts).reduce((sum, n) => sum + n, 0);
 
+  useEffect(() => {
+    if (!allPayoutsLoaded && !payoutsLoading && !payoutsSchemaUnavailable) {
+      void fetchAllPayouts();
+    }
+  }, [allPayoutsLoaded, payoutsLoading, payoutsSchemaUnavailable, fetchAllPayouts]);
+
+  const cashflow = useMemo(() => computePortfolioCashflow(accounts, payouts), [accounts, payouts]);
+  const payoutsByAccount = useMemo(() => sumPayoutsByAccount(payouts), [payouts]);
+
   // Form State
   const [selectedTemplate, setSelectedTemplate] = useState<FirmTemplateId>("custom");
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState("");
   const [initialBalance, setInitialBalance] = useState("50000");
+  const [purchaseCost, setPurchaseCost] = useState("");
   const [status, setStatus] = useState<AccountStatus>("Challenge");
   
   // Rule State
@@ -111,6 +124,7 @@ export default function AccountsPage() {
     setName("");
     setPlatform("");
     setInitialBalance("50000");
+    setPurchaseCost("");
     setStatus("Challenge");
     setProfitTarget("1500");
     setMaxPositions("20");
@@ -159,6 +173,7 @@ export default function AccountsPage() {
     setPlatform(plat || "");
     setStatus((stat as AccountStatus) || "Challenge");
     setInitialBalance(account.initialBalance.toString());
+    setPurchaseCost(account.purchaseCost && account.purchaseCost > 0 ? String(account.purchaseCost) : "");
     
     const rules = account.rules || ({} as Account["rules"]);
     setSelectedTemplate("custom");
@@ -208,11 +223,22 @@ export default function AccountsPage() {
       }
       parsedMaxTrades = n;
     }
+    const trimmedPurchaseCost = purchaseCost.trim();
+    let parsedPurchaseCost = 0;
+    if (trimmedPurchaseCost !== "") {
+      const parsed = Number(trimmedPurchaseCost);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        toast.error(t("purchase_cost_invalid"));
+        return;
+      }
+      parsedPurchaseCost = Number(parsed.toFixed(2));
+    }
     const parsedQuickAssets = parseQuickAssetsInput(quickAssetsInput);
     const accountData = {
       name,
       type: `${platform} - ${status}`,
       initialBalance: Number(initialBalance),
+      purchaseCost: parsedPurchaseCost,
       rules: {
         profitTarget: Number(profitTarget) || 0,
         maxPositions: Number(maxPositions) || 0,
@@ -253,7 +279,13 @@ export default function AccountsPage() {
         return;
       }
     } else {
-      addAccount(accountData);
+      try {
+        await addAccount(accountData);
+      } catch (err) {
+        console.error(err);
+        toast.error(c("failed_save"));
+        return;
+      }
     }
     setIsAdding(false);
     setEditingAccountId(null);
@@ -289,6 +321,74 @@ export default function AccountsPage() {
           )}
         </div>
       </div>
+
+      {/* Real Prop-Firm Cashflow Summary Strip */}
+      <section
+        data-testid="prop-cashflow-strip"
+        className="rounded-lg border border-white/10 bg-gray-900/50 p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-white">{t("cashflow_title")}</h3>
+          {cashflow.roiPercent !== null && (
+            <span
+              className={clsx(
+                "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-mono font-semibold",
+                cashflow.roiPercent >= 0
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-300",
+              )}
+            >
+              {t("cashflow_roi_badge", {
+                percent: `${cashflow.roiPercent >= 0 ? "+" : ""}${Math.round(cashflow.roiPercent)}`,
+              })}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-md border border-white/10 bg-white/5 p-3">
+            <p className="text-xs text-gray-400">{t("cashflow_total_spent")}</p>
+            <p
+              className={clsx(
+                "mt-1 text-lg font-bold font-mono",
+                cashflow.totalSpent > 0 ? "text-rose-400" : "text-gray-200",
+              )}
+            >
+              {fmt.money(cashflow.totalSpent)}
+            </p>
+          </div>
+          <div className="rounded-md border border-white/10 bg-white/5 p-3">
+            <p className="text-xs text-gray-400">{t("cashflow_total_payouts")}</p>
+            <p
+              className={clsx(
+                "mt-1 text-lg font-bold font-mono",
+                cashflow.totalPayouts > 0 ? "text-emerald-400" : "text-gray-200",
+              )}
+            >
+              {fmt.money(cashflow.totalPayouts)}
+            </p>
+          </div>
+          <div className="rounded-md border border-white/10 bg-white/5 p-3">
+            <p className="text-xs text-gray-400">{t("cashflow_net")}</p>
+            <p
+              className={clsx(
+                "mt-1 text-lg font-bold font-mono",
+                cashflow.netCashflow > 0
+                  ? "text-emerald-400"
+                  : cashflow.netCashflow < 0
+                    ? "text-rose-400"
+                    : "text-gray-200",
+              )}
+            >
+              {fmt.money(cashflow.netCashflow, { sign: "always" })}
+            </p>
+          </div>
+        </div>
+
+        {cashflow.totalSpent === 0 && (
+          <p className="text-xs text-gray-400">{t("cashflow_empty_hint")}</p>
+        )}
+      </section>
 
       {isAdding && (
         <form onSubmit={handleSave} className="bg-gray-900 shadow-sm ring-1 ring-gray-800 sm:rounded-xl p-6">
@@ -346,6 +446,26 @@ export default function AccountsPage() {
                   <option className="bg-gray-800" value="Personal">{t('personal')}</option>
                 </select>
               </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="purchaseCost" className="block text-sm font-medium leading-6 text-white">
+                {t("purchase_cost_label")}
+              </label>
+              <div className="mt-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  name="purchaseCost"
+                  id="purchaseCost"
+                  value={purchaseCost}
+                  onChange={(e) => setPurchaseCost(e.target.value)}
+                  placeholder={t("purchase_cost_placeholder")}
+                  className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
+                />
+              </div>
+              <p className="mt-1 text-xs text-gray-500">{t("purchase_cost_hint")}</p>
             </div>
           </div>
 
@@ -825,6 +945,20 @@ export default function AccountsPage() {
                   })()}
                 </dd>
               </div>
+              {(account.purchaseCost ?? 0) > 0 && (
+                <div className="sm:col-span-2" data-testid="account-card-cashflow">
+                  <dt className="text-sm font-medium text-gray-400">{t("card_cashflow_label")}</dt>
+                  <dd className="mt-1 flex items-center gap-2 text-xs font-mono">
+                    <span className="text-rose-400 font-semibold">
+                      {fmt.money(-(account.purchaseCost ?? 0), { decimals: 0, sign: "always" })}
+                    </span>
+                    <span className="text-gray-500">/</span>
+                    <span className="text-emerald-400 font-semibold">
+                      {fmt.money(payoutsByAccount[account.id] ?? 0, { decimals: 0, sign: "always" })}
+                    </span>
+                  </dd>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <dt className="text-sm font-medium text-gray-400">{t('platform_label')}</dt>
                 <dd className="mt-1 flex items-center justify-between text-sm text-white">
