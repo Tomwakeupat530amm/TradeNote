@@ -44,10 +44,16 @@ CREATE TABLE IF NOT EXISTS public.trades (
     gross_pnl NUMERIC,
     fee NUMERIC NOT NULL DEFAULT 0,
     funding NUMERIC NOT NULL DEFAULT 0,
+    -- Batch 3 (patch 112): mã lệnh ngoài để chống trùng lặp khi import CSV theo (user_id, account_id, external_id)
+    external_id TEXT,
     -- P1 (patch 010): trade chỉ được trỏ vào account của CHÍNH user đó
     CONSTRAINT trades_account_user_fk FOREIGN KEY (account_id, user_id)
         REFERENCES public.accounts (id, user_id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_account_external_id
+    ON public.trades (user_id, account_id, external_id)
+    WHERE external_id IS NOT NULL;
 
 -- Bảng Account Payouts (Sổ rút tiền theo tài khoản - patch 110)
 CREATE TABLE IF NOT EXISTS public.account_payouts (

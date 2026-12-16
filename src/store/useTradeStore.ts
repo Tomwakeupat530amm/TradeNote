@@ -50,6 +50,15 @@ export interface Trade {
   fee?: number;
   /** Funding / swap (+ received, - paid, patch 111). Defaults to 0. */
   funding?: number;
+  /** Optional external/broker ID for CSV import deduplication (patch 112). */
+  externalId?: string | null;
+}
+
+export interface ImportTradesResult {
+  insertedCount: number;
+  skippedDuplicateCount: number;
+  skippedLockedCount: number;
+  errorCount: number;
 }
 
 /** Fields the caller may send when creating a trade; R-multiple and the flag are derived by the store. */
@@ -105,6 +114,7 @@ function mapSideAndCostFields(d: any): Pick<Trade, 'side' | 'grossPnl' | 'fee' |
 
 const PATCH_111_COLUMNS = ['side', 'gross_pnl', 'fee', 'funding'] as const;
 const PATCH_111_COL_RE = /\b(side|gross_pnl|fee|funding)\b/i;
+const PATCH_112_COL_RE = /\bexternal_id\b/i;
 
 /** True ONLY when DB rejects an insert/update specifically because patch 111 columns are not installed yet. */
 function isMissingPatch111ColumnError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
@@ -114,11 +124,37 @@ function isMissingPatch111ColumnError(error: { code?: string | null; message?: s
   return PATCH_111_COL_RE.test(String(error.message ?? ''));
 }
 
+/** True ONLY when DB rejects a query/insert specifically because patch 112 (`external_id`) is not installed yet. */
+function isMissingPatch112ColumnError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = String(error.code ?? '');
+  if (code !== 'PGRST204' && code !== '42703') return false;
+  return PATCH_112_COL_RE.test(String(error.message ?? ''));
+}
+
 function stripPatch111Columns(payload: Record<string, unknown>): Record<string, unknown> {
   const next = { ...payload };
   for (const col of PATCH_111_COLUMNS) delete next[col];
   return next;
 }
+
+function stripPatch112Columns(payload: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...payload };
+  delete next.external_id;
+  return next;
+}
+
+function normalizeExternalId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+function isUniqueViolationError(error: { code?: string | null } | null | undefined): boolean {
+  return String(error?.code ?? '') === '23505';
+}
+
+export const IMPORT_CHUNK_SIZE = 200;
 
 /** DB row -> risk fields of a Trade (no 500 fallback). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -252,6 +288,7 @@ function mapTradeRow(d: any): Trade {
     date: d.date,
     ...mapRiskFields(d),
     ...mapSideAndCostFields(d),
+    externalId: normalizeExternalId(d.external_id),
     session: d.session || 'New York',
     checklistResults: d.checklist_results || {},
   };
@@ -283,6 +320,7 @@ interface TradeState {
   loadedAccountId: string | null;
   fetchTrades: (accountId: string) => Promise<void>;
   addTrade: (trade: NewTradeInput) => Promise<void>;
+  importTrades: (accountId: string, items: NewTradeInput[]) => Promise<ImportTradesResult>;
   updateTrade: (id: string, updates: TradeUpdateInput) => Promise<void>;
   deleteTrade: (id: string) => Promise<void>;
 }
@@ -421,20 +459,30 @@ export const useTradeStore = create<TradeState>((set, get) => ({
     if (trade.grossPnl != null) insertPayload.gross_pnl = trade.grossPnl;
     if (trade.fee != null && trade.fee !== 0) insertPayload.fee = trade.fee;
     if (trade.funding != null && trade.funding !== 0) insertPayload.funding = trade.funding;
+    const normalizedExternalId = normalizeExternalId(trade.externalId);
+    if (normalizedExternalId) insertPayload.external_id = normalizedExternalId;
 
-    // Single insert for core columns; fallback strips ONLY patch-111 columns if DB has not applied patch 111 yet.
+    // Single insert for core columns; fallback strips ONLY patch-111/112 columns if DB has not applied those patches yet.
+    let currentPayload: Record<string, unknown> = insertPayload;
     let { data, error: insertError } = await supabase
       .from('trades')
-      .insert([insertPayload])
+      .insert([currentPayload])
       .select()
       .single();
 
-    if (insertError && isMissingPatch111ColumnError(insertError)) {
-      console.warn('[trades] patch 111 columns missing in DB; retrying insert without side/cost columns.');
-      const fallbackPayload = stripPatch111Columns(insertPayload);
+    for (let attempt = 0; attempt < 2 && insertError; attempt++) {
+      if (isMissingPatch111ColumnError(insertError)) {
+        console.warn('[trades] patch 111 columns missing in DB; retrying insert without side/cost columns.');
+        currentPayload = stripPatch111Columns(currentPayload);
+      } else if (isMissingPatch112ColumnError(insertError)) {
+        console.warn('[trades] patch 112 external_id column missing in DB; retrying insert without external_id.');
+        currentPayload = stripPatch112Columns(currentPayload);
+      } else {
+        break;
+      }
       const retry = await supabase
         .from('trades')
-        .insert([fallbackPayload])
+        .insert([currentPayload])
         .select()
         .single();
       data = retry.data;
@@ -469,6 +517,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
         date: data.date,
         ...mapRiskFields(data),
         ...mapSideAndCostFields(data),
+        externalId: normalizeExternalId(data.external_id),
         session: trade.session || 'New York',
         checklistResults: trade.checklistResults || {},
       };
@@ -478,6 +527,234 @@ export const useTradeStore = create<TradeState>((set, get) => ({
         trades: [newTrade, ...state.trades.filter(t => t.id !== newTrade.id)]
       }));
     }
+  },
+
+  importTrades: async (accountId, items) => {
+    const empty: ImportTradesResult = {
+      insertedCount: 0,
+      skippedDuplicateCount: 0,
+      skippedLockedCount: 0,
+      errorCount: 0,
+    };
+    const user = useAuthStore.getState().user;
+    if (!user || !accountId || items.length === 0) return empty;
+
+    // 1. Collect known externalIds for this account (local store + DB lookup when history isn't fully loaded).
+    const seenExternalIds = new Set<string>();
+    for (const existing of get().trades) {
+      if (existing.accountId === accountId) {
+        const ext = normalizeExternalId(existing.externalId);
+        if (ext) seenExternalIds.add(ext);
+      }
+    }
+
+    const candidateExternalIds = Array.from(
+      new Set(items.map((item) => normalizeExternalId(item.externalId)).filter((v): v is string => v !== null)),
+    );
+
+    if (candidateExternalIds.length > 0 && !isHistoryReady(get(), accountId)) {
+      for (let i = 0; i < candidateExternalIds.length; i += IMPORT_CHUNK_SIZE) {
+        const idChunk = candidateExternalIds.slice(i, i + IMPORT_CHUNK_SIZE);
+        try {
+          const { data, error } = await supabase
+            .from('trades')
+            .select('external_id')
+            .eq('account_id', accountId)
+            .in('external_id', idChunk)
+            .limit(idChunk.length);
+          if (!error && Array.isArray(data)) {
+            for (const row of data) {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const ext = normalizeExternalId((row as any).external_id);
+              if (ext) seenExternalIds.add(ext);
+            }
+          }
+        } catch {
+          // Best effort when pre-112 DB or mock does not support external_id select.
+        }
+      }
+    }
+
+    // 2. Deduplicate against existing account trades and within the incoming batch.
+    let skippedDuplicateCount = 0;
+    const deduped: NewTradeInput[] = [];
+    for (const item of items) {
+      const ext = normalizeExternalId(item.externalId);
+      if (ext) {
+        if (seenExternalIds.has(ext)) {
+          skippedDuplicateCount += 1;
+          continue;
+        }
+        seenExternalIds.add(ext);
+      }
+      deduped.push(item);
+    }
+
+    // 3. Per-trade Hard Stop check (allows past-day trades even when today is locked).
+    let skippedLockedCount = 0;
+    const account = useAccountStore.getState().accounts.find((a) => a.id === accountId);
+    const hasHardStop = !!account && effectiveLimit(account.rules, account.initialBalance) !== null;
+    const hardStopTrades = hasHardStop ? await loadHardStopTrades([accountId]) : null;
+    const simTrades: HardStopTrade[] | null = hardStopTrades ? [...hardStopTrades] : null;
+    const now = new Date();
+    const prefs = hardStopPrefs();
+
+    const allowedItems: NewTradeInput[] = [];
+    for (const item of deduped) {
+      if (account && simTrades !== null) {
+        const decision = assertMutationAllowed({
+          op: 'add',
+          accountId,
+          account,
+          after: { accountId, pnl: item.pnl, date: item.date },
+          trades: simTrades,
+          now,
+          ...prefs,
+        });
+        if (!decision.allowed) {
+          skippedLockedCount += 1;
+          continue;
+        }
+        simTrades.push({
+          accountId,
+          pnl: item.pnl,
+          date: item.date || now.toISOString(),
+        });
+      }
+      allowedItems.push(item);
+    }
+
+    if (allowedItems.length === 0) {
+      return { insertedCount: 0, skippedDuplicateCount, skippedLockedCount, errorCount: 0 };
+    }
+
+    // 4. Chunked batch insert (uniform keys per chunk for PostgREST).
+    let strip111 = false;
+    let strip112 = false;
+    const insertedTrades: Trade[] = [];
+    let errorCount = 0;
+
+    const buildChunkRows = (slice: NewTradeInput[]): Record<string, unknown>[] => {
+      const includePatch111 =
+        !strip111 &&
+        slice.some(
+          (t) =>
+            t.side === 'Long' ||
+            t.side === 'Short' ||
+            t.grossPnl != null ||
+            (t.fee != null && t.fee !== 0) ||
+            (t.funding != null && t.funding !== 0),
+        );
+      const includePatch112 = !strip112 && slice.some((t) => normalizeExternalId(t.externalId) !== null);
+
+      return slice.map((item) => {
+        const riskAmount = item.riskAmount != null && item.riskAmount > 0 ? item.riskAmount : null;
+        const row: Record<string, unknown> = {
+          user_id: user.id,
+          account_id: accountId,
+          asset: item.asset,
+          lot_size: item.lotSize,
+          pnl: item.pnl,
+          result: item.result,
+          setup: item.setup,
+          confluences: item.confluences ?? [],
+          emotion: item.emotion,
+          mistake: item.mistake,
+          notes: item.notes ?? '',
+          screenshot_path: null,
+          risk_amount: riskAmount,
+          r_multiple: storedRMultiple(item.pnl, riskAmount),
+          risk_is_estimated: false,
+          session: item.session ?? 'New York',
+          checklist_results: item.checklistResults ?? {},
+          date: item.date || now.toISOString(),
+        };
+        if (includePatch111) {
+          row.side = item.side === 'Long' || item.side === 'Short' ? item.side : null;
+          row.gross_pnl = item.grossPnl ?? null;
+          row.fee = item.fee ?? 0;
+          row.funding = item.funding ?? 0;
+        }
+        if (includePatch112) {
+          row.external_id = normalizeExternalId(item.externalId);
+        }
+        return row;
+      });
+    };
+
+    const insertRowsWithFallback = async (rows: Record<string, unknown>[]) => {
+      let payload = rows;
+      let res = await supabase.from('trades').insert(payload).select();
+      for (let attempt = 0; attempt < 2 && res.error; attempt++) {
+        if (isMissingPatch111ColumnError(res.error)) {
+          strip111 = true;
+          payload = payload.map(stripPatch111Columns);
+        } else if (isMissingPatch112ColumnError(res.error)) {
+          strip112 = true;
+          payload = payload.map(stripPatch112Columns);
+        } else {
+          break;
+        }
+        res = await supabase.from('trades').insert(payload).select();
+      }
+      return res;
+    };
+
+    for (let i = 0; i < allowedItems.length; i += IMPORT_CHUNK_SIZE) {
+      const slice = allowedItems.slice(i, i + IMPORT_CHUNK_SIZE);
+      const rows = buildChunkRows(slice);
+      const { data, error } = await insertRowsWithFallback(rows);
+
+      if (!error) {
+        if (Array.isArray(data)) {
+          for (const d of data) insertedTrades.push(mapTradeRow(d));
+        }
+        continue;
+      }
+
+      // If a batch hits duplicate (23505) or server Hard Stop (P0001), retry row-by-row so valid rows still land.
+      if (isUniqueViolationError(error) || toServerHardStopError(error)) {
+        for (const singleItem of slice) {
+          const singleRows = buildChunkRows([singleItem]);
+          const singleRes = await insertRowsWithFallback(singleRows);
+          if (!singleRes.error) {
+            if (Array.isArray(singleRes.data)) {
+              for (const d of singleRes.data) insertedTrades.push(mapTradeRow(d));
+            }
+          } else if (isUniqueViolationError(singleRes.error)) {
+            skippedDuplicateCount += 1;
+          } else if (toServerHardStopError(singleRes.error)) {
+            skippedLockedCount += 1;
+          } else {
+            errorCount += 1;
+          }
+        }
+      } else {
+        console.error('Error importing trades batch:', error.code, error.message);
+        errorCount += slice.length;
+      }
+    }
+
+    if (insertedTrades.length > 0) {
+      if (get().isLoading) {
+        for (const t of insertedTrades) addedDuringLoad.set(t.id, t);
+      }
+      const insertedIds = new Set(insertedTrades.map((t) => t.id));
+      set((state) => {
+        const merged = [...insertedTrades, ...state.trades.filter((t) => !insertedIds.has(t.id))];
+        merged.sort((a, b) =>
+          b.date < a.date ? -1 : b.date > a.date ? 1 : b.id < a.id ? -1 : b.id > a.id ? 1 : 0,
+        );
+        return { trades: merged };
+      });
+    }
+
+    return {
+      insertedCount: insertedTrades.length,
+      skippedDuplicateCount,
+      skippedLockedCount,
+      errorCount,
+    };
   },
 
   updateTrade: async (id, updates) => {
