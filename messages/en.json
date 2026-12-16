@@ -179,7 +179,20 @@
     "mode_intraday": "Intraday",
     "trailing_locked_badge": "Floor Locked",
     "fixed_from_initial": "Fixed from Initial",
-    "consistency_since_payout": "Since last payout"
+    "consistency_since_payout": "Since last payout",
+    "switch_account": "Switch trading account",
+    "avg_win_label": "Avg Win: {value}",
+    "avg_loss_label": "Avg Loss: {value}",
+    "win_loss_trades_count": "({wins}/{total} trades)",
+    "one_r_label": "1R = {amount}",
+    "safety_safe": "Safe",
+    "safety_moderate": "Moderate",
+    "safety_danger": "Danger",
+    "target_remaining_label": "Remaining",
+    "funded_payout_target": "Payout Cushion & Target",
+    "funded_net_cushion": "Net payout cushion above initial balance",
+    "consistency_safe_headroom": "Safe profit cap today: up to +{amount} to stay ≤ {limit}%",
+    "consistency_needed_to_clear": "Earn {amount} more across other days to bring Consistency ≤ {limit}%."
   },
   "Journal": {
     "edit_trade": "Edit",

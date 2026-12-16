@@ -179,7 +179,20 @@
     "mode_intraday": "Trong ngày (Intraday)",
     "trailing_locked_badge": "Đã khoá sàn",
     "fixed_from_initial": "Cố định từ vốn gốc",
-    "consistency_since_payout": "Tính từ lần payout gần nhất"
+    "consistency_since_payout": "Tính từ lần payout gần nhất",
+    "switch_account": "Chuyển tài khoản giao dịch",
+    "avg_win_label": "TB Thắng: {value}",
+    "avg_loss_label": "TB Thua: {value}",
+    "win_loss_trades_count": "({wins}/{total} lệnh)",
+    "one_r_label": "1R = {amount}",
+    "safety_safe": "An toàn",
+    "safety_moderate": "Trung bình",
+    "safety_danger": "Nguy hiểm",
+    "target_remaining_label": "Còn thiếu",
+    "funded_payout_target": "Đệm Rút & Mục Tiêu Funded",
+    "funded_net_cushion": "Đệm lợi nhuận ròng trên vốn ban đầu",
+    "consistency_safe_headroom": "Ngưỡng lãi an toàn hôm nay: tối đa +{amount} để giữ ≤ {limit}%",
+    "consistency_needed_to_clear": "Cần kiếm thêm {amount} ở các ngày khác để kéo Consistency về ≤ {limit}%."
   },
   "Journal": {
     "edit_trade": "Sửa",
