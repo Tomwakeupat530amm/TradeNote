@@ -192,7 +192,12 @@
     "funded_payout_target": "Đệm Rút & Mục Tiêu Funded",
     "funded_net_cushion": "Đệm lợi nhuận ròng trên vốn ban đầu",
     "consistency_safe_headroom": "Ngưỡng lãi an toàn hôm nay: tối đa +{amount} để giữ ≤ {limit}%",
-    "consistency_needed_to_clear": "Cần kiếm thêm {amount} ở các ngày khác để kéo Consistency về ≤ {limit}%."
+    "consistency_needed_to_clear": "Cần kiếm thêm {amount} ở các ngày khác để kéo Consistency về ≤ {limit}%.",
+    "recent_trades_subtitle": "5 lệnh mới nhất của tài khoản này",
+    "log_first_trade_cta": "Ghi lệnh đầu tiên (N)",
+    "import_csv_journal": "Import CSV / Nhật ký",
+    "size_short": "KL: {size}",
+    "edit_trade_aria": "Sửa lệnh {asset}"
   },
   "Journal": {
     "edit_trade": "Sửa",

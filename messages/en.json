@@ -192,7 +192,12 @@
     "funded_payout_target": "Payout Cushion & Target",
     "funded_net_cushion": "Net payout cushion above initial balance",
     "consistency_safe_headroom": "Safe profit cap today: up to +{amount} to stay ≤ {limit}%",
-    "consistency_needed_to_clear": "Earn {amount} more across other days to bring Consistency ≤ {limit}%."
+    "consistency_needed_to_clear": "Earn {amount} more across other days to bring Consistency ≤ {limit}%.",
+    "recent_trades_subtitle": "Latest 5 executions on this account",
+    "log_first_trade_cta": "Log first trade (N)",
+    "import_csv_journal": "Import CSV / Journal",
+    "size_short": "Size: {size}",
+    "edit_trade_aria": "Edit trade {asset}"
   },
   "Journal": {
     "edit_trade": "Edit",
