@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS public.accounts (
     name TEXT NOT NULL,
     type TEXT NOT NULL,
     initial_balance NUMERIC NOT NULL,
+    -- Patch 113: tổng chi phí mua/reset tài khoản quỹ (Real Prop-Firm Cashflow)
+    purchase_cost NUMERIC(12, 2) NOT NULL DEFAULT 0 CONSTRAINT accounts_purchase_cost_check CHECK (purchase_cost >= 0),
     rules JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT accounts_id_user_id_key UNIQUE (id, user_id) -- P1 (patch 010): đích composite FK
