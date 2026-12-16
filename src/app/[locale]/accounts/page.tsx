@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useAccountStore, Account } from "@/store/useAccountStore";
-import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Cpu } from "lucide-react";
+import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import {
@@ -261,22 +261,7 @@ export default function AccountsPage() {
 
   return (
     <div className="space-y-6">
-      {/* System Subtabs: Accounts, Simulator */}
-      <div className="flex items-center gap-2 border-b border-white/5 pb-4">
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-bold">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          {t('header_title')}
-        </div>
-        <Link
-          href="/simulator"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors"
-        >
-          <Cpu className="w-3.5 h-3.5" />
-          {t('link_simulator')}
-        </Link>
-      </div>
-
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold leading-7 text-white sm:truncate sm:text-3xl sm:tracking-tight">
             {t('accounts')}
@@ -285,15 +270,24 @@ export default function AccountsPage() {
             {t('manage_prop_firm')}
           </p>
         </div>
-        {!isAdding && (
-          <button
-            onClick={handleAddNew}
-            className="inline-flex items-center rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600"
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/analytics?tab=simulator"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-gray-200 hover:bg-white/10 hover:text-white transition-colors"
           >
-            <PlusCircle className="-ml-0.5 mr-1.5 h-5 w-5" aria-hidden="true" />
-            {t('new_account')}
-          </button>
-        )}
+            <Dice5 className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <span>{t('cta_run_simulator')}</span>
+          </Link>
+          {!isAdding && (
+            <button
+              onClick={handleAddNew}
+              className="inline-flex items-center rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600"
+            >
+              <PlusCircle className="-ml-0.5 mr-1.5 h-5 w-5" aria-hidden="true" />
+              {t('new_account')}
+            </button>
+          )}
+        </div>
       </div>
 
       {isAdding && (
@@ -356,7 +350,16 @@ export default function AccountsPage() {
           </div>
 
           <div className="mt-8 border-t border-gray-800 pt-8">
-            <h3 className="text-lg font-medium leading-6 text-white mb-4">{t('rules_limits')}</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="text-lg font-medium leading-6 text-white">{t('rules_limits')}</h3>
+              <Link
+                href="/analytics?tab=simulator"
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+              >
+                <Dice5 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('cta_run_simulator')}</span>
+              </Link>
+            </div>
             <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
               
               <div className="sm:col-span-2">

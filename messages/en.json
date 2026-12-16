@@ -402,6 +402,7 @@
     "get_started_new_account": "Get started by creating a new account.",
     "header_title": "Accounts & Prop Firm Rules",
     "link_simulator": "Prop Simulator",
+    "cta_run_simulator": "Run Monte Carlo Simulator",
     "risk_1r_target": "Default 1R Risk Target",
     "risk_1r_desc": "Determines how many bullets (consecutive losses) you have before breaching",
     "risk_base_label": "Risk Base",

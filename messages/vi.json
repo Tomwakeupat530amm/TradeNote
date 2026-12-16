@@ -402,6 +402,7 @@
     "get_started_new_account": "Bắt đầu bằng cách tạo một tài khoản mới.",
     "header_title": "Tài Khoản & Luật Quỹ (Prop Firm)",
     "link_simulator": "Mô Phỏng Quỹ (Simulator)",
+    "cta_run_simulator": "Chạy mô phỏng quỹ",
     "risk_1r_target": "Mức Rủi Ro 1R Mặc Định (1R Risk Target)",
     "risk_1r_desc": "Quyết định số viên đạn (lệnh chịu lỗ) trước khi chạm vi phạm quỹ",
     "risk_base_label": "Gốc Tính Rủi Ro (Risk Base)",

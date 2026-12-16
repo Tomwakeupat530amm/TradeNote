@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { 
   LayoutDashboard, BookOpen, BarChart3, Plus, MoreHorizontal, X,
   Users, Dice5, Settings, LogOut
@@ -14,21 +15,23 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { QuickLogTradeModal } from "./QuickLogTradeModal";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
-export function MobileBottomNav() {
+function MobileBottomNavInner() {
   const t = useTranslations("MobileNav");
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { user, signOut } = useAuthStore();
 
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
 
-  // Active state matching
+  // Active state matching (distinguishes Analytics overview from ?tab=simulator)
   const isDashboard = pathname === "/";
   const isJournal = pathname.startsWith("/journal");
-  const isAnalytics = pathname.startsWith("/analytics");
-  const isSecondaryActive = [
-    "/accounts", "/simulator", "/settings"
-  ].some(route => pathname.startsWith(route));
+  const isSimulatorTab = pathname.startsWith("/analytics") && searchParams?.get("tab") === "simulator";
+  const isSimulator = pathname.startsWith("/simulator") || isSimulatorTab;
+  const isAnalytics = pathname.startsWith("/analytics") && !isSimulatorTab;
+  const isSecondaryActive =
+    isSimulator || ["/accounts", "/settings"].some(route => pathname.startsWith(route));
 
   if (!user) {
     return null;
@@ -168,11 +171,11 @@ export function MobileBottomNav() {
                 </Link>
 
                 <Link
-                  href="/simulator"
+                  href="/analytics?tab=simulator"
                   onClick={() => setIsActionSheetOpen(false)}
                   className={clsx(
                     "flex items-center gap-3 p-3 rounded-xl border transition-all text-xs font-semibold",
-                    pathname.startsWith("/simulator")
+                    isSimulator
                       ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
                       : "bg-white/5 border-white/5 text-gray-300 hover:bg-white/10"
                   )}
@@ -223,5 +226,13 @@ export function MobileBottomNav() {
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+export function MobileBottomNav() {
+  return (
+    <Suspense fallback={null}>
+      <MobileBottomNavInner />
+    </Suspense>
   );
 }
