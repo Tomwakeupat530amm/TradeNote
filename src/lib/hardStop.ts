@@ -45,6 +45,12 @@ export interface HardStopEvaluation {
   pct: number;
   isFallback: boolean;
   lockedUntilDayKey: string | null;
+  /** Number of trades closed on the current trading day for this account. */
+  tradesTodayCount: number;
+  /** Configured daily trade cap (`rules.maxTradesPerDay`), or null if unset/non-positive. */
+  maxTradesPerDay: number | null;
+  /** True when maxTradesPerDay is set and tradesTodayCount >= maxTradesPerDay (soft warning only; never locks). */
+  tradeCountExceeded: boolean;
 }
 
 export interface EvaluateHardStopInput {
@@ -181,7 +187,13 @@ export function evaluateHardStop(input: EvaluateHardStopInput): HardStopEvaluati
   const enforced = rules?.enableHardStop === true;
 
   const own = account ? input.trades.filter((t) => t.accountId === account.id) : [];
-  const net = netPnlOfTradingDay(own, day.dayKey, day.zone, day.override);
+  const todayTrades = tradesOfTradingDay(own, day.dayKey, day.zone, day.override);
+  const tradesTodayCount = todayTrades.length;
+  const rawMaxTrades = positiveNumber(rules?.maxTradesPerDay);
+  const maxTradesPerDay = rawMaxTrades !== null ? Math.floor(rawMaxTrades) : null;
+  const tradeCountExceeded = maxTradesPerDay !== null && tradesTodayCount >= maxTradesPerDay;
+
+  const net = todayTrades.reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
   const lossToday = Math.max(0, -net);
   const pct = configured ? (lossToday / (limit as number)) * 100 : 0;
 
@@ -191,6 +203,7 @@ export function evaluateHardStop(input: EvaluateHardStopInput): HardStopEvaluati
     else if (pct >= alertThreshold(rules)) state = "warn";
   }
   // D-3/E-5: preferences not loaded -> never lock (fail OPEN).
+  // Note: tradeCountExceeded NEVER triggers locked (owner decision: soft prominent warning only).
   const locked = enforced && state === "breach" && input.prefsLoaded !== false;
   const status: HardStopStatus = !enforced || !configured ? "off" : locked ? "locked" : state === "ok" ? "ok" : "warn";
 
@@ -206,6 +219,9 @@ export function evaluateHardStop(input: EvaluateHardStopInput): HardStopEvaluati
     pct,
     isFallback: day.isFallback,
     lockedUntilDayKey: locked ? nextDayKey(day.dayKey) : null,
+    tradesTodayCount,
+    maxTradesPerDay,
+    tradeCountExceeded,
   };
 }
 

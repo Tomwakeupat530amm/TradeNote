@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { 
   X, Zap, Calendar, Clock, Star,
-  TrendingUp, Upload, Trash2, AlertCircle,
+  TrendingUp, Upload, Trash2, AlertCircle, AlertTriangle,
   Sparkles, Loader2, Image as ImageIcon, ChevronDown
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -614,6 +614,23 @@ export function TradeSlideOverDrawer({
 
             {/* Hard Stop: non-dismissable */}
             <HardStopBanner state={hardStop} className="mx-6 mt-3" />
+            {!tradeToEdit && !hardStop.locked && hardStop.tradeCountExceeded && hardStop.maxTradesPerDay !== null && (
+              <div
+                role="alert"
+                data-testid="max-trades-warning-banner"
+                className="mx-6 mt-3 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2.5 flex items-start gap-2.5 text-amber-200"
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-bold text-amber-300">
+                    {tHardStop("maxTradesWarnTitle", { count: hardStop.tradesTodayCount, max: hardStop.maxTradesPerDay })}
+                  </p>
+                  <p className="text-amber-200/80">
+                    {tHardStop("maxTradesWarnBody", { count: hardStop.tradesTodayCount, max: hardStop.maxTradesPerDay })}
+                  </p>
+                </div>
+              </div>
+            )}
             {editRestricted && (
               <p className="mx-6 mt-2 text-[11px] text-rose-300" data-testid="hard-stop-edit-restricted">
                 {tHardStop("editRestricted")}

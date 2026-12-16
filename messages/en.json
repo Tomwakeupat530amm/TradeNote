@@ -850,6 +850,9 @@
     "cool_down_desc": "Market conditions might be choppy. Step away from the screens for 15–30 minutes to reset cortisol, avoid Revenge Trading!",
     "high_freq_title": "⚡ High Trading Frequency: {count} trades taken today",
     "high_freq_desc": "Stick to your plan to avoid overtrading.",
+    "max_trades_reached_title": "⚠️ DAILY TRADE CAP REACHED ({count} / {max} trades)",
+    "max_trades_reached_desc": "You have reached your planned cap of {max} trades today. Pause and review before taking another trade.",
+    "trades_progress": "{count} / {max} trades",
     "pnl_today": "Today's PnL",
     "no_trades_today": "No trades taken yet",
     "trades_win_loss": "{wins} Won / {losses} Lost",
@@ -1100,7 +1103,9 @@
     "serverRejectedHint": "The lock is calculated on the server clock and lifts when server trading day {dayKey} ends (at the start of the next trading day). If your device clock differs, wait for the server's next trading day.",
     "timezoneEstimated": "Timezone estimated (preferences not available).",
     "toastWarn": "You have used {pct}% of today's max daily loss. Be careful.",
-    "toastBreach": "Max daily loss reached. Stop trading for today."
+    "toastBreach": "Max daily loss reached. Stop trading for today.",
+    "maxTradesWarnTitle": "Daily trade limit reached ({count} / {max})",
+    "maxTradesWarnBody": "You have already taken {count} of {max} planned trades today. You can still save this trade, but double-check if it fits your plan."
   },
   "Psych": {
     "unrated": "Unrated",

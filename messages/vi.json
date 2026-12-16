@@ -850,6 +850,9 @@
     "cool_down_desc": "Thị trường có thể đang biến động khó chịu. Hãy đứng dậy rời màn hình 15–30 phút để giải tỏa cortisol, tuyệt đối không trả thù thị trường (Revenge Trade)!",
     "high_freq_title": "⚡ Tần Suất Giao Dịch Cao: Đã vào {count} lệnh hôm nay",
     "high_freq_desc": "Bám sát kế hoạch để tránh overtrading.",
+    "max_trades_reached_title": "⚠️ ĐÃ CHẠM GIỚI HẠN SỐ LỆNH/NGÀY ({count} / {max} lệnh)",
+    "max_trades_reached_desc": "Bạn đã vào đủ {max} lệnh theo kế hoạch hôm nay. Hãy dừng lại đánh giá kỹ trước khi vào thêm lệnh.",
+    "trades_progress": "{count} / {max} lệnh",
     "pnl_today": "PnL Hôm Nay",
     "no_trades_today": "Chưa vào lệnh nào",
     "trades_win_loss": "{wins} Thắng / {losses} Thua",
@@ -1100,7 +1103,9 @@
     "serverRejectedHint": "Khóa được tính theo giờ máy chủ và mở khi ngày giao dịch {dayKey} của máy chủ kết thúc (lúc bắt đầu ngày giao dịch kế tiếp). Nếu đồng hồ thiết bị lệch, hãy đợi ngày giao dịch kế tiếp của máy chủ.",
     "timezoneEstimated": "Múi giờ ước tính (chưa có cài đặt).",
     "toastWarn": "Bạn đã dùng {pct}% mức lỗ tối đa trong ngày. Hãy cẩn trọng.",
-    "toastBreach": "Đã chạm mức lỗ tối đa trong ngày. Dừng giao dịch hôm nay."
+    "toastBreach": "Đã chạm mức lỗ tối đa trong ngày. Dừng giao dịch hôm nay.",
+    "maxTradesWarnTitle": "Đã chạm giới hạn số lệnh/ngày ({count} / {max})",
+    "maxTradesWarnBody": "Bạn đã vào {count} / {max} lệnh theo kế hoạch hôm nay. Bạn vẫn có thể lưu lệnh nếu cần, nhưng hãy kiểm tra kỹ tránh overtrading."
   },
   "Psych": {
     "unrated": "Chưa đánh giá",

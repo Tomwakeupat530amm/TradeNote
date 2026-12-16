@@ -70,6 +70,8 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   const breached = hardStop.state === "breach";
   const warned = hardStop.state === "warn";
   const twoLosses = count >= 2 && todayTrades![0].pnl < 0 && todayTrades![1].pnl < 0;
+  const maxTradesCap = hardStop.maxTradesPerDay;
+  const capExceeded = Boolean(todayTrades && maxTradesCap !== null && hardStop.tradeCountExceeded);
 
   const shown = viewUnit === "R" ? totalR : pnl;
   const pnlText = !todayTrades
@@ -86,15 +88,34 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
       ) : warned ? (
         <Banner tone="amber" icon={AlertTriangle} title={t("warning_loss_title", { percent: hardStop.pct.toFixed(0) })}
           desc={t("warning_loss_desc", { buffer: (buffer ?? 0).toLocaleString(), bullets: bullets ?? 0 })} />
+      ) : capExceeded && maxTradesCap !== null ? (
+        <Banner tone="amber" icon={AlertTriangle}
+          title={t("max_trades_reached_title", { count, max: maxTradesCap })}
+          desc={t("max_trades_reached_desc", { max: maxTradesCap })} />
       ) : twoLosses ? (
         <Banner tone="indigo" icon={Coffee} title={t("cool_down_title")} desc={t("cool_down_desc")} />
-      ) : count >= 5 ? (
+      ) : maxTradesCap === null && count >= 5 ? (
         <Banner tone="plain" icon={Flame} title={t("high_freq_title", { count })} desc={t("high_freq_desc")} />
       ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">
-          <span className="text-xs font-semibold text-gray-400">{t("pnl_today")}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-gray-400">{t("pnl_today")}</span>
+            {todayTrades && maxTradesCap !== null && (
+              <span
+                data-testid="today-trade-progress"
+                className={clsx(
+                  "px-2 py-0.5 rounded-md text-xs font-mono font-semibold border",
+                  capExceeded
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    : "bg-white/5 border-white/10 text-gray-300"
+                )}
+              >
+                {t("trades_progress", { count, max: maxTradesCap })}
+              </span>
+            )}
+          </div>
           <div data-testid="today-pnl" className={clsx("my-2 text-3xl font-bold font-mono tracking-tight",
             shown > 0 ? "text-emerald-400" : shown < 0 ? "text-rose-400" : "text-gray-300")}>
             {pnlText}

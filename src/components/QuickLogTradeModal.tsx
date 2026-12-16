@@ -9,7 +9,7 @@ import { useAccountStore } from "@/store/useAccountStore";
 import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
-  X, Zap,
+  X, Zap, AlertTriangle,
   TrendingUp, TrendingDown, Save, Upload, Trash2,
   Sparkles, Loader2, Image as ImageIcon
 } from "lucide-react";
@@ -364,6 +364,23 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
             {/* Form Body */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
               <HardStopBanner state={hardStop} />
+              {!hardStop.locked && hardStop.tradeCountExceeded && hardStop.maxTradesPerDay !== null && (
+                <div
+                  role="alert"
+                  data-testid="max-trades-warning-banner"
+                  className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2.5 flex items-start gap-2.5 text-amber-200"
+                >
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-bold text-amber-300">
+                      {tHardStop("maxTradesWarnTitle", { count: hardStop.tradesTodayCount, max: hardStop.maxTradesPerDay })}
+                    </p>
+                    <p className="text-amber-200/80">
+                      {tHardStop("maxTradesWarnBody", { count: hardStop.tradesTodayCount, max: hardStop.maxTradesPerDay })}
+                    </p>
+                  </div>
+                </div>
+              )}
               {/* Asset Selector & Quick Chips */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
