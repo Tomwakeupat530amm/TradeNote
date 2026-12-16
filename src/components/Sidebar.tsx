@@ -6,21 +6,19 @@ import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/routing";
 import { 
   LayoutDashboard, Users, Activity, Settings, LogOut, ReceiptText, Quote,
-  TrendingUp, Target, Award, PanelLeftClose, PanelLeftOpen,
-  Dices
+  TrendingUp, Target, Award, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import clsx from "clsx";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useSidebarStore } from "@/store/useSidebarStore";
 import { motion } from "framer-motion";
 
-// P7 A (D3): order matches MobileBottomNav coverage; `/calendar` intentionally omitted
-// (duplicates Journal calendar view; backlog note calendar-route-not-in-nav).
+// 4 core daily-loop tabs; Simulator lives as an Analytics sub-tab (?tab=simulator),
+// and `/calendar` is intentionally omitted (duplicates Journal calendar view).
 const navigation = [
   { id: "dashboard", href: "/", icon: LayoutDashboard, color: "text-blue-400" },
   { id: "journal", href: "/journal", icon: ReceiptText, color: "text-green-400" },
   { id: "analytics", href: "/analytics", icon: Activity, color: "text-pink-400" },
-  { id: "simulator", href: "/simulator", icon: Dices, color: "text-indigo-400" },
   { id: "accounts", href: "/accounts", icon: Users, color: "text-orange-400" },
 ];
 
