@@ -78,9 +78,17 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [forbiddenForAccountId, setForbiddenForAccountId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [, startTransition] = useTransition();
+
+  const currentAccountKey = activeAccountId ?? "__none__";
+  const forbiddenNotice = forbiddenForAccountId === currentAccountKey;
+  const handleCloseModal = () => {
+    setForbiddenForAccountId(null);
+    onClose();
+  };
 
   const accountTrades = trades.filter((t) => t.accountId === activeAccountId);
   const effectiveTz = tradingDay.tz || fallbackTimeZone();
@@ -135,6 +143,7 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
     }
 
     setLoading(true);
+    setForbiddenForAccountId(null);
     try {
       // 0. Verify Session Token
       const { data: { session } } = await supabase.auth.getSession();
@@ -173,6 +182,9 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
           const seconds = Number(res.headers.get("Retry-After"));
           toast.error(t("errors.RATE_LIMITED", { seconds: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 600 }));
         } else {
+          if (code === "FORBIDDEN") {
+            setForbiddenForAccountId(currentAccountKey);
+          }
           toast.error(t(`errors.${code}`));
         }
         return;
@@ -245,7 +257,7 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="fixed inset-0"
           />
 
@@ -273,7 +285,7 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
                 </div>
               </div>
               <button
-                onClick={onClose}
+                onClick={handleCloseModal}
                 className="rounded-xl p-2 text-gray-400 hover:bg-white/5 hover:text-white transition-colors"
               >
                 <X className="h-5 w-5" />
@@ -330,6 +342,29 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
                   )}
                 </div>
               </div>
+
+              {/* 403 Email Allowlist Notice */}
+              {forbiddenNotice && (
+                <div
+                  role="alert"
+                  data-testid="ai-coach-forbidden-notice"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">{t("errors.FORBIDDEN")}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    disabled={accountTrades.length === 0 || !historyReady}
+                    className="inline-flex items-center justify-center gap-1.5 shrink-0 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {promptCopied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5 text-amber-300" />}
+                    {promptCopied ? t("prompt_copied") : t("copy_prompt_gemini")}
+                  </button>
+                </div>
+              )}
 
               {/* Loading State */}
               {loading && (
@@ -468,7 +503,7 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
               </span>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseModal}
                 className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors"
               >
                 {t("close")}

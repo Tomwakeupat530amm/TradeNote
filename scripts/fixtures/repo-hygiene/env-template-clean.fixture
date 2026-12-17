@@ -7,3 +7,4 @@ GEMINI_API_KEY=<your-gemini-api-key>
 GEMINI_MODEL=
 OPENROUTER_API_KEY=<your-openrouter-api-key>
 OPENROUTER_MODEL=
+AI_COACH_ALLOWED_EMAILS=you@example.com

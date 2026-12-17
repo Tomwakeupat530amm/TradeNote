@@ -21,11 +21,12 @@ const CLEAN = [
   "GEMINI_MODEL=",
   "OPENROUTER_API_KEY=<key>",
   "OPENROUTER_MODEL=",
+  "AI_COACH_ALLOWED_EMAILS=you@example.com",
 ].join("\n");
 
 describe("repo_hygiene_check secret detection", () => {
   it("accepts empty values and placeholders", () => {
-    for (const v of ["", "your-key", "<x>", "changeme", "https://your-project-ref.supabase.co", "openai/gpt-4o-mini"]) {
+    for (const v of ["", "your-key", "<x>", "changeme", "https://your-project-ref.supabase.co", "openai/gpt-4o-mini", "you@example.com"]) {
       expect(h.secretReason(v)).toBeNull();
     }
     expect(h.checkEnvTemplate(CLEAN)).toEqual([]);
@@ -42,6 +43,9 @@ describe("repo_hygiene_check secret detection", () => {
 
   it("requires every used key and rejects unknown keys / missing file", () => {
     expect(h.checkEnvTemplate(CLEAN.replace("OPENROUTER_MODEL=", ""))).toContain("missing active key OPENROUTER_MODEL");
+    expect(h.checkEnvTemplate(CLEAN.replace("AI_COACH_ALLOWED_EMAILS=you@example.com", ""))).toContain(
+      "missing active key AI_COACH_ALLOWED_EMAILS",
+    );
     expect(h.checkEnvTemplate(CLEAN + "\nSTRAY_KEY=")).toContain("unknown key STRAY_KEY (not used by src/ or scripts/)");
     expect(h.checkEnvTemplate(undefined).length).toBe(1);
   });

@@ -196,7 +196,28 @@ describe("AICoachModal Copy Prompt for Gemini Pro & enriched API payload", () =>
     });
   });
 
-  it("EN and VI message catalogs include matching Copy Prompt translations", () => {
+  it("handles 403 FORBIDDEN cleanly with toast + inline allowlist notice and Copy Prompt shortcut", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ error: "FORBIDDEN" }, { status: 403 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { AICoachModal } = await import("@/components/AICoachModal");
+    render(<AICoachModal isOpen onClose={() => {}} />);
+
+    fireEvent.click(screen.getByTestId("ai-coach-run"));
+
+    await waitFor(() => {
+      expect(toastSpy.error).toHaveBeenCalledWith("AICoach.errors.FORBIDDEN");
+    });
+
+    const notice = screen.getByTestId("ai-coach-forbidden-notice");
+    expect(notice).toBeInTheDocument();
+    expect(notice).toHaveTextContent("AICoach.errors.FORBIDDEN");
+    expect(notice).toHaveTextContent("AICoach.copy_prompt_gemini");
+  });
+
+  it("EN and VI message catalogs include matching Copy Prompt and 403 FORBIDDEN allowlist translations", () => {
     const en = JSON.parse(readFileSync(path.join(process.cwd(), "messages/en.json"), "utf8"));
     const viMsg = JSON.parse(readFileSync(path.join(process.cwd(), "messages/vi.json"), "utf8"));
     for (const key of ["copy_prompt_gemini", "prompt_copied", "toast_prompt_copied", "toast_copy_failed"]) {
@@ -205,5 +226,9 @@ describe("AICoachModal Copy Prompt for Gemini Pro & enriched API payload", () =>
     }
     expect(en.AICoach.copy_prompt_gemini).toBe("Copy Prompt for Gemini Pro");
     expect(viMsg.AICoach.copy_prompt_gemini).toBe("Copy Prompt cho Gemini Pro");
+    expect(en.AICoach.errors.FORBIDDEN).toMatch(/allowlist/i);
+    expect(en.AICoach.errors.FORBIDDEN).toContain("Copy Prompt for Gemini Pro");
+    expect(viMsg.AICoach.errors.FORBIDDEN).toMatch(/email/i);
+    expect(viMsg.AICoach.errors.FORBIDDEN).toContain("Copy Prompt cho Gemini Pro");
   });
 });

@@ -61,6 +61,24 @@ export interface ImportTradesResult {
   errorCount: number;
 }
 
+export interface BulkUpdateTradesPatch {
+  mistake?: MistakeTag;
+  emotion?: EmotionTag;
+  riskAmount?: number | null;
+}
+
+export interface BulkUpdateTradesResult {
+  updatedCount: number;
+  skippedLockedCount: number;
+  errorCount: number;
+}
+
+export interface BulkDeleteTradesResult {
+  deletedCount: number;
+  skippedLockedCount: number;
+  errorCount: number;
+}
+
 /** Fields the caller may send when creating a trade; R-multiple and the flag are derived by the store. */
 export type NewTradeInput = Omit<Trade, 'id' | 'date' | 'riskAmount' | 'rMultiple' | 'riskIsEstimated'> & {
   riskAmount?: number | null;
@@ -323,6 +341,8 @@ interface TradeState {
   importTrades: (accountId: string, items: NewTradeInput[]) => Promise<ImportTradesResult>;
   updateTrade: (id: string, updates: TradeUpdateInput) => Promise<void>;
   deleteTrade: (id: string) => Promise<void>;
+  bulkUpdateTrades: (ids: readonly string[], patch: BulkUpdateTradesPatch) => Promise<BulkUpdateTradesResult>;
+  bulkDeleteTrades: (ids: readonly string[]) => Promise<BulkDeleteTradesResult>;
 }
 
 /** P6 gate: the full history of `accountId` is loaded (totals / AI Coach / simulator / rename count are exact). */
@@ -933,5 +953,294 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       ? (tradeToDelete.screenshotPath ?? null)
       : null;
     if (storagePath) await removeScreenshotsOrQueue(useAuthStore.getState().user?.id, [storagePath]);
+  },
+
+  bulkUpdateTrades: async (ids, patch) => {
+    const empty: BulkUpdateTradesResult = {
+      updatedCount: 0,
+      skippedLockedCount: 0,
+      errorCount: 0,
+    };
+    const user = useAuthStore.getState().user;
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+    const hasMistake = patch.mistake !== undefined;
+    const hasEmotion = patch.emotion !== undefined;
+    const hasRisk = 'riskAmount' in patch && patch.riskAmount !== undefined;
+    if (!user || uniqueIds.length === 0 || (!hasMistake && !hasEmotion && !hasRisk)) {
+      return empty;
+    }
+
+    const tradeMap = new Map(get().trades.map(t => [t.id, t]));
+    const targets = uniqueIds.map(id => tradeMap.get(id)).filter((t): t is Trade => t !== undefined);
+    if (targets.length === 0) return empty;
+
+    const accounts = useAccountStore.getState().accounts;
+    const accountById = new Map(accounts.map(a => [a.id, a]));
+    const enforcedAccountIds = Array.from(
+      new Set(
+        targets
+          .map(t => t.accountId)
+          .filter(accId => {
+            const acc = accountById.get(accId);
+            return !!acc && effectiveLimit(acc.rules, acc.initialBalance) !== null;
+          }),
+      ),
+    );
+    const now = new Date();
+    const hardStopTrades = enforcedAccountIds.length > 0 ? await loadHardStopTrades(enforcedAccountIds, now) : null;
+    const prefs = hardStopPrefs();
+
+    const normalizedRisk = hasRisk
+      ? (patch.riskAmount != null && Number.isFinite(patch.riskAmount) && patch.riskAmount > 0 ? patch.riskAmount : null)
+      : undefined;
+
+    let skippedLockedCount = 0;
+    const allowedTargets: Trade[] = [];
+    for (const trade of targets) {
+      const account = accountById.get(trade.accountId);
+      if (account && effectiveLimit(account.rules, account.initialBalance) !== null && hardStopTrades !== null) {
+        const after: Record<string, unknown> = {};
+        if (hasMistake) after.mistake = patch.mistake;
+        if (hasEmotion) after.emotion = patch.emotion;
+        if (hasRisk) {
+          after.riskAmount = normalizedRisk ?? null;
+          after.rMultiple = storedRMultiple(trade.pnl, normalizedRisk ?? null);
+          after.riskIsEstimated = false;
+        }
+        const decision = assertMutationAllowed({
+          op: 'update',
+          accountId: trade.accountId,
+          account,
+          before: trade,
+          after,
+          trades: hardStopTrades,
+          now,
+          ...prefs,
+        });
+        if (!decision.allowed) {
+          skippedLockedCount += 1;
+          continue;
+        }
+      }
+      allowedTargets.push(trade);
+    }
+
+    let errorCount = 0;
+    const updatedStateById = new Map<string, Partial<Trade>>();
+
+    if (allowedTargets.length > 0) {
+      if (!hasRisk) {
+        const dbPayload: Record<string, unknown> = {};
+        if (hasMistake) dbPayload.mistake = patch.mistake;
+        if (hasEmotion) dbPayload.emotion = patch.emotion;
+
+        const statePatch: Partial<Trade> = {};
+        if (hasMistake) statePatch.mistake = patch.mistake;
+        if (hasEmotion) statePatch.emotion = patch.emotion;
+
+        for (let i = 0; i < allowedTargets.length; i += IMPORT_CHUNK_SIZE) {
+          const chunk = allowedTargets.slice(i, i + IMPORT_CHUNK_SIZE);
+          const chunkIds = chunk.map(t => t.id);
+          const { error } = await supabase
+            .from('trades')
+            .update(dbPayload)
+            .in('id', chunkIds);
+
+          if (!error) {
+            for (const t of chunk) updatedStateById.set(t.id, statePatch);
+            continue;
+          }
+
+          if (toServerHardStopError(error)) {
+            for (const t of chunk) {
+              const rowRes = await supabase
+                .from('trades')
+                .update(dbPayload)
+                .eq('id', t.id);
+              if (!rowRes.error) {
+                updatedStateById.set(t.id, statePatch);
+              } else if (toServerHardStopError(rowRes.error)) {
+                skippedLockedCount += 1;
+              } else {
+                console.error('Error updating trade in bulk:', rowRes.error.code, rowRes.error.message);
+                errorCount += 1;
+              }
+            }
+          } else {
+            console.error('Error bulk updating trades:', error.code, error.message);
+            errorCount += chunk.length;
+          }
+        }
+      } else {
+        const nextRisk = normalizedRisk ?? null;
+        const CONCURRENCY = 10;
+        for (let i = 0; i < allowedTargets.length; i += CONCURRENCY) {
+          const slice = allowedTargets.slice(i, i + CONCURRENCY);
+          await Promise.all(
+            slice.map(async (trade) => {
+              const nextR = storedRMultiple(trade.pnl, nextRisk);
+              const rowPayload: Record<string, unknown> = {
+                risk_amount: nextRisk,
+                r_multiple: nextR,
+                risk_is_estimated: false,
+              };
+              if (hasMistake) rowPayload.mistake = patch.mistake;
+              if (hasEmotion) rowPayload.emotion = patch.emotion;
+
+              const { error } = await supabase
+                .from('trades')
+                .update(rowPayload)
+                .eq('id', trade.id);
+
+              if (!error) {
+                const statePatch: Partial<Trade> = {
+                  riskAmount: nextRisk,
+                  rMultiple: nextR,
+                  riskIsEstimated: false,
+                };
+                if (hasMistake) statePatch.mistake = patch.mistake;
+                if (hasEmotion) statePatch.emotion = patch.emotion;
+                updatedStateById.set(trade.id, statePatch);
+              } else if (toServerHardStopError(error)) {
+                skippedLockedCount += 1;
+              } else {
+                console.error('Error updating trade risk in bulk:', error.code, error.message);
+                errorCount += 1;
+              }
+            }),
+          );
+        }
+      }
+    }
+
+    if (updatedStateById.size > 0) {
+      set(state => ({
+        trades: state.trades.map(t => {
+          const next = updatedStateById.get(t.id);
+          return next ? { ...t, ...next } : t;
+        }),
+      }));
+    }
+
+    return {
+      updatedCount: updatedStateById.size,
+      skippedLockedCount,
+      errorCount,
+    };
+  },
+
+  bulkDeleteTrades: async (ids) => {
+    const empty: BulkDeleteTradesResult = {
+      deletedCount: 0,
+      skippedLockedCount: 0,
+      errorCount: 0,
+    };
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+    if (uniqueIds.length === 0) return empty;
+
+    const tradeMap = new Map(get().trades.map(t => [t.id, t]));
+    const targets = uniqueIds.map(id => tradeMap.get(id)).filter((t): t is Trade => t !== undefined);
+    if (targets.length === 0) return empty;
+
+    const accounts = useAccountStore.getState().accounts;
+    const accountById = new Map(accounts.map(a => [a.id, a]));
+    const enforcedAccountIds = Array.from(
+      new Set(
+        targets
+          .map(t => t.accountId)
+          .filter(accId => {
+            const acc = accountById.get(accId);
+            return !!acc && effectiveLimit(acc.rules, acc.initialBalance) !== null;
+          }),
+      ),
+    );
+    const now = new Date();
+    const hardStopTrades = enforcedAccountIds.length > 0 ? await loadHardStopTrades(enforcedAccountIds, now) : null;
+    const prefs = hardStopPrefs();
+
+    let skippedLockedCount = 0;
+    const allowedTargets: Trade[] = [];
+    for (const trade of targets) {
+      const account = accountById.get(trade.accountId);
+      if (account && effectiveLimit(account.rules, account.initialBalance) !== null && hardStopTrades !== null) {
+        const decision = assertMutationAllowed({
+          op: 'delete',
+          accountId: trade.accountId,
+          account,
+          before: trade,
+          after: undefined,
+          trades: hardStopTrades,
+          now,
+          ...prefs,
+        });
+        if (!decision.allowed) {
+          skippedLockedCount += 1;
+          continue;
+        }
+      }
+      allowedTargets.push(trade);
+    }
+
+    if (allowedTargets.length === 0) {
+      return { deletedCount: 0, skippedLockedCount, errorCount: 0 };
+    }
+
+    let errorCount = 0;
+    const deletedIds = new Set<string>();
+    const deletedScreenshots: string[] = [];
+
+    for (let i = 0; i < allowedTargets.length; i += IMPORT_CHUNK_SIZE) {
+      const chunk = allowedTargets.slice(i, i + IMPORT_CHUNK_SIZE);
+      const chunkIds = chunk.map(t => t.id);
+      const { error } = await supabase
+        .from('trades')
+        .delete()
+        .in('id', chunkIds);
+
+      if (!error) {
+        for (const t of chunk) {
+          deletedIds.add(t.id);
+          if (t.screenshotPath) deletedScreenshots.push(t.screenshotPath);
+        }
+        continue;
+      }
+
+      if (toServerHardStopError(error)) {
+        for (const t of chunk) {
+          const rowRes = await supabase
+            .from('trades')
+            .delete()
+            .eq('id', t.id);
+          if (!rowRes.error) {
+            deletedIds.add(t.id);
+            if (t.screenshotPath) deletedScreenshots.push(t.screenshotPath);
+          } else if (toServerHardStopError(rowRes.error)) {
+            skippedLockedCount += 1;
+          } else {
+            console.error('Error deleting trade in bulk:', rowRes.error);
+            errorCount += 1;
+          }
+        }
+      } else {
+        console.error('Error bulk deleting trades:', error);
+        errorCount += chunk.length;
+      }
+    }
+
+    if (deletedIds.size > 0) {
+      set(state => ({
+        trades: state.trades.filter(t => !deletedIds.has(t.id)),
+      }));
+      // Storage GC: remove screenshots ONLY AFTER the DB delete succeeded for those rows.
+      if (deletedScreenshots.length > 0) {
+        await removeScreenshotsOrQueue(useAuthStore.getState().user?.id, deletedScreenshots);
+      }
+    }
+
+    return {
+      deletedCount: deletedIds.size,
+      skippedLockedCount,
+      errorCount,
+    };
   }
 }));

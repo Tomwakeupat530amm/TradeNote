@@ -3,12 +3,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/routing";
-import { useTradeStore, Trade, HardStopError } from "@/store/useTradeStore";
+import { useTradeStore, Trade, HardStopError, type BulkUpdateTradesPatch } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { accountResetOverride } from "@/lib/propRisk";
 import { isTradingDayInTimeframe, type TimeframeFilter } from "@/lib/analyticsMath";
 import { UNRATED } from "@/lib/psychology";
+import { hasConfiguredAccountRisk, suggestedRiskInput, toPositiveNumber } from "@/lib/risk";
 import { useAccountStore } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { detectSession, getSessionBadgeColor, TradingSession } from "@/lib/sessionUtils";
@@ -21,7 +22,7 @@ import { ImportTradesModal } from "@/components/ImportTradesModal";
 import { exportTradesToCsv } from "@/lib/csvImport";
 import { Button, Modal } from "@/components/ui";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
-import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, RotateCcw, AlertTriangle, Lock, Edit3, Image as ImageIcon, FileText, Upload, Download } from "lucide-react";
+import { PlusCircle, Trash2, AlignJustify, ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, RotateCcw, AlertTriangle, Lock, Edit3, Image as ImageIcon, FileText, Upload, Download, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -35,10 +36,12 @@ import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 import { useFormat } from "@/lib/useFormat";
 
 const SESSIONS: TradingSession[] = ["Asian", "London", "London-NY Overlap", "New York"];
+const DEFAULT_MISTAKES = ["None", "Moved SL", "Early Entry", "Late Entry", "Overleveraged", "Forced Trade", "Chasing", "Early Exit"];
+const DEFAULT_EMOTIONS = ["Calm", "FOMO", "Greedy", "Fearful", "Revenge", "Confident", "Hesitant"];
 
 function JournalContent() {
   const { accounts, activeAccountId } = useAccountStore();
-  const { trades, deleteTrade } = useTradeStore();
+  const { trades, deleteTrade, bulkUpdateTrades, bulkDeleteTrades } = useTradeStore();
   const tradesLoading = useTradeStore(s => s.isLoading);
   const { preferences, fetchPreferences } = usePreferenceStore();
   const fmt = useFormat();
@@ -57,6 +60,13 @@ function JournalContent() {
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set());
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   useFormOverlayRegistration("journal-delete", pendingDelete !== null);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [bulkRiskInput, setBulkRiskInput] = useState("");
+  const [isBulkWorking, setIsBulkWorking] = useState(false);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const cancelBulkDeleteRef = useRef<HTMLButtonElement>(null);
+  const headerCheckboxRef = useRef<HTMLInputElement>(null);
+  useFormOverlayRegistration("journal-bulk-delete", pendingBulkDelete);
   const [initialTradeData, setInitialTradeData] = useState<Partial<Trade> | undefined>(undefined);
 
   const t = useTranslations("Journal");
@@ -90,6 +100,35 @@ function JournalContent() {
     }
     return Array.from(set).sort();
   }, [trades, activeAccountId, preferences?.mistakeTags]);
+
+  const bulkMistakeOptions = useMemo(() => {
+    const seen = new Set<string>(["None", UNRATED]);
+    const rest: string[] = [];
+    for (const m of [...DEFAULT_MISTAKES, ...availableMistakes]) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      rest.push(m);
+    }
+    return ["None", UNRATED, ...rest];
+  }, [availableMistakes]);
+
+  const bulkEmotionOptions = useMemo(() => {
+    const seen = new Set<string>([UNRATED]);
+    const rest: string[] = [];
+    for (const em of [
+      ...DEFAULT_EMOTIONS,
+      ...(preferences?.psychologyTags ?? []),
+      ...trades.filter(tr => tr.accountId === activeAccountId).map(tr => tr.emotion),
+    ]) {
+      if (!em || seen.has(em)) continue;
+      seen.add(em);
+      rest.push(em);
+    }
+    return [UNRATED, ...rest];
+  }, [trades, activeAccountId, preferences?.psychologyTags]);
+
+  const hasAccount1R = hasConfiguredAccountRisk(activeAccount);
+  const account1RInput = useMemo(() => (hasAccount1R ? suggestedRiskInput(activeAccount) : ""), [hasAccount1R, activeAccount]);
   const selectedTrade: Trade | null = selectedTradeId
     ? trades.find(t => t.id === selectedTradeId) ?? null
     : null;
@@ -148,6 +187,133 @@ function JournalContent() {
     setPrevFilterKey(filterKey);
     setCurrentPage(1);
   }
+
+  // Clear selection on account switch; automatically prune against filteredTrades otherwise.
+  const [prevSelectedAccountId, setPrevSelectedAccountId] = useState(activeAccountId);
+  if (activeAccountId !== prevSelectedAccountId) {
+    setPrevSelectedAccountId(activeAccountId);
+    if (selectedIds.size > 0) setSelectedIds(new Set());
+  }
+
+  const filteredIdSet = useMemo(() => new Set(filteredTrades.map(tr => tr.id)), [filteredTrades]);
+  const effectiveSelectedIds = useMemo(() => {
+    if (selectedIds.size === 0) return selectedIds;
+    let changed = false;
+    for (const id of selectedIds) {
+      if (!filteredIdSet.has(id)) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return selectedIds;
+    const pruned = new Set<string>();
+    for (const id of selectedIds) {
+      if (filteredIdSet.has(id)) pruned.add(id);
+    }
+    return pruned;
+  }, [selectedIds, filteredIdSet]);
+
+  const allFilteredSelected = filteredTrades.length > 0 && effectiveSelectedIds.size === filteredTrades.length;
+  const someFilteredSelected = effectiveSelectedIds.size > 0 && effectiveSelectedIds.size < filteredTrades.length;
+  const selectedLockedCount = useMemo(
+    () => filteredTrades.filter(tr => effectiveSelectedIds.has(tr.id) && hardStop.isLockedDay(tr.date)).length,
+    [filteredTrades, effectiveSelectedIds, hardStop],
+  );
+
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = someFilteredSelected;
+    }
+  }, [someFilteredSelected]);
+
+  const toggleSelectAllFiltered = useCallback(() => {
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredTrades.map(tr => tr.id)));
+    }
+  }, [allFilteredSelected, filteredTrades]);
+
+  const toggleSelectTrade = useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set<string>();
+      for (const existing of prev) {
+        if (filteredIdSet.has(existing)) next.add(existing);
+      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, [filteredIdSet]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    setBulkRiskInput("");
+  }, []);
+
+  const handleBulkUpdate = useCallback(async (patch: BulkUpdateTradesPatch) => {
+    const ids = Array.from(effectiveSelectedIds);
+    if (ids.length === 0 || isBulkWorking) return;
+    setIsBulkWorking(true);
+    try {
+      const res = await bulkUpdateTrades(ids, patch);
+      if (res.updatedCount > 0 && res.skippedLockedCount > 0) {
+        toast.warning(t('bulk_update_partial', { updated: res.updatedCount, skipped: res.skippedLockedCount }));
+      } else if (res.updatedCount > 0 && res.errorCount > 0) {
+        toast.warning(t('bulk_update_partial_error', { updated: res.updatedCount, errors: res.errorCount }));
+      } else if (res.updatedCount > 0) {
+        toast.success(t('bulk_update_success', { count: res.updatedCount }));
+      } else if (res.skippedLockedCount > 0) {
+        toast.error(t('bulk_update_all_locked', { skipped: res.skippedLockedCount }));
+      } else if (res.errorCount > 0) {
+        toast.error(t('bulk_update_failed'));
+      }
+      if ('riskAmount' in patch && res.updatedCount > 0) {
+        setBulkRiskInput("");
+      }
+    } catch {
+      toast.error(t('bulk_update_failed'));
+    } finally {
+      setIsBulkWorking(false);
+    }
+  }, [effectiveSelectedIds, isBulkWorking, bulkUpdateTrades, t]);
+
+  const handleBulkRiskApply = useCallback(async () => {
+    const parsed = toPositiveNumber(bulkRiskInput);
+    if (parsed === null) {
+      toast.warning(tRisk("invalidInput"));
+      return;
+    }
+    await handleBulkUpdate({ riskAmount: parsed });
+  }, [bulkRiskInput, handleBulkUpdate, tRisk]);
+
+  const handleBulkDeleteConfirm = useCallback(async () => {
+    const ids = Array.from(effectiveSelectedIds);
+    setPendingBulkDelete(false);
+    if (ids.length === 0 || isBulkWorking) return;
+    setIsBulkWorking(true);
+    try {
+      const res = await bulkDeleteTrades(ids);
+      if (res.deletedCount > 0 && res.skippedLockedCount > 0) {
+        toast.warning(t('bulk_delete_partial', { deleted: res.deletedCount, skipped: res.skippedLockedCount }));
+      } else if (res.deletedCount > 0 && res.errorCount > 0) {
+        toast.warning(t('bulk_delete_partial_error', { deleted: res.deletedCount, errors: res.errorCount }));
+      } else if (res.deletedCount > 0) {
+        toast.success(t('bulk_delete_success', { count: res.deletedCount }));
+      } else if (res.skippedLockedCount > 0) {
+        toast.error(t('bulk_delete_all_locked', { skipped: res.skippedLockedCount }));
+      } else if (res.errorCount > 0) {
+        toast.error(t('bulk_delete_failed'));
+      }
+      if (res.deletedCount > 0) {
+        setSelectedIds(new Set());
+      }
+    } catch {
+      toast.error(t('bulk_delete_failed'));
+    } finally {
+      setIsBulkWorking(false);
+    }
+  }, [effectiveSelectedIds, isBulkWorking, bulkDeleteTrades, t]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTrades.length / pageSize));
   if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -549,22 +715,168 @@ function JournalContent() {
                 resetOverride={resetOverride}
               />
             ) : (
-              /* Compact 4-column table; scrolls horizontally on small screens */
+              /* Compact table with optional bulk actions; scrolls horizontally on small screens */
               <>
+                {effectiveSelectedIds.size > 0 && (
+                  <div
+                    data-testid="journal-bulk-toolbar"
+                    className="bg-gray-900/90 border border-blue-500/30 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 shadow-md"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        data-testid="journal-bulk-count"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-blue-500/15 border border-blue-500/30 px-2 py-1 text-xs font-semibold text-blue-300 tabular-nums"
+                      >
+                        {isBulkWorking && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {isBulkWorking ? t('bulk_working') : t('bulk_selected_count', { count: effectiveSelectedIds.size })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={clearSelection}
+                        disabled={isBulkWorking}
+                        data-testid="journal-bulk-clear"
+                        className="px-2 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors disabled:opacity-40 cursor-pointer"
+                      >
+                        {t('bulk_clear')}
+                      </button>
+                    </div>
+
+                    <div className="h-4 w-px bg-white/10 hidden sm:block" />
+
+                    {/* Bulk Mistake */}
+                    <div className="relative">
+                      <select
+                        aria-label={t('bulk_set_mistake')}
+                        data-testid="journal-bulk-mistake-select"
+                        value=""
+                        disabled={isBulkWorking}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val) void handleBulkUpdate({ mistake: val });
+                        }}
+                        className="bg-gray-950 border border-white/10 rounded-lg px-2.5 py-1.5 pr-7 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer disabled:opacity-40"
+                      >
+                        <option value="">{t('bulk_set_mistake')}</option>
+                        {bulkMistakeOptions.map((m) => (
+                          <option key={m} value={m}>{tTag(m)}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+
+                    {/* Bulk Emotion */}
+                    <div className="relative">
+                      <select
+                        aria-label={t('bulk_set_emotion')}
+                        data-testid="journal-bulk-emotion-select"
+                        value=""
+                        disabled={isBulkWorking}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val) void handleBulkUpdate({ emotion: val });
+                        }}
+                        className="bg-gray-950 border border-white/10 rounded-lg px-2.5 py-1.5 pr-7 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer disabled:opacity-40"
+                      >
+                        <option value="">{t('bulk_set_emotion')}</option>
+                        {bulkEmotionOptions.map((em) => (
+                          <option key={em} value={em}>{tTag(em)}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+
+                    {/* Bulk Risk ($) */}
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        inputMode="decimal"
+                        value={bulkRiskInput}
+                        disabled={isBulkWorking}
+                        onChange={(e) => setBulkRiskInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleBulkRiskApply();
+                          }
+                        }}
+                        placeholder={t('bulk_risk_placeholder')}
+                        aria-label={t('bulk_risk_aria')}
+                        data-testid="journal-bulk-risk-input"
+                        className="w-24 bg-gray-950 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40 tabular-nums"
+                      />
+                      {hasAccount1R && account1RInput && (
+                        <button
+                          type="button"
+                          disabled={isBulkWorking}
+                          data-testid="journal-bulk-risk-1r"
+                          onClick={() => setBulkRiskInput(account1RInput)}
+                          className="px-2 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-mono font-semibold text-emerald-300 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
+                          {t('bulk_risk_1r_chip', { amount: fmt.money(Number(account1RInput), { decimals: 0 }) })}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBulkWorking || bulkRiskInput.trim() === ""}
+                        data-testid="journal-bulk-risk-apply"
+                        onClick={() => void handleBulkRiskApply()}
+                        className="px-2.5 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-xs font-semibold text-blue-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        {t('bulk_risk_apply')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBulkWorking}
+                        data-testid="journal-bulk-risk-clear"
+                        onClick={() => void handleBulkUpdate({ riskAmount: null })}
+                        className="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition-colors disabled:opacity-40 cursor-pointer"
+                      >
+                        {t('bulk_risk_clear')}
+                      </button>
+                    </div>
+
+                    {/* Bulk Delete */}
+                    <button
+                      type="button"
+                      onClick={() => setPendingBulkDelete(true)}
+                      disabled={isBulkWorking}
+                      data-testid="journal-bulk-delete-btn"
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 px-2.5 py-1.5 text-xs font-semibold text-rose-300 transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {t('bulk_delete_btn', { count: effectiveSelectedIds.size })}
+                    </button>
+                  </div>
+                )}
+
                 <div className="bg-gray-900/40 backdrop-blur-md rounded-2xl border border-white/5 overflow-x-auto shadow-2xl">
                   <table className="table-fixed w-full min-w-[640px] divide-y divide-white/5">
                     <thead className="bg-gray-950/90 backdrop-blur-xl sticky top-0 z-20 shadow-md">
                       <tr>
-                        <th scope="col" className="w-[16%] py-3 pl-5 pr-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_time_session')}</th>
-                        <th scope="col" className="w-[32%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_asset')}</th>
+                        <th scope="col" className="w-[5%] py-3 pl-4 pr-1 text-left">
+                          <input
+                            ref={headerCheckboxRef}
+                            type="checkbox"
+                            checked={allFilteredSelected}
+                            onChange={toggleSelectAllFiltered}
+                            aria-label={allFilteredSelected ? t('bulk_deselect_all') : t('bulk_select_all')}
+                            data-testid="journal-select-all"
+                            className="h-4 w-4 rounded border-white/20 bg-white/5 text-blue-500 focus:ring-blue-500 focus:ring-offset-0 cursor-pointer accent-blue-500"
+                          />
+                        </th>
+                        <th scope="col" className="w-[15%] py-3 pl-2 pr-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_time_session')}</th>
+                        <th scope="col" className="w-[30%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_asset')}</th>
                         <th scope="col" className="w-[20%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_result_pnl_r')}</th>
-                        <th scope="col" className="w-[32%] py-3 pl-3 pr-5 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_discipline_tags')}</th>
+                        <th scope="col" className="w-[30%] py-3 pl-3 pr-5 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_discipline_tags')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 bg-transparent">
                       <AnimatePresence>
                         {paginatedTrades.map((trade) => {
                           const isBreakEven = trade.result === "Break Even" || trade.pnl === 0;
+                          const isSelected = effectiveSelectedIds.has(trade.id);
                           return (
                           <motion.tr 
                             key={trade.id}
@@ -572,10 +884,29 @@ function JournalContent() {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, x: -20 }}
                             onClick={() => setSelectedTradeId(trade.id)}
-                            className="border-b border-white/[0.06] hover:bg-white/[0.04] transition-colors group cursor-pointer"
+                            className={clsx(
+                              "border-b border-white/[0.06] hover:bg-white/[0.04] transition-colors group cursor-pointer",
+                              isSelected && "bg-blue-500/[0.08]"
+                            )}
                           >
-                          {/* 1. Thời Gian & Phiên (16%) */}
-                          <td className="py-3 pl-5 pr-2 text-sm">
+                          {/* 0. Multi-select Checkbox */}
+                          <td
+                            className="py-3 pl-4 pr-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectTrade(trade.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label={t('bulk_select_trade', { asset: trade.asset })}
+                              data-testid={`journal-select-row-${trade.id}`}
+                              className="h-4 w-4 rounded border-white/20 bg-white/5 text-blue-500 focus:ring-blue-500 focus:ring-offset-0 cursor-pointer accent-blue-500"
+                            />
+                          </td>
+
+                          {/* 1. Thời Gian & Phiên (15%) */}
+                          <td className="py-3 pl-2 pr-2 text-sm">
                             <div className="flex flex-col gap-1">
                               <span className="text-xs font-semibold text-gray-300">
                                 {format(new Date(trade.date), "dd/MM HH:mm")}
@@ -785,6 +1116,34 @@ function JournalContent() {
       <ImportTradesModal
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
+      />
+
+      <Modal
+        open={pendingBulkDelete}
+        onClose={() => setPendingBulkDelete(false)}
+        role="alertdialog"
+        size="sm"
+        initialFocusRef={cancelBulkDeleteRef}
+        title={t('bulk_delete_confirm_title', { count: effectiveSelectedIds.size })}
+        description={
+          selectedLockedCount > 0
+            ? `${t('bulk_delete_confirm_desc')} ${t('bulk_delete_confirm_locked_note', { locked: selectedLockedCount })}`
+            : t('bulk_delete_confirm_desc')
+        }
+        footer={
+          <>
+            <Button ref={cancelBulkDeleteRef} onClick={() => setPendingBulkDelete(false)}>
+              {tCommon('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="journal-bulk-delete-confirm"
+              onClick={() => void handleBulkDeleteConfirm()}
+            >
+              {tCommon('delete')}
+            </Button>
+          </>
+        }
       />
 
       <Modal
