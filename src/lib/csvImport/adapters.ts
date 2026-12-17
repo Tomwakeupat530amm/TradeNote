@@ -9,6 +9,7 @@ export type CsvAdapterId =
   | "tradovate"
   | "rithmic"
   | "mt5"
+  | "better_vest"
   | "vest_fills"
   | "generic";
 
@@ -17,6 +18,7 @@ export const CSV_ADAPTER_IDS: readonly CsvAdapterId[] = [
   "tradovate",
   "rithmic",
   "mt5",
+  "better_vest",
   "vest_fills",
   "generic",
 ] as const;
@@ -65,9 +67,13 @@ function round2(n: number): number {
   return Object.is(r, -0) ? 0 : r;
 }
 
-function roundQty(n: number): number {
+function round6(n: number): number {
   const r = Math.round(n * 1e6) / 1e6;
   return Object.is(r, -0) ? 0 : r;
+}
+
+function roundQty(n: number): number {
+  return round6(n);
 }
 
 /** Normalize header key to lowercase alphanumeric only for tolerant matching. */
@@ -219,6 +225,100 @@ export function parseBrokerDate(raw: string | undefined): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+const TZ_PARTS_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function getTzPartsFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = TZ_PARTS_CACHE.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    TZ_PARTS_CACHE.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+/** Returns (wall-clock interpreted as UTC) - (actual UTC epoch ms) for an instant in `timeZone`. */
+function getTimeZoneOffsetMs(epochMs: number, timeZone: string): number {
+  const parts = getTzPartsFormatter(timeZone).formatToParts(new Date(epochMs));
+  let year = 0;
+  let month = 1;
+  let day = 1;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const part of parts) {
+    if (part.type === "year") year = Number(part.value);
+    else if (part.type === "month") month = Number(part.value);
+    else if (part.type === "day") day = Number(part.value);
+    else if (part.type === "hour") hour = Number(part.value) % 24;
+    else if (part.type === "minute") minute = Number(part.value);
+    else if (part.type === "second") second = Number(part.value);
+  }
+  const asUtcSecMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const actualSecMs = Math.floor(epochMs / 1000) * 1000;
+  return asUtcSecMs - actualSecMs;
+}
+
+/**
+ * Parses a naive wall-clock timestamp in a specific IANA timezone (e.g. `America/New_York`)
+ * into an ISO-8601 UTC string, respecting EST/EDT and DST boundaries.
+ * Strings with an explicit timezone (`Z` or `±HH:MM`) are parsed directly.
+ */
+export function parseDateInTimeZone(raw: string | undefined, timeZone: string): string | null {
+  if (!raw) return null;
+  const text = raw.trim();
+  if (!text) return null;
+
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+    const d = new Date(text);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  const isoMatch =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?$/.exec(text);
+  if (!isoMatch) return null;
+
+  const year = Number(isoMatch[1]);
+  const month = Number(isoMatch[2]);
+  const day = Number(isoMatch[3]);
+  const hour = Number(isoMatch[4] ?? "0");
+  const minute = Number(isoMatch[5] ?? "0");
+  const second = Number(isoMatch[6] ?? "0");
+  const ms = isoMatch[7] ? Number(isoMatch[7].padEnd(3, "0").slice(0, 3)) : 0;
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+  const calCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calCheck.getUTCFullYear() !== year ||
+    calCheck.getUTCMonth() !== month - 1 ||
+    calCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  try {
+    const targetWallMs = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+    const offset1 = getTimeZoneOffsetMs(targetWallMs, timeZone);
+    const candidate1 = targetWallMs - offset1;
+    const offset2 = getTimeZoneOffsetMs(candidate1, timeZone);
+    const utcMs = targetWallMs - offset2;
+    const result = new Date(utcMs);
+    return Number.isNaN(result.getTime()) ? null : result.toISOString();
+  } catch {
+    return null;
+  }
+}
+
 export function parseBrokerSide(raw: string | undefined): TradeSide | null {
   if (!raw) return null;
   const s = raw.trim().toLowerCase();
@@ -266,11 +366,16 @@ export function buildExternalId(
   return `${prefix}:${fnv1aHex(`${baseKey}#${count}`)}`;
 }
 
-function resolveRisk(csvRiskRaw: string, fallbackRiskAmount: number | null | undefined): number | null {
+function resolveRisk(
+  csvRiskRaw: string,
+  fallbackRiskAmount: number | null | undefined,
+  precision: 2 | 6 = 2,
+): number | null {
+  const roundMoney = precision === 6 ? round6 : round2;
   const parsed = parseBrokerNumber(csvRiskRaw);
-  if (parsed !== null && parsed > 0) return round2(parsed);
+  if (parsed !== null && parsed > 0) return roundMoney(parsed);
   if (fallbackRiskAmount != null && Number.isFinite(fallbackRiskAmount) && fallbackRiskAmount > 0) {
-    return round2(fallbackRiskAmount);
+    return roundMoney(fallbackRiskAmount);
   }
   return null;
 }
@@ -288,11 +393,13 @@ function finalizeTrade(params: {
   riskAmount: number | null;
   notes: string;
   externalId: string;
+  precision?: 2 | 6;
 }): NewTradeInput {
-  const netPnl = round2(params.pnl);
-  const fee = round2(Math.max(0, params.fee));
-  const funding = round2(params.funding);
-  const grossPnl = params.grossPnl != null ? round2(params.grossPnl) : null;
+  const roundMoney = params.precision === 6 ? round6 : round2;
+  const netPnl = roundMoney(params.pnl);
+  const fee = roundMoney(Math.max(0, params.fee));
+  const funding = roundMoney(params.funding);
+  const grossPnl = params.grossPnl != null ? roundMoney(params.grossPnl) : null;
   const lotSize = params.lotSize > 0 ? roundQty(params.lotSize) : 1;
 
   return {
@@ -355,7 +462,18 @@ export function detectCsvAdapter(headers: readonly string[]): CsvAdapterId {
     return "rithmic";
   }
 
-  // 5. Vest Markets raw fills
+  // 5. Better Vest closed-trades CSV (must precede raw vest_fills and generic)
+  if (
+    (has("close_time_utc", "close_time_et") &&
+      has("trade_id") &&
+      has("net", "gross") &&
+      has("display", "symbol")) ||
+    (has("vest_day") && has("entry_price") && has("exit_price") && has("trade_id"))
+  ) {
+    return "better_vest";
+  }
+
+  // 6. Vest Markets raw fills
   if (
     has("symbol", "market") &&
     has("side") &&
@@ -381,16 +499,37 @@ export function inferGenericMapping(headers: readonly string[]): Partial<Generic
   };
 
   return {
-    date: find("Date", "Close Time", "Exit Time", "ExitedAt", "Time", "Timestamp", "CreatedAt"),
-    asset: find("Asset", "Symbol", "Instrument", "Contract", "ContractName", "Market", "Item", "Ticker"),
+    date: find(
+      "close_time_utc",
+      "Close Time UTC",
+      "close_time_et",
+      "Date",
+      "Close Time",
+      "Exit Time",
+      "ExitedAt",
+      "Time",
+      "Timestamp",
+      "CreatedAt",
+    ),
+    asset: find(
+      "Asset",
+      "Symbol",
+      "Instrument",
+      "Contract",
+      "ContractName",
+      "Market",
+      "Item",
+      "Ticker",
+      "display",
+    ),
     netPnl: find("Net PnL", "Net Profit", "PnL", "P&L", "Profit", "Realized PnL", "Realized P&L", "Net"),
     grossPnl: find("Gross PnL", "Gross Profit", "Gross"),
     side: find("Side", "Direction", "Type", "Market pos.", "B/S", "Action"),
     lotSize: find("Lot Size", "Lots", "Qty", "Quantity", "Size", "Volume", "Contracts"),
     fee: find("Fee", "Fees", "Commission", "Commissions"),
     funding: find("Funding", "Swap", "Funding Fee"),
-    riskAmount: find("Risk ($)", "Risk Amount", "Risk", "Initial Risk"),
-    notes: find("Notes", "Comment", "Comments", "Memo"),
+    riskAmount: find("Risk ($)", "Risk Amount", "risk_usd", "Risk USD", "Risk", "Initial Risk"),
+    notes: find("Notes", "note", "Note", "Comment", "Comments", "Memo"),
     externalId: find("External ID", "Trade ID", "Order ID", "Id", "Ticket", "Position", "Deal"),
   };
 }
@@ -693,6 +832,117 @@ function parseMt5(
         riskAmount,
         notes,
         externalId,
+      }),
+    );
+  }
+
+  return { trades, skippedRows };
+}
+
+function formatBetterVestNotes(exitReasonRaw: string, tagsRaw: string, noteRaw: string): string {
+  const exitReason = exitReasonRaw.trim();
+  const note = noteRaw.trim();
+  const cleanedTags = tagsRaw
+    .trim()
+    .replace(/^\[+|\]+$/g, "")
+    .split(/[,;|]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+
+  const base = exitReason && note ? `${exitReason} — ${note}` : exitReason || note;
+  if (cleanedTags.length > 0) {
+    const tagSuffix = `[${cleanedTags.join(", ")}]`;
+    return base ? `${base} ${tagSuffix}` : tagSuffix;
+  }
+  return base;
+}
+
+function parseBetterVest(
+  headers: readonly string[],
+  rows: readonly Record<string, string>[],
+  options: ParseAdapterOptions,
+): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
+  const occ = new Map<string, number>();
+  const trades: NewTradeInput[] = [];
+  let skippedRows = 0;
+
+  for (const row of rows) {
+    // Owner choice: prefer human-friendly `display` (e.g. NAS100-PERP), falling back to raw `symbol`.
+    const asset = pickCell(row, lookup, ["display", "symbol"]);
+    const closeUtcRaw = pickCell(row, lookup, ["close_time_utc", "closeTimeUtc"]);
+    const closeEtRaw = pickCell(row, lookup, ["close_time_et", "closeTimeEt"]);
+    const dateIso =
+      parseBrokerDate(closeUtcRaw) ??
+      parseDateInTimeZone(closeEtRaw, "America/New_York");
+
+    const grossRaw = parseBrokerNumber(pickCell(row, lookup, ["gross", "gross_pnl", "Gross PnL"]));
+    const netRaw = parseBrokerNumber(pickCell(row, lookup, ["net", "net_pnl", "Net PnL"]));
+
+    if (!asset || !dateIso || (grossRaw === null && netRaw === null)) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const fee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["fee", "fees", "commission"])) ?? 0);
+    const funding = parseBrokerNumber(pickCell(row, lookup, ["funding", "funding_fee", "swap"])) ?? 0;
+
+    let grossPnl: number | null;
+    let netPnl: number;
+    if (grossRaw !== null && netRaw !== null) {
+      grossPnl = grossRaw;
+      netPnl = netRaw;
+    } else if (grossRaw !== null) {
+      grossPnl = grossRaw;
+      netPnl = computeNetPnlFromCosts(grossRaw, fee, funding);
+    } else {
+      netPnl = netRaw as number;
+      grossPnl = fee > 0 || funding !== 0 ? round6(netPnl + fee - funding) : null;
+    }
+
+    const side = parseBrokerSide(pickCell(row, lookup, ["side", "direction"]));
+    const lotSize = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["qty", "size", "quantity"])) ?? 1);
+    const riskAmount = resolveRisk(
+      pickCell(row, lookup, ["risk_usd", "riskUsd", "risk", "Risk ($)"]),
+      options.fallbackRiskAmount,
+      6,
+    );
+    const notes = formatBetterVestNotes(
+      pickCell(row, lookup, ["exit_reason", "exitReason"]),
+      pickCell(row, lookup, ["tags"]),
+      pickCell(row, lookup, ["note", "notes"]),
+    );
+    const tradeId = pickCell(row, lookup, ["trade_id", "tradeId", "id"]);
+    const externalId = buildExternalId(
+      "better_vest",
+      tradeId,
+      [
+        dateIso,
+        normalizeAssetSymbol(asset),
+        side,
+        lotSize,
+        round6(netPnl).toFixed(6),
+        round6(fee).toFixed(6),
+        round6(funding).toFixed(6),
+      ],
+      occ,
+    );
+
+    trades.push(
+      finalizeTrade({
+        accountId: options.accountId,
+        asset,
+        date: dateIso,
+        side,
+        lotSize,
+        pnl: netPnl,
+        grossPnl,
+        fee,
+        funding,
+        riskAmount,
+        notes,
+        externalId,
+        precision: 6,
       }),
     );
   }
@@ -1015,7 +1265,8 @@ function parseGeneric(
   return { trades, skippedRows };
 }
 
-function summarizeTotals(trades: readonly NewTradeInput[]) {
+function summarizeTotals(trades: readonly NewTradeInput[], precision: 2 | 6 = 2) {
+  const roundMoney = precision === 6 ? round6 : round2;
   let grossPnl = 0;
   let fee = 0;
   let funding = 0;
@@ -1024,7 +1275,7 @@ function summarizeTotals(trades: readonly NewTradeInput[]) {
   for (const t of trades) {
     const tFee = t.fee ?? 0;
     const tFunding = t.funding ?? 0;
-    const tGross = t.grossPnl ?? round2(t.pnl + tFee - tFunding);
+    const tGross = t.grossPnl ?? roundMoney(t.pnl + tFee - tFunding);
     grossPnl += tGross;
     fee += tFee;
     funding += tFunding;
@@ -1032,10 +1283,10 @@ function summarizeTotals(trades: readonly NewTradeInput[]) {
   }
 
   return {
-    grossPnl: round2(grossPnl),
-    fee: round2(fee),
-    funding: round2(funding),
-    netPnl: round2(netPnl),
+    grossPnl: roundMoney(grossPnl),
+    fee: roundMoney(fee),
+    funding: roundMoney(funding),
+    netPnl: roundMoney(netPnl),
   };
 }
 
@@ -1078,6 +1329,12 @@ export function parseCsvImport(
       skippedRows = res.skippedRows;
       break;
     }
+    case "better_vest": {
+      const res = parseBetterVest(parsed.headers, parsed.rows, options);
+      trades = res.trades;
+      skippedRows = res.skippedRows;
+      break;
+    }
     case "vest_fills": {
       const res = parseVestFills(parsed.headers, parsed.rows, options);
       trades = res.trades;
@@ -1103,6 +1360,6 @@ export function parseCsvImport(
     skippedRows,
     openFillsCount,
     openFillsSymbols,
-    totals: summarizeTotals(trades),
+    totals: summarizeTotals(trades, adapter === "better_vest" ? 6 : 2),
   };
 }

@@ -219,4 +219,71 @@ describe("ImportTradesModal", () => {
     fireEvent.change(screen.getByTestId("csv-adapter-select"), { target: { value: "generic" } });
     expect(screen.getByTestId("csv-generic-mapping")).toBeInTheDocument();
   });
+
+  it("auto-detects Better Vest CSV, previews display asset and accurate 6-decimal totals, preserves null risk, and deduplicates by trade_id", async () => {
+    const existing: Trade = {
+      id: "bv-ex-1",
+      accountId: ACC.id,
+      asset: "NAS100-PERP",
+      lotSize: 0.5,
+      pnl: -6.615663,
+      result: "Loss",
+      setup: "Unrated",
+      confluences: [],
+      emotion: "Unrated",
+      mistake: "Unrated",
+      notes: "Stop Loss",
+      date: "2026-12-16T17:18:46.872Z",
+      riskAmount: 6.125,
+      rMultiple: -1.08,
+      riskIsEstimated: false,
+      externalId: "better_vest:bv-101",
+    };
+    const importSpy = vi.fn(async (_accountId: string, items: NewTradeInput[]) => ({
+      insertedCount: items.length - 1,
+      skippedDuplicateCount: 1,
+      skippedLockedCount: 0,
+      errorCount: 0,
+    }));
+    useTradeStore.setState({ trades: [existing], importTrades: importSpy });
+
+    const onClose = vi.fn();
+    render(<ImportTradesModal isOpen onClose={onClose} />);
+
+    // 3 rows whose exact net sum = -6.615663 + 10.004400 + 10.004400 = +13.393137 -> displays +$13.39
+    // (Whereas per-row round2 would have summed -6.62 + 10.00 + 10.00 = +13.38 — 1 cent drift!)
+    const bvCsv = [
+      "close_time_et,close_time_utc,open_time_et,vest_day,account,account_id,account_plan,symbol,display,side,qty,entry_price,exit_price,points,gross,fee,funding,net,risk_usd,risk_pts,planned_rr,r_multiple,held_seconds,exit_reason,tags,note,trade_id",
+      '2026-12-16 12:18:46,2026-12-16T17:18:46.872Z,2026-12-16 11:59:24,2026-12-16,Eval 01,acct-1,"5K Eval, Silver",NDX-USD-PERP,NAS100-PERP,long,0.5,26277.75,26265.75,-12,-6,0.656794,0.041131,-6.615663,6.125,12.25,2,-1,1162,Stop Loss,,,bv-101',
+      '2026-12-16 11:40:13,2026-12-16T16:40:13.819Z,2026-12-16 11:39:07,2026-12-16,Eval 01,acct-1,"5K Eval, Silver",NDX-USD-PERP,NAS100-PERP,long,0.5,26139,26160.3112,21.3112,10.6556,0.6512,0,10.0044,10.25,20.5,2,1,66,Take Profit,,Clean entry,bv-102',
+      '2026-12-16 11:20:31,2026-12-16T16:20:31.728Z,2026-12-16 11:15:10,2026-12-16,Eval 01,acct-1,"5K Eval, Silver",NDX-USD-PERP,NAS100-PERP,short,0.5,26200,26178.6888,21.3112,10.6556,0.6512,0,10.0044,,,,,320,Self-requested,,,bv-103',
+    ].join("\n");
+
+    fireEvent.change(screen.getByTestId("csv-file-input"), {
+      target: { files: [makeCsvFile("better-vest-sample.csv", bvCsv)] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("csv-file-name")).toHaveTextContent("better-vest-sample.csv");
+    });
+
+    expect(screen.getByTestId("csv-adapter-select")).toHaveValue("better_vest");
+    expect(screen.getByTestId("csv-detected-badge")).toHaveTextContent("adapter_better_vest");
+    expect(screen.getByTestId("csv-stat-ready")).toHaveTextContent("2");
+    expect(screen.getByTestId("csv-stat-duplicates")).toHaveTextContent("1");
+    expect(screen.getAllByText("NAS100-PERP")).toHaveLength(3);
+    // Exact 6-decimal total net (+13.393137) renders as +$13.39 (no cent drift)
+    expect(screen.getByText("+$13.39")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("csv-import-submit"));
+    await waitFor(() => expect(importSpy).toHaveBeenCalledTimes(1));
+
+    const passedItems = importSpy.mock.calls[0][1];
+    expect(passedItems).toHaveLength(3);
+    expect(passedItems[0].pnl).toBe(-6.615663);
+    expect(passedItems[0].riskAmount).toBe(6.125);
+    expect(passedItems[1].notes).toBe("Take Profit — Clean entry");
+    expect(passedItems[2].riskAmount).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

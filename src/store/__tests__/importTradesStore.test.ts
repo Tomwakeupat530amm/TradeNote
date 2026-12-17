@@ -347,4 +347,38 @@ describe("useTradeStore.importTrades", () => {
     expect(mockState.insertedChunks).toHaveLength(2);
     expect("external_id" in mockState.insertedChunks[1][0]).toBe(false);
   });
+
+  it("preserves 6-decimal precision for Better Vest trades without rounding to 2 decimals", async () => {
+    const res = await useTradeStore.getState().importTrades("acc-1", [
+      makeInput({
+        asset: "NAS100-PERP",
+        lotSize: 0.5,
+        pnl: -6.615663,
+        result: "Loss",
+        grossPnl: -6,
+        fee: 0.656794,
+        funding: 0.041131,
+        riskAmount: 6.125,
+        externalId: "better_vest:bv-prec-1",
+      }),
+    ]);
+
+    expect(res.insertedCount).toBe(1);
+    expect(mockState.insertedChunks[0][0]).toMatchObject({
+      pnl: -6.615663,
+      gross_pnl: -6,
+      fee: 0.656794,
+      funding: 0.041131,
+      risk_amount: 6.125,
+      external_id: "better_vest:bv-prec-1",
+    });
+    const stored = useTradeStore.getState().trades.find((t) => t.externalId === "better_vest:bv-prec-1");
+    expect(stored).toMatchObject({
+      pnl: -6.615663,
+      grossPnl: -6,
+      fee: 0.656794,
+      funding: 0.041131,
+      riskAmount: 6.125,
+    });
+  });
 });

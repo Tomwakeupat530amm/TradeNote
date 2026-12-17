@@ -5,6 +5,8 @@ import {
   escapeCsvCell,
   exportTradesToCsv,
   detectCsvAdapter,
+  inferGenericMapping,
+  parseDateInTimeZone,
   parseCsvImport,
 } from "@/lib/csvImport";
 import type { Trade } from "@/store/useTradeStore";
@@ -374,5 +376,199 @@ describe("multi-firm CSV adapters", () => {
     });
     expect(resOptIn.trades[0].riskAmount).toBe(100); // CSV Risk takes precedence
     expect(resOptIn.trades[1].riskAmount).toBe(125); // Opt-in fallback applies only when CSV Risk is blank
+  });
+
+  it("auto-detects and parses Better Vest closed-trades CSV with 6-decimal precision, display asset, clean notes, and trade_id dedup", () => {
+    const header =
+      "close_time_et,close_time_utc,open_time_et,vest_day,account,account_id,account_plan,symbol,display,side,qty,entry_price,exit_price,points,gross,fee,funding,net,risk_usd,risk_pts,planned_rr,r_multiple,held_seconds,exit_reason,tags,note,trade_id";
+
+    expect(detectCsvAdapter(header.split(","))).toBe("better_vest");
+    expect(
+      detectCsvAdapter(["vest_day", "symbol", "side", "qty", "entry_price", "exit_price", "net", "trade_id"]),
+    ).toBe("better_vest");
+    // Raw fills headers still detect vest_fills
+    expect(
+      detectCsvAdapter(["fillId", "symbol", "side", "qty", "price", "fee", "funding", "timestamp"]),
+    ).toBe("vest_fills");
+
+    // 4 anonymized representative rows:
+    // - Row 1: has funding, 6-decimal fee/net, 3-decimal risk_usd, exit_reason only
+    // - Row 2: blank risk_usd -> stays null, IEEE-754 float noise in net, exit_reason + note + tags
+    // - Row 3: empty display -> falls back to symbol, exit_reason + note, no tags
+    // - Row 4: sub-cent values whose per-row round2 sum would drift from exact sum
+    const csv = [
+      header,
+      '2026-12-16 12:18:46,2026-12-16T17:18:46.872Z,2026-12-16 11:59:24,2026-12-16,Eval 01,acct-001,"5K Eval | 10% Goal | 80/20 | Silver, Eval 01",NDX-USD-PERP,NAS100-PERP,long,0.5,26277.75,26265.75,-12,-6,0.656794,0.041131,-6.615663,6.125,12.25,9.63,-0.98,1162.5,Stop Loss,,,bv-trade-001',
+      '2026-12-16 11:33:47,2026-12-16T16:33:47.889Z,2026-12-16 11:31:25,2026-12-16,Eval 01,acct-001,"5K Eval | 10% Goal | 80/20 | Silver, Eval 01",NDX-USD-PERP,NAS100-PERP,long,0.5,26128.25,26128.75,0.5,0.25,0.653214,0,-0.40321399999999996,,,,,142.67,Stop Loss,"NY, A+",Tight trail,bv-trade-002',
+      '2026-12-16 11:20:31,2026-12-16T16:20:31.728Z,2026-12-16 11:15:10,2026-12-16,Eval 01,acct-001,"5K Eval | 10% Goal | 80/20 | Silver, Eval 01",ETH-USD-PERP,,short,1,3200,3180,20,20,0.654045,0,19.345955000000004,10.5,10.5,2.0,1.9,320.84,Take Profit,,Clean rejection,bv-trade-003',
+      '2026-12-16 10:48:07,2026-12-16T15:48:07.453Z,2026-12-16 10:46:31,2026-12-16,Eval 01,acct-001,"5K Eval | 10% Goal | 80/20 | Silver, Eval 01",NDX-USD-PERP,NAS100-PERP,long,0.5,26232,26231.5,-0.5,-0.25,0.655794,0,-0.905794,,,,,96.32,Self-requested,,,bv-trade-004',
+    ].join("\n");
+
+    const res = parseCsvImport(csv, { accountId: "acc-bv" });
+    expect(res.detectedAdapter).toBe("better_vest");
+    expect(res.adapter).toBe("better_vest");
+    expect(res.skippedRows).toBe(0);
+    expect(res.trades).toHaveLength(4);
+
+    expect(res.trades[0]).toMatchObject({
+      accountId: "acc-bv",
+      asset: "NAS100-PERP",
+      side: "Long",
+      lotSize: 0.5,
+      grossPnl: -6,
+      fee: 0.656794,
+      funding: 0.041131,
+      pnl: -6.615663,
+      result: "Loss",
+      riskAmount: 6.125,
+      date: "2026-12-16T17:18:46.872Z",
+      notes: "Stop Loss",
+      externalId: "better_vest:bv-trade-001",
+    });
+
+    expect(res.trades[1]).toMatchObject({
+      asset: "NAS100-PERP",
+      side: "Long",
+      grossPnl: 0.25,
+      fee: 0.653214,
+      funding: 0,
+      pnl: -0.403214,
+      result: "Loss",
+      riskAmount: null, // blank risk_usd stays null (Unrated)
+      notes: "Stop Loss — Tight trail [NY, A+]",
+      externalId: "better_vest:bv-trade-002",
+    });
+
+    expect(res.trades[2]).toMatchObject({
+      asset: "ETH-USD-PERP", // fell back to symbol when display was empty
+      side: "Short",
+      lotSize: 1,
+      grossPnl: 20,
+      fee: 0.654045,
+      pnl: 19.345955,
+      result: "Win",
+      riskAmount: 10.5,
+      notes: "Take Profit — Clean rejection",
+      externalId: "better_vest:bv-trade-003",
+    });
+
+    expect(res.trades[3]).toMatchObject({
+      asset: "NAS100-PERP",
+      pnl: -0.905794,
+      riskAmount: null,
+      notes: "Self-requested",
+      externalId: "better_vest:bv-trade-004",
+    });
+
+    // Exact 6-decimal sums (no cumulative cent drift)
+    // gross: -6 + 0.25 + 20 - 0.25 = 14
+    // fee: 0.656794 + 0.653214 + 0.654045 + 0.655794 = 2.619847
+    // funding: 0.041131
+    // net: -6.615663 - 0.403214 + 19.345955 - 0.905794 = 11.421284
+    // (Compare with round2 sum: -6.62 - 0.40 + 19.35 - 0.91 = 11.42, exact is 11.421284)
+    expect(res.totals).toEqual({
+      grossPnl: 14,
+      fee: 2.619847,
+      funding: 0.041131,
+      netPnl: 11.421284,
+    });
+    const sumPnl = Math.round(res.trades.reduce((s, t) => s + t.pnl, 0) * 1e6) / 1e6;
+    expect(sumPnl).toBe(11.421284);
+
+    // Re-importing produces identical trade_id-based externalIds for 100% deduplication
+    const reimport = parseCsvImport(csv, { accountId: "acc-bv" });
+    expect(reimport.trades.map((t) => t.externalId)).toEqual([
+      "better_vest:bv-trade-001",
+      "better_vest:bv-trade-002",
+      "better_vest:bv-trade-003",
+      "better_vest:bv-trade-004",
+    ]);
+
+    // Opt-in fallbackRiskAmount fills ONLY blank risk_usd rows
+    const resOptIn = parseCsvImport(csv, { accountId: "acc-bv", fallbackRiskAmount: 15.25 });
+    expect(resOptIn.trades[0].riskAmount).toBe(6.125);
+    expect(resOptIn.trades[1].riskAmount).toBe(15.25);
+    expect(resOptIn.trades[2].riskAmount).toBe(10.5);
+    expect(resOptIn.trades[3].riskAmount).toBe(15.25);
+  });
+
+  it("parses close_time_et accurately in America/New_York (EST & EDT) when close_time_utc is blank", () => {
+    const csv = [
+      "close_time_et,close_time_utc,symbol,display,side,qty,gross,fee,funding,net,risk_usd,exit_reason,tags,note,trade_id",
+      // Winter EST (UTC-5): 12:18:46 ET === 17:18:46Z (NEVER 12:18:46Z)
+      "2026-12-16 12:18:46,,NDX-USD-PERP,NAS100-PERP,long,0.5,-6,0.5,0,-6.5,10,Stop Loss,,Winter EST,bv-est-1",
+      // Summer EDT (UTC-4): 12:18:46 ET === 16:18:46Z
+      "2026-07-15 12:18:46,,NDX-USD-PERP,NAS100-PERP,short,0.5,12,0.5,0,11.5,,Take Profit,scalp,,bv-edt-1",
+      // Spring-forward DST transition day (2026-03-08 03:30:00 EDT === 07:30:00Z)
+      "2026-03-08 03:30:00,,NDX-USD-PERP,NAS100-PERP,long,1,5,0.5,0,4.5,,,,Only note,bv-dst-1",
+    ].join("\n");
+
+    const res = parseCsvImport(csv, { accountId: "acc-bv" });
+    expect(res.detectedAdapter).toBe("better_vest");
+    expect(res.trades).toHaveLength(3);
+    expect(res.trades[0].date).toBe("2026-12-16T17:18:46.000Z");
+    expect(res.trades[1].date).toBe("2026-07-15T16:18:46.000Z");
+    expect(res.trades[1].notes).toBe("Take Profit [scalp]");
+    expect(res.trades[2].date).toBe("2026-03-08T07:30:00.000Z");
+    expect(res.trades[2].notes).toBe("Only note");
+
+    // Direct timezone parser safety checks
+    expect(parseDateInTimeZone("2026-02-30 12:00:00", "America/New_York")).toBeNull();
+    expect(parseDateInTimeZone("2026-12-16T17:18:46.872Z", "America/New_York")).toBe(
+      "2026-12-16T17:18:46.872Z",
+    );
+  });
+
+  it("infers generic column mapping cleanly for Better Vest and similar CSV headers", () => {
+    const bvHeaders = [
+      "close_time_et",
+      "close_time_utc",
+      "open_time_et",
+      "vest_day",
+      "symbol",
+      "display",
+      "side",
+      "qty",
+      "gross",
+      "fee",
+      "funding",
+      "net",
+      "risk_usd",
+      "exit_reason",
+      "tags",
+      "note",
+      "trade_id",
+    ];
+    const mapped = inferGenericMapping(bvHeaders);
+    expect(mapped).toMatchObject({
+      date: "close_time_utc",
+      asset: "symbol",
+      netPnl: "net",
+      grossPnl: "gross",
+      side: "side",
+      lotSize: "qty",
+      fee: "fee",
+      funding: "funding",
+      riskAmount: "risk_usd",
+      notes: "note",
+      externalId: "trade_id",
+    });
+
+    // When close_time_utc & symbol are absent, falls back to close_time_et & display
+    const fallbackMapped = inferGenericMapping([
+      "close_time_et",
+      "display",
+      "net",
+      "Risk USD",
+      "Note",
+      "trade_id",
+    ]);
+    expect(fallbackMapped).toMatchObject({
+      date: "close_time_et",
+      asset: "display",
+      riskAmount: "Risk USD",
+      notes: "Note",
+      externalId: "trade_id",
+    });
   });
 });

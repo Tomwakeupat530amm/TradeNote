@@ -14,6 +14,7 @@ export {
   detectCsvAdapter,
   inferGenericMapping,
   parseBrokerDate,
+  parseDateInTimeZone,
   parseBrokerNumber,
   parseBrokerSide,
   normalizeAssetSymbol,
