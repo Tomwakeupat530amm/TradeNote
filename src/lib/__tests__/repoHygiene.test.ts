@@ -17,6 +17,8 @@ const CLEAN = [
   "NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key",
   "SUPABASE_URL=",
   "SUPABASE_ANON_KEY=",
+  "GEMINI_API_KEY=<gemini-key>",
+  "GEMINI_MODEL=",
   "OPENROUTER_API_KEY=<key>",
   "OPENROUTER_MODEL=",
 ].join("\n");

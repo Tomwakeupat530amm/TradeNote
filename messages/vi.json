@@ -939,6 +939,8 @@
     "sec_rule_title": "1 Quy Tắc Hành Động Trọng Tâm Tuần Tới",
     "copy_rule": "Copy quy tắc",
     "copied": "Đã copy",
+    "copy_prompt_gemini": "Copy Prompt cho Gemini Pro",
+    "prompt_copied": "Đã copy Prompt",
     "empty_title": "Chưa có bản phân tích nào",
     "empty_desc": "AI sẽ phân tích toàn diện các lệnh gần đây của bạn, chỉ ra lỗ hổng làm mất tiền nhiều nhất và gợi ý 1 quy tắc duy nhất giúp bạn pass quỹ.",
     "btn_diagnose_now": "Khám Bệnh Ngay Bây Giờ",
@@ -948,6 +950,8 @@
     "toast_login_required": "Vui lòng đăng nhập để sử dụng tính năng AI Coach!",
     "toast_success": "AI đã hoàn tất khám bệnh tâm lý & bóc tách lỗ hổng!",
     "toast_copied": "Đã copy quy tắc vào clipboard!",
+    "toast_prompt_copied": "Đã copy prompt cho Gemini Pro! Dán trực tiếp vào gemini.google.com.",
+    "toast_copy_failed": "Không thể copy vào clipboard. Vui lòng kiểm tra quyền truy cập.",
     "errors": {
       "UNAUTHORIZED": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để dùng AI Coach.",
       "FORBIDDEN": "Tài khoản này không được phép dùng AI Coach.",

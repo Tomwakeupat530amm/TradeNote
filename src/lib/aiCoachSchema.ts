@@ -24,9 +24,22 @@ export const AI_COACH_LIMITS = {
 export const AI_COACH_ERROR_CODES = ["UNAUTHORIZED", "FORBIDDEN", "INVALID_INPUT", "RATE_LIMITED", "AI_UNAVAILABLE"] as const;
 export type AiCoachErrorCode = (typeof AI_COACH_ERROR_CODES)[number];
 
+/** Allowlisted exit-reason keys permitted in `exitReasonBreakdown` (privacy & prompt-injection guard). */
+export const AI_COACH_EXIT_REASONS = [
+  "Stop Loss",
+  "Take Profit",
+  "Self-requested",
+  "Breakeven",
+  "Liquidation",
+] as const;
+
+const AI_COACH_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
 const count = z.int().min(0).max(AI_COACH_LIMITS.maxCount);
 const amount = z.number().finite().min(-AI_COACH_LIMITS.maxAbsAmount).max(AI_COACH_LIMITS.maxAbsAmount);
 const percent = z.number().finite().min(0).max(100);
+const rValue = z.number().finite().min(-AI_COACH_LIMITS.maxAbsR).max(AI_COACH_LIMITS.maxAbsR);
+const nonNegRValue = z.number().finite().min(0).max(AI_COACH_LIMITS.maxAbsR);
 
 function boundedRecord<T extends z.ZodType>(value: T) {
   return z
@@ -36,25 +49,62 @@ function boundedRecord<T extends z.ZodType>(value: T) {
     });
 }
 
+const accountContextSchema = z.strictObject({
+  initialBalance: amount.optional(),
+  currentBalance: amount.optional(),
+  maxDrawdown: amount.optional(),
+  remainingBuffer: amount.optional(),
+  profitTarget: amount.optional(),
+  accountRisk1R: amount.optional(),
+  maxTradesPerDay: count.optional(),
+});
+
+const cleanEdgeSchema = z.strictObject({
+  cleanPnl: amount,
+  cleanWinRate: percent,
+  mistakeImpactDollar: amount,
+  mistakeTradesCount: count,
+});
+
 export const aiCoachPayloadSchema = z.strictObject({
   accountName: z.string().max(AI_COACH_LIMITS.maxAccountNameLength).optional(),
   accountType: z.string().max(AI_COACH_LIMITS.maxAccountNameLength).optional(),
   drawdownMode: z.string().max(AI_COACH_LIMITS.maxKeyLength).optional(),
+  accountContext: accountContextSchema.optional(),
   totalTrades: count,
   totalPnL: amount,
   winRate: percent,
   winsCount: count,
   lossesCount: count,
-  averageR: z.number().finite().min(-AI_COACH_LIMITS.maxAbsR).max(AI_COACH_LIMITS.maxAbsR),
+  averageR: rValue,
+  avgWinR: nonNegRValue.optional(),
+  avgLossR: nonNegRValue.optional(),
+  expectancyR: rValue.optional(),
+  smallWinsCount: count.optional(),
+  oversizedLossesCount: count.optional(),
   sessionBreakdown: boundedRecord(z.strictObject({ trades: count, pnl: amount, winRate: percent })),
   mistakeCosts: boundedRecord(z.strictObject({ count, totalLoss: amount })),
   revengeStreakLoss: amount,
   revengeStreakCount: count,
+  quickRevengeCount: count.optional(),
+  quickRevengeLoss: amount.optional(),
+  maxConsecutiveLosses: count.optional(),
+  maxTradesInSingleDay: count.optional(),
+  greenDaysCount: count.optional(),
+  redDaysCount: count.optional(),
   setupPerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })).optional(),
   assetPerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })),
   sidePerformance: boundedRecord(z.strictObject({ count, winRate: percent, pnl: amount })).optional(),
   totalFees: amount.optional(),
   totalFunding: amount.optional(),
+  feeInR: nonNegRValue.optional(),
+  cleanEdge: cleanEdgeSchema.optional(),
+  weekdayBreakdown: z
+    .partialRecord(z.enum(AI_COACH_WEEKDAYS), z.strictObject({ trades: count, pnl: amount, winRate: percent }))
+    .optional(),
+  exitReasonBreakdown: z
+    .partialRecord(z.enum(AI_COACH_EXIT_REASONS), z.strictObject({ count, pnl: amount, winRate: percent }))
+    .optional(),
   // P3 (D5) starts sending this; accepted now so P3 does not break the route.
   unratedForR: count.optional(),
   locale: z.enum(["en", "vi"]),

@@ -939,6 +939,8 @@
     "sec_rule_title": "Key Action Rule For Next Week",
     "copy_rule": "Copy rule",
     "copied": "Copied",
+    "copy_prompt_gemini": "Copy Prompt for Gemini Pro",
+    "prompt_copied": "Prompt Copied",
     "empty_title": "No diagnostic report yet",
     "empty_desc": "AI will comprehensively examine your recent trades, pinpoint the biggest capital drain, and formulate 1 core rule to help you pass prop challenges.",
     "btn_diagnose_now": "Run Diagnostic Now",
@@ -948,6 +950,8 @@
     "toast_login_required": "Please log in to use AI Coach!",
     "toast_success": "AI diagnostic completed successfully!",
     "toast_copied": "Action rule copied to clipboard!",
+    "toast_prompt_copied": "Gemini Pro prompt copied! Paste it into gemini.google.com.",
+    "toast_copy_failed": "Could not copy to clipboard. Please allow clipboard permission.",
     "errors": {
       "UNAUTHORIZED": "Your session has expired. Please sign in again to use AI Coach.",
       "FORBIDDEN": "This account is not allowed to use AI Coach.",

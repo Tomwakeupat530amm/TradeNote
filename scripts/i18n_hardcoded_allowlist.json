@@ -12,6 +12,11 @@
       "reason": "server AI prompt/fallback text; Vietnamese is the model instruction language, branch is by locale server-side"
     },
     {
+      "file": "src/lib/aiCoachPrompt.ts",
+      "kind": "vi",
+      "reason": "client-side Gemini Pro clipboard prompt builder; Vietnamese is the AI instruction language, branched explicitly by locale"
+    },
+    {
       "file": "src/components/AICoachModal.tsx",
       "kind": "vi",
       "reason": "AI Coach branches on locale for these strings"

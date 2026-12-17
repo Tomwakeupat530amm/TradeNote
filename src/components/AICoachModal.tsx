@@ -9,9 +9,13 @@ import {
 import { useTradeStore } from "@/store/useTradeStore";
 import { TradesLoadBanner, useHistoryReady } from "@/components/TradesLoadBanner";
 import { useAccountStore } from "@/store/useAccountStore";
+import { usePayoutStore } from "@/store/usePayoutStore";
+import { useTradingDay } from "@/hooks/useTradingDay";
 import { useTranslations, useLocale } from "next-intl";
 import { aggregateTradingHabits } from "@/lib/aiCoachAggregator";
+import { buildAccountCoachContext, buildGeminiProCopyPrompt } from "@/lib/aiCoachPrompt";
 import type { AiCoachPayload } from "@/lib/aiCoachSchema";
+import { fallbackTimeZone } from "@/lib/tradingDay";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import clsx from "clsx";
@@ -68,14 +72,26 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
   // P6 B4: AI Coach analyses the full history only (isFullyLoaded for the active account).
   const historyReady = useHistoryReady();
   const { accounts, activeAccountId } = useAccountStore();
+  const { payouts } = usePayoutStore();
+  const tradingDay = useTradingDay();
   const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [, startTransition] = useTransition();
 
   const accountTrades = trades.filter((t) => t.accountId === activeAccountId);
+  const effectiveTz = tradingDay.tz || fallbackTimeZone();
+
+  const buildAggregatedData = () => {
+    const context = buildAccountCoachContext(activeAccount, accountTrades, payouts, effectiveTz);
+    return aggregateTradingHabits(accountTrades, context, {
+      tz: context.tz,
+      resetOverride: context.resetOverride,
+    });
+  };
 
   const handleClearCache = () => {
     if (activeAccountId && typeof window !== "undefined") {
@@ -128,12 +144,8 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
         return;
       }
 
-      // 1. Level 1 Local Aggregation (account-aware: type, drawdownMode, side & cost stats)
-      const aggregatedData = aggregateTradingHabits(accountTrades, {
-        name: activeAccount?.name,
-        type: activeAccount?.type,
-        drawdownMode: activeAccount?.rules?.drawdownMode,
-      });
+      // 1. Level 1 Local Aggregation (account-aware: risk context, R-structure, trading-day & cost stats)
+      const aggregatedData = buildAggregatedData();
 
       const requestBody: AiCoachPayload = { ...aggregatedData, locale: locale === "en" ? "en" : "vi" };
 
@@ -202,6 +214,28 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopyPrompt = async () => {
+    if (accountTrades.length === 0) {
+      toast.error(t("toast_no_trades"));
+      return;
+    }
+    try {
+      const aggregatedData = buildAggregatedData();
+      const promptText = buildGeminiProCopyPrompt({
+        locale: locale === "en" ? "en" : "vi",
+        aggregated: aggregatedData,
+        trades: accountTrades,
+        timeZone: effectiveTz,
+      });
+      await navigator.clipboard.writeText(promptText);
+      setPromptCopied(true);
+      toast.success(t("toast_prompt_copied"));
+      setTimeout(() => setPromptCopied(false), 2000);
+    } catch {
+      toast.error(t("toast_copy_failed"));
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -261,7 +295,18 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    data-testid="ai-coach-copy-prompt"
+                    disabled={accountTrades.length === 0 || !historyReady}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-200 hover:text-white border border-white/10 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {promptCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-indigo-300" />}
+                    {promptCopied ? t("prompt_copied") : t("copy_prompt_gemini")}
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleRunAnalysis}
@@ -390,14 +435,27 @@ export function AICoachModal({ isOpen, onClose }: AICoachModalProps) {
                   <p className="text-xs text-gray-400 max-w-md mx-auto leading-relaxed">
                     {t("empty_desc")}
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleRunAnalysis}
-                    className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all"
-                  >
-                    <Bot className="h-4 w-4" />
-                    {t("btn_diagnose_now")}
-                  </button>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleRunAnalysis}
+                      disabled={loading || accountTrades.length === 0 || !historyReady}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-500/20 transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                      <Bot className="h-4 w-4" />
+                      {t("btn_diagnose_now")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyPrompt}
+                      data-testid="ai-coach-copy-prompt-empty"
+                      disabled={accountTrades.length === 0 || !historyReady}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-200 hover:text-white border border-white/10 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {promptCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-indigo-300" />}
+                      {promptCopied ? t("prompt_copied") : t("copy_prompt_gemini")}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
