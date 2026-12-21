@@ -6,7 +6,7 @@ import { useAccountStore, Account } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { supabase } from "@/lib/supabase";
-import { Save, ShieldAlert, Tag, Settings, Trash, Plus, EyeOff, Lock, User, Upload, Key, Mail } from "lucide-react";
+import { Save, ShieldAlert, Tag, Settings, Trash, Plus, EyeOff, Lock, User, Upload, Key, Mail, Download } from "lucide-react";
 import { toast } from "sonner";
 import { HardStopError } from "@/lib/hardStop";
 import { isReservedTagName } from "@/lib/psychology";
@@ -15,6 +15,14 @@ import { twMerge } from "tailwind-merge";
 import { useTranslations } from "next-intl";
 import OrphanCleanupCard from "@/components/OrphanCleanupCard";
 import TimezoneSuggestionBanner from "@/components/TimezoneSuggestionBanner";
+import {
+  buildFullBackupPayload,
+  downloadBackupJson,
+  fetchAllUserAccountsForBackup,
+  fetchAllUserPayoutsForBackup,
+  fetchAllUserTradesForBackup,
+  type BackupSupabaseClient,
+} from "@/lib/backupExport";
 
 const CURRENCY_OPTIONS = ["USD", "EUR", "GBP", "AUD", "CAD", "JPY"] as const;
 const TIMEZONE_OPTIONS = [
@@ -71,6 +79,7 @@ export default function SettingsPage() {
   const [newPsychTag, setNewPsychTag] = useState("");
   const [newMistakeTag, setNewMistakeTag] = useState("");
   const [newConfluenceTag, setNewConfluenceTag] = useState("");
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
 
   const [prevAccount, setPrevAccount] = useState<Account | undefined>(activeAccount);
   if (activeAccount !== prevAccount) {
@@ -278,6 +287,38 @@ export default function SettingsPage() {
     if (!preferences) return;
     await updatePreferences({ privacyMode: !preferences.privacyMode });
     toast.success(!preferences.privacyMode ? t('privacy_enabled', { defaultMessage: "Privacy mode enabled" }) : t('privacy_disabled', { defaultMessage: "Privacy mode disabled" }));
+  };
+
+  const handleExportFullBackup = async () => {
+    if (!user?.id || isExportingBackup) return;
+    setIsExportingBackup(true);
+    try {
+      const client = supabase as unknown as BackupSupabaseClient;
+      const [allAccounts, allPayouts, allTrades] = await Promise.all([
+        fetchAllUserAccountsForBackup(client, user.id),
+        fetchAllUserPayoutsForBackup(client, user.id),
+        fetchAllUserTradesForBackup(client, user.id),
+      ]);
+      const payload = buildFullBackupPayload({
+        accounts: allAccounts,
+        payouts: allPayouts,
+        trades: allTrades,
+        preferences,
+      });
+      downloadBackupJson(payload);
+      toast.success(
+        t("backup_success", {
+          accounts: payload.counts.accounts,
+          trades: payload.counts.trades,
+          payouts: payload.counts.payouts,
+        }),
+      );
+    } catch (error) {
+      console.error("[backup] full JSON export failed:", error);
+      toast.error(t("backup_failed"));
+    } finally {
+      setIsExportingBackup(false);
+    }
   };
 
   return (
@@ -728,6 +769,29 @@ export default function SettingsPage() {
               )}
             </div>
           )}
+
+          {/* v2.2.0: 1-click full JSON backup (all accounts, payouts, trades, preferences) */}
+          <section
+            data-testid="full-backup-card"
+            className="bg-gray-900 rounded-2xl border border-gray-800 p-6 sm:p-8 space-y-4 mt-6"
+          >
+            <div>
+              <h3 className="text-lg font-semibold text-white">{t("backup_title")}</h3>
+              <p className="text-sm text-gray-400 mt-1">{t("backup_desc")}</p>
+            </div>
+            <div>
+              <button
+                type="button"
+                data-testid="export-full-backup-btn"
+                onClick={handleExportFullBackup}
+                disabled={isExportingBackup || !user?.id}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                {isExportingBackup ? t("backup_exporting") : t("backup_export_btn")}
+              </button>
+            </div>
+          </section>
 
           {/* P6: orphan screenshot cleanup (dry-run scan; delete only after an irreversible-action confirm) */}
           <OrphanCleanupCard />

@@ -117,7 +117,13 @@
     "tz_ho_chi_minh": "ICT (Ho Chi Minh / Hanoi)",
     "tz_sydney": "AEST/AEDT (Sydney)",
     "no_active_account": "None",
-    "session_missing": "Your session has expired. Please log in again."
+    "session_missing": "Your session has expired. Please log in again.",
+    "backup_title": "Full Backup (JSON)",
+    "backup_desc": "Download a complete snapshot of all your accounts (including archived), trades, payouts, and preferences.",
+    "backup_export_btn": "Export Backup (JSON)",
+    "backup_exporting": "Exporting backup...",
+    "backup_success": "Backup downloaded: {accounts} accounts, {trades} trades, {payouts} payouts.",
+    "backup_failed": "Failed to export backup. Please try again."
   },
   "Dashboard": {
     "welcome": "Welcome back",

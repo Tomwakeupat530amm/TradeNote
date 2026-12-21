@@ -117,7 +117,13 @@
     "tz_ho_chi_minh": "ICT (TP. Hồ Chí Minh / Hà Nội)",
     "tz_sydney": "AEST/AEDT (Sydney)",
     "no_active_account": "Chưa chọn",
-    "session_missing": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+    "session_missing": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    "backup_title": "Sao lưu Toàn bộ Dữ liệu (JSON)",
+    "backup_desc": "Tải về bản sao lưu đầy đủ toàn bộ tài khoản (gồm cả tài khoản đã lưu trữ), lệnh giao dịch, payout và tùy chọn cá nhân.",
+    "backup_export_btn": "Xuất Bản sao lưu (JSON)",
+    "backup_exporting": "Đang xuất bản sao lưu...",
+    "backup_success": "Đã tải bản sao lưu: {accounts} tài khoản, {trades} lệnh, {payouts} payout.",
+    "backup_failed": "Xuất bản sao lưu thất bại. Vui lòng thử lại."
   },
   "Dashboard": {
     "welcome": "Chào mừng trở lại",
