@@ -465,7 +465,16 @@
     "purchase_cost_placeholder": "0 (optional)",
     "purchase_cost_hint": "Optional total fee paid to buy or reset this account.",
     "purchase_cost_invalid": "Purchase / reset cost must be 0 or greater.",
-    "card_cashflow_label": "Cost / Payouts"
+    "card_cashflow_label": "Cost / Payouts",
+    "archive": "Archive",
+    "restore": "Restore",
+    "archived_badge": "Archived",
+    "archived_section_title": "Archived ({count})",
+    "archived_section_hint": "Hidden from Dashboard switcher; costs and payouts remain included in Real Prop Cashflow.",
+    "archived_toast": "Archived {name}.",
+    "restored_toast": "Restored {name}.",
+    "no_active_accounts": "All accounts are archived",
+    "no_active_accounts_desc": "Restore an archived account below or create a new account to continue trading."
   },
   "Analytics": {
     "title": "Analytics",

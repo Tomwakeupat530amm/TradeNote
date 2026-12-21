@@ -465,7 +465,16 @@
     "purchase_cost_placeholder": "0 (tuỳ chọn)",
     "purchase_cost_hint": "Tuỳ chọn: tổng chi phí đã trả để mua hoặc reset tài khoản này.",
     "purchase_cost_invalid": "Chi phí mua/reset phải lớn hơn hoặc bằng 0.",
-    "card_cashflow_label": "Chi phí / Payout"
+    "card_cashflow_label": "Chi phí / Payout",
+    "archive": "Lưu trữ",
+    "restore": "Khôi phục",
+    "archived_badge": "Đã lưu trữ",
+    "archived_section_title": "Đã lưu trữ ({count})",
+    "archived_section_hint": "Ẩn khỏi danh sách chuyển nhanh ở Dashboard; chi phí và payout vẫn được tính trong Dòng Tiền Quỹ Thực Tế.",
+    "archived_toast": "Đã lưu trữ {name}.",
+    "restored_toast": "Đã khôi phục {name}.",
+    "no_active_accounts": "Tất cả tài khoản đều đang lưu trữ",
+    "no_active_accounts_desc": "Khôi phục một tài khoản bên dưới hoặc tạo tài khoản mới để tiếp tục giao dịch."
   },
   "Analytics": {
     "title": "Phân tích",

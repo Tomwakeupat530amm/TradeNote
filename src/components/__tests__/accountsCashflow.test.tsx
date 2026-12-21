@@ -4,6 +4,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import type React from "react";
 import { installDomStubs, createToastSpy } from "@/test-utils/componentMocks";
 import { PRIVACY_MASK } from "@/lib/format";
+import { HardStopError } from "@/lib/hardStop";
 import type { Account } from "@/store/useAccountStore";
 import type { AccountPayout } from "@/store/usePayoutStore";
 
@@ -231,5 +232,195 @@ describe("Accounts Real Prop Cashflow UI", () => {
     const cardLines = screen.getAllByTestId("account-card-cashflow");
     expect(cardLines[0]).toHaveTextContent(PRIVACY_MASK);
     expect(cardLines[0]).not.toHaveTextContent("$200");
+  });
+
+  it("pre-fills purchaseCost from template evalFee on new account and preserves non-empty cost when editing", async () => {
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+    render(<AccountsPage />);
+    await settle();
+
+    // New account: selecting Vest 1-Step $5K pre-fills evalFee = 49, balance = 5000, quickAssets = NAS100-PERP...
+    fireEvent.click(screen.getByText("Accounts.new_account"));
+    const templateSelect = screen.getByLabelText("Accounts.template_label") as HTMLSelectElement;
+    fireEvent.change(templateSelect, { target: { value: "vest_1step_5k" } });
+
+    expect((screen.getByLabelText("Accounts.account_name_label") as HTMLInputElement).value).toBe("Vest 1-Step $5K");
+    expect((screen.getByLabelText("Accounts.initial_balance_label") as HTMLInputElement).value).toBe("5000");
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("49");
+    expect((screen.getByLabelText("Accounts.quick_assets_label") as HTMLInputElement).value).toContain("NAS100-PERP");
+
+    // Switching template while still creating updates purchaseCost to new template's evalFee (150)
+    fireEvent.change(templateSelect, { target: { value: "vest_1step_25k" } });
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("150");
+
+    // Cancel and edit existing account with existing purchaseCost = 200 -> applying template keeps 200
+    fireEvent.click(screen.getByText("Common.cancel"));
+    fireEvent.click(screen.getAllByText("Accounts.edit")[0]);
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("200");
+    fireEvent.change(screen.getByLabelText("Accounts.template_label"), { target: { value: "vest_1step_5k" } });
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("200");
+
+    // Edit account with blank/0 purchaseCost -> applying template fills evalFee = 49
+    fireEvent.click(screen.getByText("Common.cancel"));
+    fireEvent.click(screen.getAllByText("Accounts.edit")[2]);
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Accounts.template_label"), { target: { value: "vest_1step_5k" } });
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("49");
+  });
+});
+
+describe("Accounts Archive / Restore Lifecycle", () => {
+  it("hides archived section when none archived, partitions archived accounts into collapsed section, and preserves Real Prop Cashflow", async () => {
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+
+    const { rerender } = render(<AccountsPage />);
+    await settle();
+
+    // Initially no archived accounts -> archived section not rendered
+    expect(screen.queryByTestId("archived-accounts-section")).toBeNull();
+
+    // Mark acc-blown as archived
+    useAccountStore.setState({
+      accounts: [
+        ACCOUNTS[0],
+        { ...ACCOUNTS[1], rules: { ...ACCOUNTS[1].rules, archived: true } },
+        ACCOUNTS[2],
+      ],
+      activeAccountId: ACCOUNTS[0].id,
+    });
+    rerender(<AccountsPage />);
+    await settle();
+
+    // Active grid has 2 cards (acc-funded, acc-free); archived card not in active grid
+    const activeGrid = screen.getByTestId("active-accounts-grid");
+    expect(activeGrid).toHaveTextContent("Topstep Funded 50K");
+    expect(activeGrid).toHaveTextContent("Personal Account");
+    expect(activeGrid).not.toHaveTextContent("Apex Eval #1 (Blown)");
+
+    // Collapsible archived section is rendered and collapsed by default
+    const toggle = screen.getByTestId("archived-accounts-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("archived-accounts-grid")).toBeNull();
+
+    // Real Prop Cashflow STILL includes the archived account's $300 cost and $300 payout!
+    const strip = screen.getByTestId("prop-cashflow-strip");
+    expect(strip).toHaveTextContent("$500.00");
+    expect(strip).toHaveTextContent("$1,500.00");
+    expect(strip).toHaveTextContent("+$1,000.00");
+
+    // Expand archived section -> archived card and Restore button appear
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const archivedGrid = screen.getByTestId("archived-accounts-grid");
+    expect(archivedGrid).toHaveTextContent("Apex Eval #1 (Blown)");
+    expect(screen.getByTestId("restore-account-acc-blown")).toBeInTheDocument();
+  });
+
+  it("archives currently active account, auto-switches to next non-archived account, and restores back", async () => {
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    const setActiveSpy = vi.fn((id: string) => useAccountStore.setState({ activeAccountId: id }));
+    const updateSpy = vi.fn(async (id: string, updates: Partial<Account>) => {
+      useAccountStore.setState((s) => ({
+        accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...updates } : a)),
+      }));
+    });
+    useAccountStore.setState({
+      accounts: ACCOUNTS,
+      activeAccountId: "acc-funded",
+      updateAccount: updateSpy,
+      setActiveAccount: setActiveSpy,
+    } as never);
+
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+    render(<AccountsPage />);
+    await settle();
+
+    // Archive active account (acc-funded)
+    fireEvent.click(screen.getByTestId("archive-account-acc-funded"));
+    await settle();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      "acc-funded",
+      expect.objectContaining({
+        rules: expect.objectContaining({ archived: true }),
+      }),
+    );
+    expect(setActiveSpy).toHaveBeenCalledWith("acc-blown");
+    expect(useAccountStore.getState().activeAccountId).toBe("acc-blown");
+
+    // Expand archived section and restore acc-funded
+    fireEvent.click(screen.getByTestId("archived-accounts-toggle"));
+    fireEvent.click(screen.getByTestId("restore-account-acc-funded"));
+    await settle();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      "acc-funded",
+      expect.objectContaining({
+        rules: expect.objectContaining({ archived: false }),
+      }),
+    );
+    expect(screen.queryByTestId("archived-accounts-section")).toBeNull();
+    expect(screen.getByTestId("active-accounts-grid")).toHaveTextContent("Topstep Funded 50K");
+  });
+
+  it("handles HardStopError cleanly with localized toast when archive or restore is rejected", async () => {
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    const updateSpy = vi.fn(async () => {
+      throw new HardStopError("HARD_STOP_CONFIG_LOCKED");
+    });
+    useAccountStore.setState({
+      accounts: [
+        ACCOUNTS[0],
+        { ...ACCOUNTS[1], rules: { ...ACCOUNTS[1].rules, archived: true } },
+      ],
+      activeAccountId: ACCOUNTS[0].id,
+      updateAccount: updateSpy,
+    } as never);
+
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+    render(<AccountsPage />);
+    await settle();
+
+    fireEvent.click(screen.getByTestId("archive-account-acc-funded"));
+    await settle();
+    expect(h.toast?.error).toHaveBeenCalledWith("HardStop.configLocked");
+
+    h.toast?.error.mockClear();
+    fireEvent.click(screen.getByTestId("archived-accounts-toggle"));
+    fireEvent.click(screen.getByTestId("restore-account-acc-blown"));
+    await settle();
+    expect(h.toast?.error).toHaveBeenCalledWith("HardStop.configLocked");
+  });
+
+  it("preserves rules.archived = true when editing an archived account", async () => {
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    const updateSpy = vi.fn(async () => {});
+    useAccountStore.setState({
+      accounts: [
+        ACCOUNTS[0],
+        { ...ACCOUNTS[1], rules: { ...ACCOUNTS[1].rules, archived: true } },
+      ],
+      activeAccountId: ACCOUNTS[0].id,
+      updateAccount: updateSpy,
+    } as never);
+
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+    render(<AccountsPage />);
+    await settle();
+
+    fireEvent.click(screen.getByTestId("archived-accounts-toggle"));
+    const archivedCard = screen.getByTestId("account-card-acc-blown");
+    const editBtn = archivedCard.querySelector("button:nth-of-type(2)") as HTMLButtonElement;
+    fireEvent.click(editBtn);
+    fireEvent.click(screen.getByText("Accounts.save_account"));
+    await settle();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      "acc-blown",
+      expect.objectContaining({
+        rules: expect.objectContaining({ archived: true }),
+      }),
+    );
   });
 });

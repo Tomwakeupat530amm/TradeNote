@@ -74,13 +74,13 @@ describe("quickAssets helpers", () => {
 
 describe("FIRM_TEMPLATES quickAssets defaults", () => {
   it("configures crypto/index -PERP assets for Vest templates", () => {
-    for (const id of ["vest_1step_25k", "vest_instant_25k"] as const) {
+    for (const id of ["vest_1step_5k", "vest_1step_25k", "vest_instant_25k"] as const) {
       expect(getFirmTemplate(id)?.rules.quickAssets).toEqual([
+        "NAS100-PERP",
         "BTC-PERP",
         "ETH-PERP",
         "SOL-PERP",
         "XAU-PERP",
-        "NQ-PERP",
       ]);
     }
   });

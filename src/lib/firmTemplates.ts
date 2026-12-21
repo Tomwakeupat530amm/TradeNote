@@ -2,6 +2,7 @@ import type { AccountRules } from "@/store/useAccountStore";
 
 export type FirmTemplateId =
   | "custom"
+  | "vest_1step_5k"
   | "vest_1step_25k"
   | "vest_instant_25k"
   | "topstep_50k"
@@ -62,6 +63,39 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     },
   },
   {
+    id: "vest_1step_5k",
+    name: "Vest 1-Step $5K",
+    firm: "Vest",
+    platform: "Vest",
+    status: "Challenge",
+    initialBalance: 5000,
+    rules: {
+      drawdownMode: "Static",
+      trailingMaxDrawdown: 500,
+      trailingLockMode: "none",
+      profitTarget: 500,
+      maxPositions: 10,
+      consistencyPercent: 0,
+      consistencyResetOnPayout: false,
+      maxDailyLoss: undefined,
+      maxDailyLossType: "$",
+      resetTime: "20:00",
+      resetTz: "America/New_York",
+      defaultRiskType: "%",
+      defaultRiskValue: 5,
+      riskBase: "drawdown",
+      enableHardStop: false,
+      dailyLossAlertThreshold: 80,
+      quickAssets: ["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"],
+    },
+    simulator: {
+      payoutTarget: 500,
+      payoutSize: 500,
+      minDays: 5,
+      evalFee: 49,
+    },
+  },
+  {
     id: "vest_1step_25k",
     name: "Vest 1-Step $25K",
     firm: "Vest",
@@ -85,7 +119,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
-      quickAssets: ["BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP", "NQ-PERP"],
+      quickAssets: ["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"],
     },
     simulator: {
       payoutTarget: 2000,
@@ -118,7 +152,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       riskBase: "drawdown",
       enableHardStop: false,
       dailyLossAlertThreshold: 80,
-      quickAssets: ["BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP", "NQ-PERP"],
+      quickAssets: ["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"],
     },
     simulator: {
       payoutTarget: 1500,

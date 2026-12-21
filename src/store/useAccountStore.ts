@@ -67,6 +67,8 @@ export interface AccountRules {
   resetTime?: string;
   /** Per-account reset IANA timezone (blank = the user's timezone). */
   resetTz?: string;
+  /** Zero-DB archive flag: hides closed/blown accounts from active switcher while preserving cashflow history. */
+  archived?: boolean;
 }
 
 export interface Account {
@@ -80,6 +82,30 @@ export interface Account {
 }
 
 export type TradingAccount = Account;
+
+export function isAccountArchived(account: { rules?: AccountRules | null } | null | undefined): boolean {
+  return account?.rules?.archived === true;
+}
+
+export function getActiveAccounts<T extends { rules?: AccountRules | null }>(accounts: readonly T[]): T[] {
+  return accounts.filter((a) => !isAccountArchived(a));
+}
+
+export function resolvePreferredActiveAccountId(
+  accounts: readonly Account[],
+  savedActiveId: string | null | undefined,
+): string | null {
+  if (accounts.length === 0) return null;
+  const activeAccounts = getActiveAccounts(accounts);
+  if (savedActiveId) {
+    const saved = accounts.find((a) => a.id === savedActiveId);
+    if (saved) {
+      if (!isAccountArchived(saved)) return saved.id;
+      return activeAccounts[0]?.id ?? saved.id;
+    }
+  }
+  return activeAccounts[0]?.id ?? accounts[0].id;
+}
 
 const PATCH_113_COL_RE = /\bpurchase_cost\b/i;
 
@@ -143,14 +169,19 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       }));
       
       set({ accounts: formattedAccounts });
-      
-      // Restore active account from local storage if exists and valid
+
+      // Restore active account from local storage if valid & non-archived; otherwise prefer first non-archived account.
+      const savedActive =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('tradeNoteActiveAccount')
+          : get().activeAccountId;
+      const nextActiveId = resolvePreferredActiveAccountId(formattedAccounts, savedActive);
+      set({ activeAccountId: nextActiveId });
       if (typeof window !== 'undefined') {
-        const savedActive = localStorage.getItem('tradeNoteActiveAccount');
-        if (savedActive && formattedAccounts.some(a => a.id === savedActive)) {
-          set({ activeAccountId: savedActive });
-        } else if (formattedAccounts.length > 0) {
-          set({ activeAccountId: formattedAccounts[0].id });
+        if (nextActiveId) {
+          localStorage.setItem('tradeNoteActiveAccount', nextActiveId);
+        } else {
+          localStorage.removeItem('tradeNoteActiveAccount');
         }
       }
     }
@@ -306,8 +337,9 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     set({ accounts: newAccounts });
     
     if (get().activeAccountId === id) {
-      if (newAccounts.length > 0) {
-        get().setActiveAccount(newAccounts[0].id);
+      const nextActiveId = resolvePreferredActiveAccountId(newAccounts, null);
+      if (nextActiveId) {
+        get().setActiveAccount(nextActiveId);
       } else {
         set({ activeAccountId: null });
         if (typeof window !== 'undefined') {

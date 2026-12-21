@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { useTradeStore, SaveTradeError, HardStopError, type TradeSide } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
-import { useAccountStore } from "@/store/useAccountStore";
+import { getActiveAccounts, useAccountStore } from "@/store/useAccountStore";
 import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
@@ -42,7 +42,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, addTrade } = useTradeStore();
 
-  const activeAccount = accounts.find((a) => a.id === activeAccountId) || accounts[0];
+  const activeAccount = accounts.find((a) => a.id === activeAccountId) || getActiveAccounts(accounts)[0] || accounts[0];
   const accountTrades = useMemo(
     () => trades.filter((tr) => tr.accountId === activeAccount?.id),
     [trades, activeAccount?.id],

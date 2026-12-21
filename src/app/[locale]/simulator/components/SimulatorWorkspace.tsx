@@ -25,7 +25,7 @@ import { ResultsTable } from './ResultsTable';
 import { StratifiedTable } from './StratifiedTable';
 import { AnalysisTable } from './AnalysisTable';
 import { WorkflowViewer } from './WorkflowViewer';
-import { useAccountStore } from '@/store/useAccountStore';
+import { getActiveAccounts, useAccountStore } from '@/store/useAccountStore';
 import { useTradeStore } from '@/store/useTradeStore';
 import { TradesLoadBanner, useHistoryReady } from '@/components/TradesLoadBanner';
 import { RefreshCw, Sparkles } from 'lucide-react';
@@ -40,7 +40,7 @@ export function SimulatorWorkspace() {
   const { trades } = useTradeStore();
   // P6 B4: simulator runs only on the full history of the active account.
   const historyReady = useHistoryReady();
-  const activeAccount = accounts.find(a => a.id === activeAccountId) || accounts[0];
+  const activeAccount = accounts.find(a => a.id === activeAccountId) || getActiveAccounts(accounts)[0] || accounts[0];
   const accountTrades = trades.filter(t => t.accountId === activeAccountId);
 
   // ── Fund Rules ──

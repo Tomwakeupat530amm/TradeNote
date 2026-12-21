@@ -112,6 +112,37 @@ describe("computePortfolioCashflow", () => {
     expect(summary.accountsWithCostCount).toBe(1);
     expect(summary.roiPercent).toBeCloseTo((100 / 49.55) * 100, 5);
   });
+
+  it("always includes archived accounts (rules.archived = true) in totalSpent, totalPayouts, netCashflow, and ROI", () => {
+    const accounts: Account[] = [
+      makeAccount({
+        id: "active-1",
+        name: "Active Vest $5K",
+        purchaseCost: 49,
+        rules: { trailingMaxDrawdown: 500, archived: false },
+      }),
+      makeAccount({
+        id: "archived-blown",
+        name: "Blown Eval (Archived)",
+        purchaseCost: 151,
+        rules: { trailingMaxDrawdown: 2000, archived: true },
+      }),
+    ];
+    const payouts: AccountPayout[] = [
+      makePayout({ id: "p-active", accountId: "active-1", amount: 500 }),
+      makePayout({ id: "p-archived", accountId: "archived-blown", amount: 300 }),
+    ];
+
+    const summary = computePortfolioCashflow(accounts, payouts);
+    // Spent: 49 + 151 = 200; Payouts: 500 + 300 = 800; Net: +600; ROI: +300%
+    expect(summary).toEqual({
+      totalSpent: 200,
+      totalPayouts: 800,
+      netCashflow: 600,
+      roiPercent: 300,
+      accountsWithCostCount: 2,
+    });
+  });
 });
 
 describe("sumPayoutsByAccount", () => {

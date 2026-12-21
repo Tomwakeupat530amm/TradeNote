@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAccountStore, Account } from "@/store/useAccountStore";
+import { getActiveAccounts, isAccountArchived, useAccountStore, Account } from "@/store/useAccountStore";
 import { usePayoutStore } from "@/store/usePayoutStore";
-import { PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import { computePortfolioCashflow, sumPayoutsByAccount } from "@/lib/propCashflow";
@@ -36,6 +36,8 @@ export default function AccountsPage() {
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Account | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [togglingArchiveId, setTogglingArchiveId] = useState<string | null>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   const t = useTranslations("Accounts");
   const c = useTranslations("Common");
@@ -54,6 +56,8 @@ export default function AccountsPage() {
 
   const cashflow = useMemo(() => computePortfolioCashflow(accounts, payouts), [accounts, payouts]);
   const payoutsByAccount = useMemo(() => sumPayoutsByAccount(payouts), [payouts]);
+  const activeAccounts = useMemo(() => getActiveAccounts(accounts), [accounts]);
+  const archivedAccounts = useMemo(() => accounts.filter((a) => isAccountArchived(a)), [accounts]);
 
   // Form State
   const [selectedTemplate, setSelectedTemplate] = useState<FirmTemplateId>("custom");
@@ -98,6 +102,9 @@ export default function AccountsPage() {
     setPlatform(tpl.platform);
     setStatus(tpl.status);
     setInitialBalance(String(tpl.initialBalance));
+    if (!editingAccountId || purchaseCost.trim() === "") {
+      setPurchaseCost(tpl.simulator?.evalFee ? String(tpl.simulator.evalFee) : "");
+    }
     setProfitTarget(String(tpl.rules.profitTarget ?? 0));
     setMaxPositions(String(tpl.rules.maxPositions ?? 10));
     setMaxTradesPerDay(tpl.rules.maxTradesPerDay !== undefined ? String(tpl.rules.maxTradesPerDay) : "");
@@ -164,6 +171,39 @@ export default function AccountsPage() {
     } finally {
       setIsDeleting(false);
       setPendingDelete(null);
+    }
+  };
+
+  const handleToggleArchive = async (account: Account, archive: boolean) => {
+    if (togglingArchiveId === account.id) return;
+    setTogglingArchiveId(account.id);
+    try {
+      await updateAccount(account.id, {
+        rules: {
+          ...account.rules,
+          archived: archive,
+        },
+      });
+      if (archive && activeAccountId === account.id) {
+        const nextActive = accounts.find((a) => a.id !== account.id && !isAccountArchived(a));
+        if (nextActive) {
+          setActiveAccount(nextActive.id);
+        }
+      }
+      toast.success(
+        archive
+          ? t("archived_toast", { name: account.name })
+          : t("restored_toast", { name: account.name }),
+      );
+    } catch (err) {
+      if (err instanceof HardStopError && err.code === "HARD_STOP_CONFIG_LOCKED") {
+        toast.error(tHardStop("configLocked"));
+      } else {
+        console.error(err);
+        toast.error(c("failed_save"));
+      }
+    } finally {
+      setTogglingArchiveId(null);
     }
   };
 
@@ -234,6 +274,7 @@ export default function AccountsPage() {
       parsedPurchaseCost = Number(parsed.toFixed(2));
     }
     const parsedQuickAssets = parseQuickAssetsInput(quickAssetsInput);
+    const editingAccount = editingAccountId ? accounts.find((a) => a.id === editingAccountId) : undefined;
     const accountData = {
       name,
       type: `${platform} - ${status}`,
@@ -262,6 +303,7 @@ export default function AccountsPage() {
         riskBase,
         enableHardStop,
         dailyLossAlertThreshold: Number(dailyLossAlertThreshold) || 80,
+        ...(editingAccount?.rules?.archived ? { archived: true } : {}),
       },
     };
 
@@ -289,6 +331,194 @@ export default function AccountsPage() {
     }
     setIsAdding(false);
     setEditingAccountId(null);
+  };
+
+  const renderAccountCard = (account: Account, archived: boolean) => {
+    const isToggling = togglingArchiveId === account.id;
+    return (
+      <div
+        key={account.id}
+        data-testid={`account-card-${account.id}`}
+        className={clsx(
+          "rounded-xl border p-6 flex flex-col",
+          archived
+            ? "bg-gray-900/60 border-gray-800/80 opacity-85"
+            : activeAccountId === account.id
+              ? "bg-gray-900 border-green-500 ring-1 ring-green-500"
+              : "bg-gray-900 border-gray-800",
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-lg font-medium text-white truncate">{account.name}</h3>
+            {archived && (
+              <span className="shrink-0 inline-flex items-center rounded-md bg-gray-800 border border-white/10 px-1.5 py-0.5 text-xs font-medium text-gray-300">
+                {t("archived_badge")}
+              </span>
+            )}
+            {(estimatedCounts[account.id] ?? 0) > 0 && (
+              <span
+                title={tRisk("estimatedHint")}
+                className="shrink-0 inline-flex items-center rounded-md bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"
+              >
+                {tRisk("estimatedCount", { count: estimatedCounts[account.id] })}
+              </span>
+            )}
+          </div>
+          <span className={clsx(
+            "shrink-0 inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset",
+            account.type.includes('Personal')
+              ? 'bg-purple-500/10 text-purple-400 ring-purple-500/20'
+              : account.type.includes('Challenge')
+              ? 'bg-blue-500/10 text-blue-400 ring-blue-500/20'
+              : 'bg-green-500/10 text-green-400 ring-green-500/20'
+          )}>
+            {account.type}
+          </span>
+        </div>
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 flex-1">
+          <div className="sm:col-span-1">
+            <dt className="text-sm font-medium text-gray-400">{t('balance')}</dt>
+            <dd className="mt-1 text-sm text-white">{fmt.money(account.initialBalance, { decimals: 0 })}</dd>
+          </div>
+          <div className="sm:col-span-1">
+            <dt className="text-sm font-medium text-gray-400">{t('drawdown')}</dt>
+            <dd className="mt-1 text-sm text-white">
+              {fmt.money(account.rules.trailingMaxDrawdown, { decimals: 0 })} (
+              {account.rules.drawdownMode === 'Static'
+                ? t('static_dd')
+                : account.rules.drawdownMode === 'End of Day'
+                  ? t('end_of_day')
+                  : t('intraday')}
+              )
+              {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance' && (
+                <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                  {t('lock_badge_starting')}
+                </span>
+              )}
+              {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance_plus' && (
+                <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                  {t('lock_badge_plus', { offset: fmt.money(account.rules.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET, { decimals: 0 }) })}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div className="sm:col-span-1">
+            <dt className="text-sm font-medium text-gray-400">{t('consistency')}</dt>
+            <dd className="mt-1 text-sm text-white">{account.rules.consistencyPercent}%</dd>
+          </div>
+          {account.rules.maxTradesPerDay != null && account.rules.maxTradesPerDay > 0 && (
+            <div className="sm:col-span-1">
+              <dt className="text-sm font-medium text-gray-400">{t('max_trades_per_day_label')}</dt>
+              <dd className="mt-1 text-sm text-amber-300 font-medium">
+                {t('card_max_trades_day', { count: account.rules.maxTradesPerDay })}
+              </dd>
+            </div>
+          )}
+          <div className="sm:col-span-2">
+            <dt className="text-sm font-medium text-gray-400">{t('card_1r_bullets')}</dt>
+            <dd className="mt-1 flex flex-wrap items-center justify-between gap-1 text-sm">
+              {(() => {
+                const rInfo = calculateAccount1RRisk(account, locale);
+                return (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-emerald-400 font-bold font-mono text-base">
+                        {fmt.money(rInfo.riskDollar, { decimals: 0 })}
+                      </span>
+                      <span className="text-[11px] text-gray-400">
+                        ({rInfo.riskBase === 'drawdown' ? `${account.rules.defaultRiskValue ?? 5}% DD` : rInfo.riskBase === 'balance' ? `${account.rules.defaultRiskValue ?? 1}% Balance` : t('risk_fixed_short')})
+                      </span>
+                    </div>
+                    <span className={clsx(
+                      "text-[10px] font-bold px-2 py-0.5 rounded-full border",
+                      rInfo.safetyLevel === 'safe' ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" :
+                      rInfo.safetyLevel === 'moderate' ? "bg-amber-500/10 border-amber-500/30 text-amber-300" :
+                      "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                    )}>
+                      🛡️ {rInfo.bullets} Bullets
+                    </span>
+                  </>
+                );
+              })()}
+            </dd>
+          </div>
+          {(account.purchaseCost ?? 0) > 0 && (
+            <div className="sm:col-span-2" data-testid="account-card-cashflow">
+              <dt className="text-sm font-medium text-gray-400">{t("card_cashflow_label")}</dt>
+              <dd className="mt-1 flex items-center gap-2 text-xs font-mono">
+                <span className="text-rose-400 font-semibold">
+                  {fmt.money(-(account.purchaseCost ?? 0), { decimals: 0, sign: "always" })}
+                </span>
+                <span className="text-gray-500">/</span>
+                <span className="text-emerald-400 font-semibold">
+                  {fmt.money(payoutsByAccount[account.id] ?? 0, { decimals: 0, sign: "always" })}
+                </span>
+              </dd>
+            </div>
+          )}
+          <div className="sm:col-span-2">
+            <dt className="text-sm font-medium text-gray-400">{t('platform_label')}</dt>
+            <dd className="mt-1 flex items-center justify-between text-sm text-white">
+              <span>{account.type.split(' - ')[0]}</span>
+              {account.rules.enableHardStop && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-xs font-semibold text-rose-300">
+                  <Lock className="w-3 h-3" /> {t('hard_stop_active')}
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="mt-6 flex flex-wrap gap-2">
+          {archived ? (
+            <button
+              type="button"
+              disabled={isToggling}
+              data-testid={`restore-account-${account.id}`}
+              onClick={() => void handleToggleArchive(account, false)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+            >
+              <ArchiveRestore className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t("restore")}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveAccount(account.id)}
+                className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold shadow-sm ${activeAccountId === account.id ? 'bg-green-600 text-white hover:bg-green-500' : 'bg-white/10 text-white hover:bg-white/20'}`}
+              >
+                {activeAccountId === account.id ? t('active') : t('set_active')}
+              </button>
+              <button
+                type="button"
+                disabled={isToggling}
+                data-testid={`archive-account-${account.id}`}
+                onClick={() => void handleToggleArchive(account, true)}
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t("archive")}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => handleEdit(account)}
+            className="rounded-md bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-400 hover:bg-blue-500/20"
+          >
+            {t('edit')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingDelete(account)}
+            className="rounded-md bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/20"
+          >
+            {c('delete')}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -851,148 +1081,9 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {/* Account List */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {accounts.map((account) => (
-          <div key={account.id} className={`bg-gray-900 rounded-xl border p-6 flex flex-col ${activeAccountId === account.id ? 'border-green-500 ring-1 ring-green-500' : 'border-gray-800'}`}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2 min-w-0">
-                <h3 className="text-lg font-medium text-white truncate">{account.name}</h3>
-                {(estimatedCounts[account.id] ?? 0) > 0 && (
-                  <span
-                    title={tRisk("estimatedHint")}
-                    className="shrink-0 inline-flex items-center rounded-md bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"
-                  >
-                    {tRisk("estimatedCount", { count: estimatedCounts[account.id] })}
-                  </span>
-                )}
-              </div>
-              <span className={clsx(
-                "inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset",
-                account.type.includes('Personal')
-                  ? 'bg-purple-500/10 text-purple-400 ring-purple-500/20'
-                  : account.type.includes('Challenge')
-                  ? 'bg-blue-500/10 text-blue-400 ring-blue-500/20'
-                  : 'bg-green-500/10 text-green-400 ring-green-500/20'
-              )}>
-                {account.type}
-              </span>
-            </div>
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 flex-1">
-              <div className="sm:col-span-1">
-                <dt className="text-sm font-medium text-gray-400">{t('balance')}</dt>
-                <dd className="mt-1 text-sm text-white">{fmt.money(account.initialBalance, { decimals: 0 })}</dd>
-              </div>
-              <div className="sm:col-span-1">
-                <dt className="text-sm font-medium text-gray-400">{t('drawdown')}</dt>
-                <dd className="mt-1 text-sm text-white">
-                  {fmt.money(account.rules.trailingMaxDrawdown, { decimals: 0 })} (
-                  {account.rules.drawdownMode === 'Static'
-                    ? t('static_dd')
-                    : account.rules.drawdownMode === 'End of Day'
-                      ? t('end_of_day')
-                      : t('intraday')}
-                  )
-                  {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance' && (
-                    <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
-                      {t('lock_badge_starting')}
-                    </span>
-                  )}
-                  {account.rules.drawdownMode !== 'Static' && account.rules.trailingLockMode === 'starting_balance_plus' && (
-                    <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
-                      {t('lock_badge_plus', { offset: fmt.money(account.rules.trailingLockOffset ?? DEFAULT_TRAILING_LOCK_OFFSET, { decimals: 0 }) })}
-                    </span>
-                  )}
-                </dd>
-              </div>
-              <div className="sm:col-span-1">
-                <dt className="text-sm font-medium text-gray-400">{t('consistency')}</dt>
-                <dd className="mt-1 text-sm text-white">{account.rules.consistencyPercent}%</dd>
-              </div>
-              {account.rules.maxTradesPerDay != null && account.rules.maxTradesPerDay > 0 && (
-                <div className="sm:col-span-1">
-                  <dt className="text-sm font-medium text-gray-400">{t('max_trades_per_day_label')}</dt>
-                  <dd className="mt-1 text-sm text-amber-300 font-medium">
-                    {t('card_max_trades_day', { count: account.rules.maxTradesPerDay })}
-                  </dd>
-                </div>
-              )}
-              <div className="sm:col-span-2">
-                <dt className="text-sm font-medium text-gray-400">{t('card_1r_bullets')}</dt>
-                <dd className="mt-1 flex flex-wrap items-center justify-between gap-1 text-sm">
-                  {(() => {
-                    const rInfo = calculateAccount1RRisk(account, locale);
-                    return (
-                      <>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-emerald-400 font-bold font-mono text-base">
-                            {fmt.money(rInfo.riskDollar, { decimals: 0 })}
-                          </span>
-                          <span className="text-[11px] text-gray-400">
-                            ({rInfo.riskBase === 'drawdown' ? `${account.rules.defaultRiskValue ?? 5}% DD` : rInfo.riskBase === 'balance' ? `${account.rules.defaultRiskValue ?? 1}% Balance` : t('risk_fixed_short')})
-                          </span>
-                        </div>
-                        <span className={clsx(
-                          "text-[10px] font-bold px-2 py-0.5 rounded-full border",
-                          rInfo.safetyLevel === 'safe' ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" :
-                          rInfo.safetyLevel === 'moderate' ? "bg-amber-500/10 border-amber-500/30 text-amber-300" :
-                          "bg-rose-500/10 border-rose-500/30 text-rose-300"
-                        )}>
-                          🛡️ {rInfo.bullets} Bullets
-                        </span>
-                      </>
-                    );
-                  })()}
-                </dd>
-              </div>
-              {(account.purchaseCost ?? 0) > 0 && (
-                <div className="sm:col-span-2" data-testid="account-card-cashflow">
-                  <dt className="text-sm font-medium text-gray-400">{t("card_cashflow_label")}</dt>
-                  <dd className="mt-1 flex items-center gap-2 text-xs font-mono">
-                    <span className="text-rose-400 font-semibold">
-                      {fmt.money(-(account.purchaseCost ?? 0), { decimals: 0, sign: "always" })}
-                    </span>
-                    <span className="text-gray-500">/</span>
-                    <span className="text-emerald-400 font-semibold">
-                      {fmt.money(payoutsByAccount[account.id] ?? 0, { decimals: 0, sign: "always" })}
-                    </span>
-                  </dd>
-                </div>
-              )}
-              <div className="sm:col-span-2">
-                <dt className="text-sm font-medium text-gray-400">{t('platform_label')}</dt>
-                <dd className="mt-1 flex items-center justify-between text-sm text-white">
-                  <span>{account.type.split(' - ')[0]}</span>
-                  {account.rules.enableHardStop && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-xs font-semibold text-rose-300">
-                      <Lock className="w-3 h-3" /> {t('hard_stop_active')}
-                    </span>
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-6 flex gap-3">
-              <button 
-                onClick={() => setActiveAccount(account.id)}
-                className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold shadow-sm ${activeAccountId === account.id ? 'bg-green-600 text-white hover:bg-green-500' : 'bg-white/10 text-white hover:bg-white/20'}`}
-              >
-                {activeAccountId === account.id ? t('active') : t('set_active')}
-              </button>
-              <button 
-                onClick={() => handleEdit(account)}
-                className="rounded-md bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-400 hover:bg-blue-500/20"
-              >
-                {t('edit')}
-              </button>
-              <button 
-                onClick={() => setPendingDelete(account)}
-                className="rounded-md bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 hover:bg-red-500/20"
-              >
-                {c('delete')}
-              </button>
-            </div>
-          </div>
-        ))}
+      {/* Active Account List */}
+      <div data-testid="active-accounts-grid" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {activeAccounts.map((account) => renderAccountCard(account, false))}
         {accounts.length === 0 && !isAdding && (
           <div className="col-span-full border-2 border-dashed border-gray-700 rounded-xl p-12 text-center">
             <h3 className="mt-2 text-sm font-semibold text-white">{t('no_accounts')}</h3>
@@ -1005,7 +1096,57 @@ export default function AccountsPage() {
             </div>
           </div>
         )}
+        {accounts.length > 0 && activeAccounts.length === 0 && !isAdding && (
+          <div data-testid="all-accounts-archived-empty" className="col-span-full border-2 border-dashed border-gray-700 rounded-lg p-8 text-center">
+            <h3 className="text-sm font-semibold text-white">{t("no_active_accounts")}</h3>
+            <p className="mt-1 text-sm text-gray-400">{t("no_active_accounts_desc")}</p>
+            <div className="mt-4">
+              <button onClick={handleAddNew} type="button" className="inline-flex items-center rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500">
+                <PlusCircle className="-ml-0.5 mr-1.5 h-5 w-5" aria-hidden="true" />
+                {t('new_account')}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Collapsible Archived / Closed Accounts Section */}
+      {archivedAccounts.length > 0 && (
+        <section
+          data-testid="archived-accounts-section"
+          className="rounded-lg border border-white/10 bg-gray-900/40"
+        >
+          <button
+            type="button"
+            data-testid="archived-accounts-toggle"
+            aria-expanded={showArchived}
+            onClick={() => setShowArchived((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/5 transition-colors rounded-lg"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Archive className="h-4 w-4 text-gray-400 shrink-0" aria-hidden="true" />
+              <span className="text-sm font-semibold text-gray-200">
+                {t("archived_section_title", { count: archivedAccounts.length })}
+              </span>
+            </div>
+            <ChevronDown
+              className={clsx("h-4 w-4 text-gray-400 transition-transform shrink-0", showArchived && "rotate-180")}
+              aria-hidden="true"
+            />
+          </button>
+          {showArchived && (
+            <div className="border-t border-white/10 p-4 space-y-4">
+              <p className="text-xs text-gray-400">{t("archived_section_hint")}</p>
+              <div
+                data-testid="archived-accounts-grid"
+                className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {archivedAccounts.map((account) => renderAccountCard(account, true))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <Modal
         open={pendingDelete !== null}

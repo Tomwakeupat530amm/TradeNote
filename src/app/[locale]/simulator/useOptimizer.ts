@@ -139,6 +139,7 @@ export const SIMULATOR_PRESET_GROUPS: PresetGroup[] = [
   {
     labelKey: 'fund.groupVest',
     options: [
+      { value: 'vest_1step_5k', label: 'Vest 1-Step $5K' },
       { value: 'vest_1step_25k', label: 'Vest 1-Step $25K' },
       { value: 'vest_instant_25k', label: 'Vest Instant $25K' },
     ],

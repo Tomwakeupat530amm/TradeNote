@@ -145,6 +145,30 @@ describe("Dashboard Pro", () => {
     expect(screen.queryByTestId("account-switcher-menu")).toBeNull();
   });
 
+  it("excludes archived accounts from Dashboard Account Switcher and switches away if active account is archived", async () => {
+    const archivedAcc: Account = {
+      ...FUNDED_ACC,
+      id: "acc-archived",
+      name: "Blown Eval Archived",
+      rules: { ...FUNDED_ACC.rules, archived: true },
+    };
+    useAccountStore.setState({
+      accounts: [archivedAcc, CHALLENGE_ACC, FUNDED_ACC],
+      activeAccountId: archivedAcc.id,
+    });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(useAccountStore.getState().activeAccountId).toBe(CHALLENGE_ACC.id);
+    });
+
+    fireEvent.click(screen.getByTestId("account-switcher-trigger"));
+    expect(screen.getByTestId(`account-option-${CHALLENGE_ACC.id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`account-option-${FUNDED_ACC.id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`account-option-${archivedAcc.id}`)).toBeNull();
+  });
+
   it("renders 1R & Safety Pill with safe/danger levels from calculateAccount1RRisk", () => {
     render(<Dashboard />);
     // Challenge: maxDD $2000 / 1R $100 = 20 bullets => safe

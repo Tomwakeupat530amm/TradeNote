@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
+import { PRESETS, SIMULATOR_PRESET_GROUPS } from "@/app/[locale]/simulator/useOptimizer";
 import { isValidTimeZone } from "@/lib/tradingDay";
 
 const REQUIRED_IDS: FirmTemplateId[] = [
   "custom",
+  "vest_1step_5k",
   "vest_1step_25k",
   "vest_instant_25k",
   "topstep_50k",
@@ -27,6 +29,34 @@ describe("firmTemplates", () => {
   });
 
   it("Vest templates use Static drawdown, no DLL by default, 0% consistency, and 20:00 America/New_York reset", () => {
+    const vest5k = getFirmTemplate("vest_1step_5k")!;
+    expect(vest5k.name).toBe("Vest 1-Step $5K");
+    expect(vest5k.firm).toBe("Vest");
+    expect(vest5k.platform).toBe("Vest");
+    expect(vest5k.status).toBe("Challenge");
+    expect(vest5k.initialBalance).toBe(5000);
+    expect(vest5k.rules.drawdownMode).toBe("Static");
+    expect(vest5k.rules.trailingMaxDrawdown).toBe(500);
+    expect(vest5k.rules.trailingLockMode).toBe("none");
+    expect(vest5k.rules.profitTarget).toBe(500);
+    expect(vest5k.rules.maxPositions).toBe(10);
+    expect(vest5k.rules.maxDailyLoss).toBeUndefined();
+    expect(vest5k.rules.consistencyPercent).toBe(0);
+    expect(vest5k.rules.consistencyResetOnPayout).toBe(false);
+    expect(vest5k.rules.resetTime).toBe("20:00");
+    expect(vest5k.rules.resetTz).toBe("America/New_York");
+    expect(vest5k.rules.quickAssets).toEqual(["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"]);
+    expect(vest5k.simulator).toEqual({
+      payoutTarget: 500,
+      payoutSize: 500,
+      minDays: 5,
+      evalFee: 49,
+    });
+
+    // vest_1step_5k appears immediately before vest_1step_25k
+    const ids = FIRM_TEMPLATES.map((t) => t.id);
+    expect(ids.indexOf("vest_1step_5k")).toBe(ids.indexOf("vest_1step_25k") - 1);
+
     for (const id of ["vest_1step_25k", "vest_instant_25k"] as const) {
       const tpl = getFirmTemplate(id)!;
       expect(tpl.initialBalance).toBe(25000);
@@ -35,6 +65,40 @@ describe("firmTemplates", () => {
       expect(tpl.rules.consistencyPercent).toBe(0);
       expect(tpl.rules.resetTime).toBe("20:00");
       expect(tpl.rules.resetTz).toBe("America/New_York");
+    }
+  });
+
+  it("aligns Vest 1-Step $5K and all non-custom firm templates with Simulator PRESETS and preset groups", () => {
+    const vestGroup = SIMULATOR_PRESET_GROUPS.find((g) => g.labelKey === "fund.groupVest");
+    expect(vestGroup?.options.map((o) => o.value)).toEqual([
+      "vest_1step_5k",
+      "vest_1step_25k",
+      "vest_instant_25k",
+    ]);
+
+    const preset5k = PRESETS.vest_1step_5k;
+    expect(preset5k).toBeDefined();
+    expect(preset5k).toMatchObject({
+      b: 5000,
+      te: 500,
+      dd: 500,
+      dt: "static",
+      ec: 0,
+      lockFloorAtStart: false,
+      lockOffset: 0,
+      evalFee: 49,
+      dailyStop: 0,
+      payoutRule: {
+        standard: { tp: 500, ps: 500, fc: 0, md: 5 },
+        consistency: { tp: 500, ps: 500, fc: 0, md: 5 },
+      },
+    });
+
+    for (const tpl of FIRM_TEMPLATES.filter((t) => t.id !== "custom")) {
+      expect(PRESETS[tpl.id], `missing simulator preset for ${tpl.id}`).toBeDefined();
+      expect(PRESETS[tpl.id].b).toBe(tpl.initialBalance);
+      expect(PRESETS[tpl.id].dd).toBe(tpl.rules.trailingMaxDrawdown);
+      expect(PRESETS[tpl.id].evalFee).toBe(tpl.simulator?.evalFee);
     }
   });
 

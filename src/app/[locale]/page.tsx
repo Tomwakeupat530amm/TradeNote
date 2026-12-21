@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useAccountStore } from "@/store/useAccountStore";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getActiveAccounts, isAccountArchived, useAccountStore } from "@/store/useAccountStore";
 import { useTradeStore } from "@/store/useTradeStore";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import {
@@ -58,11 +58,19 @@ export default function Dashboard() {
   const tradingDay = useTradingDay();
   const fmt = useFormat();
 
+  const activeAccounts = useMemo(() => getActiveAccounts(accounts), [accounts]);
+  const switcherAccounts = activeAccounts.length > 0 ? activeAccounts : accounts;
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
   const [viewUnit, setViewUnit] = useState<'USD' | 'R'>('USD');
   const [isPayoutsOpen, setIsPayoutsOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (activeAccount && isAccountArchived(activeAccount) && activeAccounts.length > 0) {
+      setActiveAccount(activeAccounts[0].id);
+    }
+  }, [activeAccount, activeAccounts, setActiveAccount]);
 
   useEffect(() => {
     if (!isAccountMenuOpen) return;
@@ -254,7 +262,7 @@ export default function Dashboard() {
                 data-testid="account-switcher-menu"
                 className="absolute right-0 mt-2 w-72 rounded-2xl bg-gray-900/95 backdrop-blur-xl border border-white/10 shadow-2xl p-1.5 z-50 space-y-1"
               >
-                {accounts.map((acc) => {
+                {switcherAccounts.map((acc) => {
                   const isActive = acc.id === activeAccount.id;
                   const accMode = modeLabelOf(resolveDrawdownMode(acc));
                   return (
