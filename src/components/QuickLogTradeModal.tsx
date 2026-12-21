@@ -10,7 +10,7 @@ import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRi
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { 
   X, Zap, AlertTriangle,
-  TrendingUp, TrendingDown, Save, Upload, Trash2,
+  TrendingUp, TrendingDown, Save, Plus, Upload, Trash2,
   Sparkles, Loader2, Image as ImageIcon, Calculator
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -213,8 +213,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     toast.error(t(keys[error]));
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const submitTrade = async (keepOpen: boolean) => {
     const built = buildNewTrade(
       { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot },
       activeAccount?.id,
@@ -230,13 +229,22 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
 
       toast.success(t("trade_logged_success", { asset: built.value.asset, pnl: built.value.pnl }));
 
-      // Reset form
+      // Reset trade-specific fields (keep asset, side, lotSize, riskAmount intact for rapid sequential entry)
       setPnl("0");
       setPnlSign("+");
       setNotes("");
       setScreenshot(null);
       setCompressionRatio(null);
-      onClose();
+
+      if (keepOpen) {
+        pnlInputRef.current?.focus();
+        setTimeout(() => {
+          pnlInputRef.current?.focus();
+          pnlInputRef.current?.select();
+        }, 0);
+      } else {
+        onClose();
+      }
     } catch (err) {
       // Save failed: keep the modal open with every entered value (no reset here).
       if (err instanceof HardStopError) {
@@ -249,6 +257,15 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    await submitTrade(false);
+  };
+
+  const handleSaveAndContinue = async () => {
+    await submitTrade(true);
   };
 
   const handleSwitchToDetailed = () => {
@@ -653,7 +670,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
               ) : null}
 
               {/* Actions Footer */}
-              <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-white/10">
+              <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10">
                 <div className="flex items-center gap-2">
                   <input
                     type="file"
@@ -680,18 +697,28 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   </button>
                 </div>
 
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 text-xs font-semibold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl transition-all active:scale-[0.97] cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-semibold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl transition-all active:scale-[0.97] cursor-pointer"
                   >
                     {c("cancel")}
                   </button>
                   <button
+                    type="button"
+                    data-testid="quicklog-save-and-continue"
+                    onClick={handleSaveAndContinue}
+                    disabled={isSubmitting || hardStop.locked || isProcessingImage}
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isSubmitting ? c("saving") : t("save_and_continue_btn")}</span>
+                  </button>
+                  <button
                     type="submit"
-                    disabled={isSubmitting || hardStop.locked}
-                    className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 rounded-xl transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 active:scale-[0.97] cursor-pointer"
+                    disabled={isSubmitting || hardStop.locked || isProcessingImage}
+                    className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 rounded-xl transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.97] cursor-pointer whitespace-nowrap"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{isSubmitting ? c("saving") : t("save_trade_btn")}</span>

@@ -12,6 +12,7 @@ export {
 export {
   CSV_ADAPTER_IDS,
   detectCsvAdapter,
+  detectImportAccountMismatch,
   inferGenericMapping,
   parseBrokerDate,
   parseDateInTimeZone,
@@ -21,6 +22,9 @@ export {
   buildExternalId,
   parseCsvImport,
   type CsvAdapterId,
+  type CsvAccountHint,
+  type ImportAccountMismatch,
+  type ImportAccountMismatchTarget,
   type GenericColumnMapping,
   type ParseAdapterOptions,
   type ParsedCsvImport,

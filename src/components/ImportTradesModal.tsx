@@ -14,6 +14,7 @@ import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
 import { assertMutationAllowed, effectiveLimit, type HardStopTrade } from "@/lib/hardStop";
 import {
   CSV_ADAPTER_IDS,
+  detectImportAccountMismatch,
   inferGenericMapping,
   parseCsv,
   parseCsvImport,
@@ -147,6 +148,11 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     });
   }, [rawText, activeAccount, selectedAdapter, effectiveFallbackRisk, columnMapping]);
 
+  const accountMismatch = useMemo(
+    () => (parsed?.accountHint && activeAccount ? detectImportAccountMismatch(parsed.accountHint, activeAccount) : null),
+    [parsed, activeAccount],
+  );
+
   const preview = useMemo(() => {
     if (!parsed || !activeAccount) return null;
 
@@ -248,6 +254,13 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const activeAdapter: CsvAdapterId = parsed?.adapter ?? (selectedAdapter === "auto" ? "generic" : selectedAdapter);
   const readyCount = preview?.readyCount ?? 0;
+  const csvPlanLabel = accountMismatch
+    ? accountMismatch.accountPlan ||
+      (accountMismatch.detectedBalance != null
+        ? fmt.money(accountMismatch.detectedBalance, { decimals: 0 })
+        : accountMismatch.accountName || accountMismatch.detectedFirm || "")
+    : "";
+  const formattedAccountBalance = fmt.money(activeAccount.initialBalance, { decimals: 0 });
 
   return (
     <Modal
@@ -435,7 +448,39 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
               )}
             </div>
 
-            {/* Warnings: Vest Open Fills & Hard Stop */}
+            {/* Warnings: Account Mismatch, Vest Open Fills & Hard Stop */}
+            {accountMismatch && (
+              <div
+                role="alert"
+                data-testid="import-account-mismatch-warning"
+                className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200"
+              >
+                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <p className="font-semibold text-amber-300">{t("account_mismatch_title")}</p>
+                  <p className="text-amber-200/90">
+                    {t("account_mismatch_body", {
+                      csvPlan: csvPlanLabel,
+                      accountName: activeAccount.name,
+                      accountBalance: formattedAccountBalance,
+                    })}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-amber-100/90">
+                    <span className="truncate max-w-full">
+                      <span className="text-amber-300/80">{t("account_mismatch_csv_label")}: </span>
+                      <span className="font-semibold">{csvPlanLabel}</span>
+                    </span>
+                    <span>
+                      <span className="text-amber-300/80">{t("account_mismatch_target_label")}: </span>
+                      <span className="font-semibold">
+                        {activeAccount.name} ({formattedAccountBalance})
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {parsed && parsed.openFillsCount > 0 && (
               <div
                 data-testid="csv-vest-open-warning"

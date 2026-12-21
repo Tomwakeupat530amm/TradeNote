@@ -20,7 +20,9 @@ vi.mock("framer-motion", async () => (await import("@/test-utils/componentMocks"
 vi.mock("@/i18n/routing", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/",
-  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  Link: ({ children, href, ...rest }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
 }));
 vi.mock("@/components/Sidebar", () => ({ Sidebar: () => null }));
 vi.mock("@/components/LanguageSwitcher", () => ({ LanguageSwitcher: () => null }));
@@ -156,5 +158,22 @@ describe("PositionCalculatorModal", () => {
     expect(screen.queryByTestId("calc-panel-perps")).toBeNull();
     fireEvent.click(screen.getByTestId("header-calculator-toggle"));
     expect(screen.getByTestId("calc-panel-perps")).toBeInTheDocument();
+  });
+
+  it("links Header profile block to /settings with accessible label and title", () => {
+    useAccountStore.setState({ accounts: [VEST_ACC], activeAccountId: VEST_ACC.id });
+    usePreferenceStore.setState({
+      preferences: { timezone: "UTC", privacyMode: false, displayName: "Alex Trader" } as never,
+      prefsLoaded: true,
+      fetchPreferences: vi.fn(async () => {}),
+    });
+    render(<Header />);
+
+    const profileLink = screen.getByTestId("header-profile-link");
+    expect(profileLink.tagName).toBe("A");
+    expect(profileLink).toHaveAttribute("href", "/settings");
+    expect(profileLink).toHaveAttribute("aria-label", "Header.tooltip_profile_settings");
+    expect(profileLink).toHaveAttribute("title", "Header.tooltip_profile_settings");
+    expect(profileLink).toHaveTextContent("Alex Trader");
   });
 });

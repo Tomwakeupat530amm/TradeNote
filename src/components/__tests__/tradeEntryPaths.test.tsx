@@ -211,6 +211,86 @@ describe("Quick Log", () => {
     await waitFor(() => expect(addTrade).toHaveBeenCalledTimes(1));
     expect(addTrade.mock.calls[0][0]).not.toHaveProperty("checklistResults");
   });
+
+  it("Save & Add Another submits trade, keeps modal open, preserves asset/side/lot/risk, resets pnl/notes/screenshot, and refocuses PnL", async () => {
+    const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
+    const onClose = vi.fn();
+    const { container } = render(<QuickLogTradeModal isOpen onClose={onClose} />);
+
+    const assetInput = screen.getByDisplayValue("MNQ") as HTMLInputElement;
+    const nums = container.querySelectorAll<HTMLInputElement>('input[type="number"][step="any"]');
+    const pnlInput = nums[0];
+    const lotInput = nums[1];
+    const riskInput = nums[2];
+    const notesInput = container.querySelector("textarea") as HTMLTextAreaElement;
+
+    fireEvent.change(assetInput, { target: { value: "NQ" } });
+    fireEvent.click(screen.getByRole("button", { name: "QuickLog.side_short" }));
+    fireEvent.click(screen.getByRole("button", { name: "QuickLog.loss_btn" }));
+    fireEvent.change(pnlInput, { target: { value: "225" } });
+    fireEvent.change(lotInput, { target: { value: "2" } });
+    fireEvent.change(riskInput, { target: { value: "150" } });
+    fireEvent.change(notesInput, { target: { value: "first scalp" } });
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [new File(["img"], "chart.png", { type: "image/png" })] } });
+    await waitFor(() => expect(screen.getByAltText("QuickLog.screenshotAlt")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("quicklog-save-and-continue"));
+    await waitFor(() => expect(addTrade).toHaveBeenCalledTimes(1));
+
+    expect(addTrade.mock.calls[0][0]).toMatchObject({
+      asset: "NQ",
+      side: "Short",
+      lotSize: 2,
+      riskAmount: 150,
+      pnl: -225,
+      notes: "first scalp",
+      screenshotFile: "data:image/webp;base64,NEW",
+    });
+
+    // Modal stays open
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Preserved fields for rapid sequential entry
+    expect(assetInput.value).toBe("NQ");
+    expect(lotInput.value).toBe("2");
+    expect(riskInput.value).toBe("150");
+    expect(screen.getByRole("button", { name: "QuickLog.side_short" }).className).toContain("rose");
+
+    // Reset trade-specific fields
+    expect(pnlInput.value).toBe("0");
+    expect(screen.getByText("+$")).toBeInTheDocument();
+    expect(notesInput.value).toBe("");
+    expect(screen.queryByAltText("QuickLog.screenshotAlt")).toBeNull();
+
+    // PnL input is refocused for immediate next entry
+    await settle();
+    expect(document.activeElement).toBe(pnlInput);
+  });
+
+  it("Save & Add Another preserves all entered values when save fails", async () => {
+    const { SaveTradeError, useTradeStore } = await import("@/store/useTradeStore");
+    const failingAdd = vi.fn(async () => {
+      throw new SaveTradeError("DB boom");
+    });
+    useTradeStore.setState({ addTrade: failingAdd } as never);
+
+    const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
+    const onClose = vi.fn();
+    const { container } = render(<QuickLogTradeModal isOpen onClose={onClose} />);
+    const pnlInput = container.querySelectorAll<HTMLInputElement>('input[type="number"][step="any"]')[0];
+    const notesInput = container.querySelector("textarea") as HTMLTextAreaElement;
+
+    fireEvent.change(pnlInput, { target: { value: "99" } });
+    fireEvent.change(notesInput, { target: { value: "keep-after-error" } });
+    fireEvent.click(screen.getByTestId("quicklog-save-and-continue"));
+
+    await waitFor(() => expect(mock.toast!.error).toHaveBeenCalled());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(pnlInput.value).toBe("99");
+    expect(notesInput.value).toBe("keep-after-error");
+  });
 });
 
 describe("TradeDetailsModal", () => {

@@ -45,6 +45,29 @@ export interface ParseAdapterOptions {
   columnMapping?: Partial<GenericColumnMapping>;
 }
 
+export interface CsvAccountHint {
+  accountName?: string;
+  accountPlan?: string;
+  initialBalanceGuess?: number;
+  firmHint?: string;
+}
+
+export interface ImportAccountMismatchTarget {
+  name: string;
+  type?: string | null;
+  initialBalance: number;
+}
+
+export interface ImportAccountMismatch {
+  reasons: Array<"balance" | "firm">;
+  detectedBalance?: number;
+  accountBalance: number;
+  detectedFirm?: string;
+  accountFirm?: string;
+  accountPlan?: string;
+  accountName?: string;
+}
+
 export interface ParsedCsvImport {
   adapter: CsvAdapterId;
   detectedAdapter: CsvAdapterId;
@@ -60,6 +83,7 @@ export interface ParsedCsvImport {
     funding: number;
     netPnl: number;
   };
+  accountHint?: CsvAccountHint;
 }
 
 function round2(n: number): number {
@@ -857,15 +881,146 @@ function formatBetterVestNotes(exitReasonRaw: string, tagsRaw: string, noteRaw: 
   return base;
 }
 
+const COMPETING_PROP_FIRMS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: "Topstep", pattern: /\btopstep(?:x)?\b/i },
+  { label: "Bulenox", pattern: /\bbulenox\b/i },
+  { label: "Apex", pattern: /\bapex\b/i },
+  { label: "FTMO", pattern: /\bftmo\b/i },
+  { label: "MyFundedFutures", pattern: /\b(?:my\s*funded\s*futures|mffu?)\b/i },
+  { label: "Tradeify", pattern: /\btradeify\b/i },
+  { label: "FundedNext", pattern: /\bfunded\s*next\b/i },
+  { label: "TakeProfitTrader", pattern: /\btake\s*profit\s*trader\b/i },
+  { label: "Alpha Futures", pattern: /\balpha\s*futures\b/i },
+  { label: "The5ers", pattern: /\bthe5ers\b/i },
+  { label: "FundingPips", pattern: /\bfunding\s*pips\b/i },
+];
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseAccountSizeGuess(text: string): number | undefined {
+  const kMatch = /\b(\d+(?:\.\d+)?)\s*[kK]\b/.exec(text);
+  if (kMatch) {
+    const num = Number(kMatch[1]);
+    if (Number.isFinite(num) && num > 0) {
+      return Math.round(num * 1000);
+    }
+  }
+  const dollarMatch = /\$\s*(\d{1,3}(?:,\d{3})+|\d{4,6})\b/.exec(text);
+  if (dollarMatch) {
+    const num = Number(dollarMatch[1].replace(/,/g, ""));
+    if (Number.isFinite(num) && num > 0) {
+      return num;
+    }
+  }
+  return undefined;
+}
+
+function extractBetterVestAccountHint(
+  lookup: Map<string, string>,
+  rows: readonly Record<string, string>[],
+): CsvAccountHint | undefined {
+  let accountName: string | undefined;
+  let accountPlan: string | undefined;
+
+  for (const row of rows) {
+    if (!accountName) {
+      const rawName = pickCell(row, lookup, ["account", "account_name", "accountName"]).trim();
+      if (rawName) accountName = rawName;
+    }
+    if (!accountPlan) {
+      const rawPlan = pickCell(row, lookup, ["account_plan", "accountPlan", "plan"]).trim();
+      if (rawPlan) accountPlan = rawPlan;
+    }
+    if (accountName && accountPlan) break;
+  }
+
+  if (!accountName && !accountPlan) return undefined;
+
+  const initialBalanceGuess =
+    (accountPlan ? parseAccountSizeGuess(accountPlan) : undefined) ??
+    (accountName ? parseAccountSizeGuess(accountName) : undefined);
+
+  const combined = `${accountPlan ?? ""} ${accountName ?? ""}`.trim();
+  const matchedCompeting = COMPETING_PROP_FIRMS.find((f) => f.pattern.test(combined));
+  const firmHint = /\bvest\b/i.test(combined)
+    ? "Vest"
+    : matchedCompeting
+      ? matchedCompeting.label
+      : "Vest";
+
+  return {
+    ...(accountName ? { accountName } : {}),
+    ...(accountPlan ? { accountPlan } : {}),
+    ...(initialBalanceGuess !== undefined ? { initialBalanceGuess } : {}),
+    firmHint,
+  };
+}
+
+/**
+ * Pure non-blocking guard checking whether a CSV's extracted account hint clashes with the
+ * active destination account (either by balance size or by competing prop firm name).
+ * Returns `null` when compatible or uncertain (never false-positives on generic account names).
+ */
+export function detectImportAccountMismatch(
+  hint: CsvAccountHint | null | undefined,
+  activeAccount: ImportAccountMismatchTarget | null | undefined,
+): ImportAccountMismatch | null {
+  if (!hint || !activeAccount) return null;
+
+  const reasons: Array<"balance" | "firm"> = [];
+
+  if (
+    hint.initialBalanceGuess != null &&
+    Number.isFinite(hint.initialBalanceGuess) &&
+    hint.initialBalanceGuess > 0 &&
+    Number.isFinite(activeAccount.initialBalance) &&
+    activeAccount.initialBalance > 0 &&
+    Math.abs(hint.initialBalanceGuess - activeAccount.initialBalance) >= 1
+  ) {
+    reasons.push("balance");
+  }
+
+  let accountFirm: string | undefined;
+  const hintFirm = hint.firmHint?.trim();
+  if (hintFirm) {
+    const targetText = `${activeAccount.name ?? ""} ${activeAccount.type ?? ""}`.trim();
+    const mentionsHintFirm = new RegExp(`\\b${escapeRegExp(hintFirm)}\\b`, "i").test(targetText);
+    if (!mentionsHintFirm) {
+      const competing = COMPETING_PROP_FIRMS.find(
+        (f) => f.label.toLowerCase() !== hintFirm.toLowerCase() && f.pattern.test(targetText),
+      );
+      if (competing) {
+        reasons.push("firm");
+        accountFirm = competing.label;
+      }
+    }
+  }
+
+  if (reasons.length === 0) return null;
+
+  return {
+    reasons,
+    ...(hint.initialBalanceGuess !== undefined ? { detectedBalance: hint.initialBalanceGuess } : {}),
+    accountBalance: activeAccount.initialBalance,
+    ...(hintFirm ? { detectedFirm: hintFirm } : {}),
+    ...(accountFirm ? { accountFirm } : {}),
+    ...(hint.accountPlan ? { accountPlan: hint.accountPlan } : {}),
+    ...(hint.accountName ? { accountName: hint.accountName } : {}),
+  };
+}
+
 function parseBetterVest(
   headers: readonly string[],
   rows: readonly Record<string, string>[],
   options: ParseAdapterOptions,
-): { trades: NewTradeInput[]; skippedRows: number } {
+): { trades: NewTradeInput[]; skippedRows: number; accountHint?: CsvAccountHint } {
   const lookup = buildHeaderLookup(headers);
   const occ = new Map<string, number>();
   const trades: NewTradeInput[] = [];
   let skippedRows = 0;
+  const accountHint = extractBetterVestAccountHint(lookup, rows);
 
   for (const row of rows) {
     // Owner choice: prefer human-friendly `display` (e.g. NAS100-PERP), falling back to raw `symbol`.
@@ -947,7 +1102,7 @@ function parseBetterVest(
     );
   }
 
-  return { trades, skippedRows };
+  return { trades, skippedRows, ...(accountHint ? { accountHint } : {}) };
 }
 
 interface VestFill {
@@ -1303,6 +1458,7 @@ export function parseCsvImport(
   let skippedRows = 0;
   let openFillsCount = 0;
   let openFillsSymbols: string[] = [];
+  let accountHint: CsvAccountHint | undefined;
 
   switch (adapter) {
     case "topstepx": {
@@ -1333,6 +1489,7 @@ export function parseCsvImport(
       const res = parseBetterVest(parsed.headers, parsed.rows, options);
       trades = res.trades;
       skippedRows = res.skippedRows;
+      accountHint = res.accountHint;
       break;
     }
     case "vest_fills": {
@@ -1361,5 +1518,6 @@ export function parseCsvImport(
     openFillsCount,
     openFillsSymbols,
     totals: summarizeTotals(trades, adapter === "better_vest" ? 6 : 2),
+    ...(accountHint ? { accountHint } : {}),
   };
 }

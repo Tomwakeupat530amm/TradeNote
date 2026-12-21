@@ -286,4 +286,60 @@ describe("ImportTradesModal", () => {
     expect(passedItems[2].riskAmount).toBeNull();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("shows non-blocking amber account-mismatch warning when 5K Better Vest CSV is previewed against a 50K account, and hides it when compatible", async () => {
+    const importSpy = vi.fn(async (_accountId: string, items: NewTradeInput[]) => ({
+      insertedCount: items.length,
+      skippedDuplicateCount: 0,
+      skippedLockedCount: 0,
+      errorCount: 0,
+    }));
+    useTradeStore.setState({ trades: [], importTrades: importSpy });
+
+    const bvCsv = [
+      "close_time_et,close_time_utc,account,account_plan,symbol,display,side,qty,gross,fee,funding,net,trade_id",
+      '2026-12-16 12:18:46,2026-12-16T17:18:46.872Z,Eval 01,"5K Vest Capital Evaluation Fee | 10% Target",NDX-USD-PERP,NAS100-PERP,long,0.5,12,0.5,0,11.5,bv-warn-1',
+    ].join("\n");
+
+    // 1. Mismatch against Topstep 50K -> banner renders AND import remains enabled (non-blocking)
+    const onClose = vi.fn();
+    const { unmount } = render(<ImportTradesModal isOpen onClose={onClose} />);
+    fireEvent.change(screen.getByTestId("csv-file-input"), {
+      target: { files: [makeCsvFile("vest-5k.csv", bvCsv)] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("import-account-mismatch-warning")).toBeInTheDocument();
+    });
+    const banner = screen.getByTestId("import-account-mismatch-warning");
+    expect(banner).toHaveTextContent("5K Vest Capital Evaluation Fee | 10% Target");
+    expect(banner).toHaveTextContent("Topstep 50K");
+    expect(banner).toHaveTextContent("$50,000");
+
+    const submitBtn = screen.getByTestId("csv-import-submit");
+    expect(submitBtn).not.toBeDisabled();
+    fireEvent.click(submitBtn);
+    await waitFor(() => expect(importSpy).toHaveBeenCalledTimes(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // 2. Compatible $5,000 generic Account 01 -> no mismatch warning banner
+    const ACC_5K: Account = {
+      id: "acc-5k",
+      name: "Account 01",
+      type: "Evaluation",
+      initialBalance: 5000,
+      rules: { trailingMaxDrawdown: 300 },
+    };
+    useAccountStore.setState({ accounts: [ACC_5K], activeAccountId: ACC_5K.id });
+    render(<ImportTradesModal isOpen onClose={() => {}} />);
+    fireEvent.change(screen.getByTestId("csv-file-input"), {
+      target: { files: [makeCsvFile("vest-5k.csv", bvCsv)] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("csv-file-name")).toHaveTextContent("vest-5k.csv");
+    });
+    expect(screen.queryByTestId("import-account-mismatch-warning")).toBeNull();
+  });
 });

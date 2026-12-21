@@ -291,13 +291,14 @@ describe("no-default-psychology", () => {
     expect(screen.getByDisplayValue("Psych.chooseMistake")).toBeInTheDocument();
   });
 
-  it("QuickLog save button is disabled and the banner shown on a locked day", async () => {
+  it("QuickLog save buttons are disabled and the banner shown on a locked day", async () => {
     const s = await stores();
     s.useTradeStore.setState({ trades: lockedTrades() });
     const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
     const { container } = render(<QuickLogTradeModal isOpen onClose={vi.fn()} />);
     expect(screen.getByTestId("hard-stop-banner")).toBeInTheDocument();
     expect(container.querySelector('button[type="submit"]')).toBeDisabled();
+    expect(screen.getByTestId("quicklog-save-and-continue")).toBeDisabled();
   });
 });
 

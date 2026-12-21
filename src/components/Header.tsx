@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/routing";
 import { Sidebar } from "./Sidebar";
 import { QuickLogTradeModal } from "./QuickLogTradeModal";
 import { PositionCalculatorModal } from "./PositionCalculatorModal";
@@ -131,12 +132,18 @@ export function Header() {
             aria-hidden="true"
           />
 
-          {/* Profile dropdown */}
-          <div className="flex items-center gap-x-4">
+          {/* Profile link to settings */}
+          <Link
+            href="/settings"
+            title={t("tooltip_profile_settings")}
+            aria-label={t("tooltip_profile_settings")}
+            data-testid="header-profile-link"
+            className="flex items-center gap-x-4 group rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/60"
+          >
             <div className="relative">
               <motion.div 
                 whileHover={{ scale: 1.05 }}
-                className="flex items-center justify-center h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 text-sm font-bold text-white shadow-lg cursor-pointer border border-white/20 overflow-hidden"
+                className="flex items-center justify-center h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 text-sm font-bold text-white shadow-lg border border-white/20 overflow-hidden"
               >
                 {preferences?.avatarUrl ? (
                   <img src={preferences.avatarUrl} alt={t("avatar_alt")} className="w-full h-full object-cover" />
@@ -148,7 +155,7 @@ export function Header() {
                 <Sparkles className="w-3 h-3 text-yellow-400" />
               </div>
             </div>
-            <span className="hidden lg:flex lg:flex-col lg:items-start cursor-pointer group">
+            <span className="hidden lg:flex lg:flex-col lg:items-start">
               <span className="text-sm font-bold leading-5 text-white group-hover:text-blue-400 transition-colors">
                 {preferences?.displayName || t('profile')}
               </span>
@@ -156,7 +163,7 @@ export function Header() {
                 {userEmail}
               </span>
             </span>
-          </div>
+          </Link>
         </div>
       </div>
     </header>

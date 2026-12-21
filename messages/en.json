@@ -23,7 +23,8 @@
     "privacy_enable": "Enable Privacy Mode (hide amounts)",
     "privacy_disable": "Disable Privacy Mode (show amounts)",
     "calculator_btn": "Position Size Calculator",
-    "tooltip_calculator": "Position Size & Leverage Calculator"
+    "tooltip_calculator": "Position Size & Leverage Calculator",
+    "tooltip_profile_settings": "Profile & Settings"
   },
   "Sidebar": {
     "brand": "TradeNote",
@@ -1023,7 +1024,8 @@
     "side_long": "Long",
     "side_short": "Short",
     "side_none": "—",
-    "open_calculator": "Position Size Calculator"
+    "open_calculator": "Position Size Calculator",
+    "save_and_continue_btn": "Save & Add Another"
   },
   "SlideOverDrawer": {
     "title_new": "Log Detailed Trade",
@@ -1308,6 +1310,10 @@
     "summary_net": "Net PnL",
     "vest_open_fills_warning": "{count} open fill(s) without a closing match were left out ({symbols}). Re-import once closed to pair them.",
     "hard_stop_preview_warning": "{count} trade(s) fall on today's Hard Stop locked day and will be skipped. Past-day trades will still be imported.",
+    "account_mismatch_title": "Possible account mismatch",
+    "account_mismatch_body": "This CSV appears to be from {csvPlan}, while your active destination account is {accountName} ({accountBalance}). Please verify the target account before importing.",
+    "account_mismatch_csv_label": "CSV detected",
+    "account_mismatch_target_label": "Target account",
     "preview_title": "Preview (first {shown} of {total} valid trades)",
     "no_valid_trades": "No valid trades found for the selected format. Try switching the adapter or adjusting column mapping.",
     "th_date": "Date",

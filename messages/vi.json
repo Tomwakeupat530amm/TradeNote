@@ -23,7 +23,8 @@
     "privacy_enable": "Bật Chế độ Riêng tư (ẩn số tiền)",
     "privacy_disable": "Tắt Chế độ Riêng tư (hiện số tiền)",
     "calculator_btn": "Máy tính Khối lượng lệnh",
-    "tooltip_calculator": "Máy tính Khối lượng & Đòn bẩy"
+    "tooltip_calculator": "Máy tính Khối lượng & Đòn bẩy",
+    "tooltip_profile_settings": "Hồ sơ & Cài đặt"
   },
   "Sidebar": {
     "brand": "TradeNote",
@@ -1023,7 +1024,8 @@
     "side_long": "Long",
     "side_short": "Short",
     "side_none": "—",
-    "open_calculator": "Mở Máy tính Khối lượng"
+    "open_calculator": "Mở Máy tính Khối lượng",
+    "save_and_continue_btn": "Lưu & ghi tiếp"
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
@@ -1308,6 +1310,10 @@
     "summary_net": "Net PnL",
     "vest_open_fills_warning": "Có {count} fill mở chưa có lệnh đóng tương ứng đã được tách ra ({symbols}). Hãy nhập lại sau khi đóng lệnh để tự động ghép.",
     "hard_stop_preview_warning": "Có {count} lệnh rơi vào ngày hôm nay đang bị khoá Hard Stop và sẽ được bỏ qua. Các lệnh ngày quá khứ vẫn được nhập bình thường.",
+    "account_mismatch_title": "Cảnh báo có thể nhầm tài khoản",
+    "account_mismatch_body": "File CSV này có vẻ thuộc {csvPlan}, trong khi tài khoản đích đang chọn là {accountName} ({accountBalance}). Hãy kiểm tra đúng tài khoản trước khi nhập lệnh.",
+    "account_mismatch_csv_label": "File CSV nhận diện",
+    "account_mismatch_target_label": "Tài khoản đích",
     "preview_title": "Xem trước ({shown} / {total} lệnh hợp lệ)",
     "no_valid_trades": "Không tìm thấy lệnh hợp lệ với định dạng đang chọn. Hãy thử đổi Adapter hoặc chỉnh lại ánh xạ cột.",
     "th_date": "Ngày",

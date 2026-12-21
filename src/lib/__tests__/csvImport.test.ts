@@ -5,6 +5,7 @@ import {
   escapeCsvCell,
   exportTradesToCsv,
   detectCsvAdapter,
+  detectImportAccountMismatch,
   inferGenericMapping,
   parseDateInTimeZone,
   parseCsvImport,
@@ -570,5 +571,97 @@ describe("multi-firm CSV adapters", () => {
       notes: "Note",
       externalId: "trade_id",
     });
+  });
+
+  it("extracts Better Vest accountHint across plan sizes and detects real mismatches without false positives", () => {
+    const header =
+      "close_time_et,close_time_utc,account,account_plan,symbol,display,side,qty,gross,fee,funding,net,trade_id";
+
+    const makeCsv = (account: string, plan: string) =>
+      [
+        header,
+        `2026-12-16 12:18:46,2026-12-16T17:18:46.872Z,${account},"${plan}",NDX-USD-PERP,NAS100-PERP,long,0.5,10,0.5,0,9.5,bv-h-1`,
+      ].join("\n");
+
+    const parsed5k = parseCsvImport(
+      makeCsv("Eval 01", "5K Vest Capital Evaluation Fee | 10% Target | 80/20"),
+      { accountId: "acc-1" },
+    );
+    expect(parsed5k.accountHint).toEqual({
+      accountName: "Eval 01",
+      accountPlan: "5K Vest Capital Evaluation Fee | 10% Target | 80/20",
+      initialBalanceGuess: 5000,
+      firmHint: "Vest",
+    });
+
+    // Handles standard prop plan sizes (10K..300K)
+    for (const [label, expected] of [
+      ["10K Vest Capital", 10000],
+      ["25K Vest Funded", 25000],
+      ["50K Vest Eval", 50000],
+      ["100k Vest Pro", 100000],
+      ["150K Vest", 150000],
+      ["200K Vest", 200000],
+      ["250K Vest", 250000],
+      ["300K Vest", 300000],
+    ] as const) {
+      const res = parseCsvImport(makeCsv("Acct", label), { accountId: "acc-1" });
+      expect(res.accountHint?.initialBalanceGuess).toBe(expected);
+      expect(res.accountHint?.firmHint).toBe("Vest");
+    }
+
+    // Balance mismatch: 5K Vest CSV vs $50,000 generic account
+    const balMismatch = detectImportAccountMismatch(parsed5k.accountHint, {
+      name: "Account 01",
+      type: "Evaluation",
+      initialBalance: 50000,
+    });
+    expect(balMismatch).not.toBeNull();
+    expect(balMismatch?.reasons).toEqual(["balance"]);
+    expect(balMismatch?.detectedBalance).toBe(5000);
+    expect(balMismatch?.accountBalance).toBe(50000);
+
+    // Balance + firm mismatch: 5K Vest CSV vs Topstep 50K
+    const bothMismatch = detectImportAccountMismatch(parsed5k.accountHint, {
+      name: "Topstep 50K",
+      type: "Evaluation",
+      initialBalance: 50000,
+    });
+    expect(bothMismatch?.reasons).toEqual(["balance", "firm"]);
+    expect(bothMismatch?.accountFirm).toBe("Topstep");
+
+    // Firm-only mismatch: 50K Vest CSV vs competing prop firms at same $50,000 balance
+    const parsed50k = parseCsvImport(makeCsv("Eval 50", "50K Vest Capital Evaluation"), { accountId: "acc-1" });
+    for (const firmName of ["Topstep 50K", "Bulenox 50K", "Apex 50K", "FTMO 50K", "MyFundedFutures 50K", "Tradeify 50K", "FundedNext 50K"]) {
+      const firmMismatch = detectImportAccountMismatch(parsed50k.accountHint, {
+        name: firmName,
+        type: "Evaluation",
+        initialBalance: 50000,
+      });
+      expect(firmMismatch?.reasons, firmName).toEqual(["firm"]);
+    }
+
+    // Compatible / generic account names: ZERO false positives!
+    expect(
+      detectImportAccountMismatch(parsed5k.accountHint, {
+        name: "Account 01",
+        type: "Evaluation",
+        initialBalance: 5000,
+      }),
+    ).toBeNull();
+    expect(
+      detectImportAccountMismatch(parsed5k.accountHint, {
+        name: "Vest 5K Eval",
+        type: "Evaluation",
+        initialBalance: 5000,
+      }),
+    ).toBeNull();
+    expect(
+      detectImportAccountMismatch(undefined, {
+        name: "Topstep 50K",
+        type: "Evaluation",
+        initialBalance: 50000,
+      }),
+    ).toBeNull();
   });
 });
