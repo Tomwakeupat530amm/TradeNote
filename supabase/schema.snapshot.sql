@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS public.accounts (
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     type TEXT NOT NULL,
-    initial_balance NUMERIC NOT NULL,
+    initial_balance NUMERIC NOT NULL CONSTRAINT accounts_initial_balance_check CHECK (initial_balance > 0),
     -- Patch 113: tổng chi phí mua/reset tài khoản quỹ (Real Prop-Firm Cashflow)
     purchase_cost NUMERIC(12, 2) NOT NULL DEFAULT 0 CONSTRAINT accounts_purchase_cost_check CHECK (purchase_cost >= 0),
     rules JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -22,11 +22,11 @@ CREATE TABLE IF NOT EXISTS public.accounts (
 CREATE TABLE IF NOT EXISTS public.trades (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL,
     asset TEXT NOT NULL,
-    lot_size NUMERIC NOT NULL,
+    lot_size NUMERIC NOT NULL CONSTRAINT trades_lot_size_check CHECK (lot_size > 0),
     pnl NUMERIC NOT NULL,
-    result TEXT NOT NULL,
+    result TEXT NOT NULL CONSTRAINT trades_result_check CHECK (result IN ('Win', 'Loss', 'Break Even')),
     setup TEXT NOT NULL,
     confluences JSONB NOT NULL DEFAULT '[]'::jsonb,
     emotion TEXT NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS public.trades (
     screenshot_path TEXT, -- P1 (patch 012): đường dẫn trong bucket private, nguồn đọc ưu tiên
     date TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     -- P3 (patch 030): cột rủi ro nullable, KHÔNG default 500; không có created_at (khớp PROD)
-    risk_amount NUMERIC,
+    risk_amount NUMERIC CONSTRAINT trades_risk_amount_check CHECK (risk_amount IS NULL OR risk_amount > 0),
     r_multiple NUMERIC,
     session TEXT,
     checklist_results JSONB DEFAULT '{}'::jsonb,
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS public.trades (
     -- Batch 2 (patch 111): chiều lệnh & tách Gross PnL / Phí / Funding (trades.pnl vẫn là Net PnL)
     side TEXT CONSTRAINT trades_side_check CHECK (side IS NULL OR side IN ('Long', 'Short')),
     gross_pnl NUMERIC,
-    fee NUMERIC NOT NULL DEFAULT 0,
+    fee NUMERIC NOT NULL DEFAULT 0 CONSTRAINT trades_fee_check CHECK (fee >= 0),
     funding NUMERIC NOT NULL DEFAULT 0,
     -- Batch 3 (patch 112): mã lệnh ngoài để chống trùng lặp khi import CSV theo (user_id, account_id, external_id)
     external_id TEXT,
@@ -57,11 +57,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_account_external_id
     ON public.trades (user_id, account_id, external_id)
     WHERE external_id IS NOT NULL;
 
+-- Patch 114: keyset-aligned index (account_id, date DESC, id DESC)
+CREATE INDEX IF NOT EXISTS idx_trades_account_date_id
+    ON public.trades (account_id, date DESC, id DESC);
+
 -- Bảng Account Payouts (Sổ rút tiền theo tài khoản - patch 110)
 CREATE TABLE IF NOT EXISTS public.account_payouts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL,
     amount NUMERIC NOT NULL CHECK (amount > 0),
     date TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
     note TEXT,
@@ -94,42 +98,42 @@ ALTER TABLE public.trades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.account_payouts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.daily_reviews ENABLE ROW LEVEL SECURITY;
 
--- CREATE POLICIES (Chỉ cho phép người dùng xem/sửa dữ liệu của chính họ)
+-- CREATE POLICIES (Chỉ cho phép người dùng xem/sửa dữ liệu của chính họ; patch 114: TO authenticated trên 4 bảng lõi)
 DROP POLICY IF EXISTS "Users can view their own accounts" ON public.accounts;
-CREATE POLICY "Users can view their own accounts" ON public.accounts FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view their own accounts" ON public.accounts FOR SELECT TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can insert their own accounts" ON public.accounts;
-CREATE POLICY "Users can insert their own accounts" ON public.accounts FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can insert their own accounts" ON public.accounts FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can update their own accounts" ON public.accounts;
-CREATE POLICY "Users can update their own accounts" ON public.accounts FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update their own accounts" ON public.accounts FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can delete their own accounts" ON public.accounts;
-CREATE POLICY "Users can delete their own accounts" ON public.accounts FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete their own accounts" ON public.accounts FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can view their own trades" ON public.trades;
-CREATE POLICY "Users can view their own trades" ON public.trades FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view their own trades" ON public.trades FOR SELECT TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can insert their own trades" ON public.trades;
-CREATE POLICY "Users can insert their own trades" ON public.trades FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can insert their own trades" ON public.trades FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can update their own trades" ON public.trades;
-CREATE POLICY "Users can update their own trades" ON public.trades FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update their own trades" ON public.trades FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can delete their own trades" ON public.trades;
-CREATE POLICY "Users can delete their own trades" ON public.trades FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete their own trades" ON public.trades FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can view their own account payouts" ON public.account_payouts;
-CREATE POLICY "Users can view their own account payouts" ON public.account_payouts FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view their own account payouts" ON public.account_payouts FOR SELECT TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can insert their own account payouts" ON public.account_payouts;
-CREATE POLICY "Users can insert their own account payouts" ON public.account_payouts FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can insert their own account payouts" ON public.account_payouts FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can update their own account payouts" ON public.account_payouts;
-CREATE POLICY "Users can update their own account payouts" ON public.account_payouts FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update their own account payouts" ON public.account_payouts FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can delete their own account payouts" ON public.account_payouts;
-CREATE POLICY "Users can delete their own account payouts" ON public.account_payouts FOR DELETE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete their own account payouts" ON public.account_payouts FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can view their own daily reviews" ON public.daily_reviews;
 CREATE POLICY "Users can view their own daily reviews" ON public.daily_reviews FOR SELECT USING (auth.uid() = user_id);
@@ -149,6 +153,12 @@ INSERT INTO storage.buckets (id, name, public) VALUES
 ('trade-screenshots', 'trade-screenshots', false),
 ('avatars', 'avatars', true)
 ON CONFLICT (id) DO NOTHING;
+
+-- Patch 114: storage bucket upload size (5MB) & allowed image MIME types
+UPDATE storage.buckets
+SET file_size_limit = 5242880,
+    allowed_mime_types = ARRAY['image/webp', 'image/png', 'image/jpeg', 'image/gif']
+WHERE id IN ('avatars', 'trade-screenshots');
 
 -- Storage Policies: Screenshots (P1 patch 012/013) - chỉ thư mục đầu = auth.uid()
 DROP POLICY IF EXISTS "Anyone can view screenshots" ON storage.objects;
@@ -237,16 +247,17 @@ CREATE TABLE IF NOT EXISTS public.user_preferences (
 ALTER TABLE public.user_preferences ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view their own preferences" ON public.user_preferences;
-CREATE POLICY "Users can view their own preferences" ON public.user_preferences FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can view their own preferences" ON public.user_preferences FOR SELECT TO authenticated USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can insert their own preferences" ON public.user_preferences;
-CREATE POLICY "Users can insert their own preferences" ON public.user_preferences FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can insert their own preferences" ON public.user_preferences FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can update their own preferences" ON public.user_preferences;
-CREATE POLICY "Users can update their own preferences" ON public.user_preferences FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update their own preferences" ON public.user_preferences FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users can delete their own preferences" ON public.user_preferences;
 CREATE POLICY "Users can delete their own preferences" ON public.user_preferences FOR DELETE USING (auth.uid() = user_id);
+ALTER POLICY "Users can delete their own preferences" ON public.user_preferences TO authenticated;
 
 -- Bảng Playbooks (Sổ tay chiến lược)
 CREATE TABLE IF NOT EXISTS public.playbooks (
