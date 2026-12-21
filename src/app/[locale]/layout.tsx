@@ -32,6 +32,10 @@ export async function generateMetadata({
   return {
     title: { default: t('title'), template: t('titleTemplate') },
     description: t('description'),
+    icons: {
+      icon: '/icon-192.png',
+      apple: '/icon-192.png',
+    },
   };
 }
 
