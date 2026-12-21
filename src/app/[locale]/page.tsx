@@ -26,6 +26,7 @@ import { useTranslations } from "next-intl";
 import { TodayRiskPanel } from "@/components/TodayRiskPanel";
 import { AccountPayoutsModal } from "@/components/AccountPayoutsModal";
 import { DashboardRecentTrades } from "@/components/DashboardRecentTrades";
+import { MarketSessionsBar } from "@/components/MarketSessionsBar";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR, formatAvgR, winRate as computeWinRate } from "@/lib/stats";
 import { accountResetOverride, computeConsistency, computePropRiskSnapshot, resolveDrawdownMode } from "@/lib/propRisk";
@@ -770,6 +771,8 @@ export default function Dashboard() {
           </motion.div>
         )}
       </motion.div>
+
+      <MarketSessionsBar />
 
       <DashboardRecentTrades
         accountId={activeAccount.id}

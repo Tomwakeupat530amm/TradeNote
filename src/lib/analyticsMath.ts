@@ -469,7 +469,7 @@ export function calculateMistakeLeakage(trades: Trade[]): MistakeLeakageResult {
   const map = new Map<string, { totalLoss: number; lossCount: number; totalCount: number; winCount: number; netPnl: number; trades: Trade[] }>();
 
   trades.forEach((t) => {
-    if (!t.mistake || t.mistake.trim() === "" || t.mistake === "None" || t.mistake === UNRATED) return;
+    if (!isDisciplineMistake(t)) return;
     const tag = t.mistake.trim();
     const current = map.get(tag) || { totalLoss: 0, lossCount: 0, totalCount: 0, winCount: 0, netPnl: 0, trades: [] };
     current.trades.push(t);
@@ -667,8 +667,13 @@ export interface CleanEdgeComparison {
   mistakeImpactDollar: number;
 }
 
-function hasDisciplineMistake(t: Trade): boolean {
-  return Boolean(t.mistake && t.mistake.trim() !== "" && t.mistake !== "None" && t.mistake !== UNRATED);
+/**
+ * Explicit discipline mistake check shared across Clean Edge, Mistake Leakage,
+ * Execution Matrix, and Equity Comparison.
+ */
+export function isDisciplineMistake(t: Pick<Trade, "mistake">): boolean {
+  const raw = t.mistake?.trim() ?? "";
+  return raw !== "" && raw !== "None" && raw !== UNRATED;
 }
 
 /**
@@ -694,7 +699,7 @@ export function calculateCleanEdgeComparison(trades: readonly Trade[]): CleanEdg
 
   for (const t of trades) {
     actualSum += t.pnl;
-    if (!hasDisciplineMistake(t)) {
+    if (!isDisciplineMistake(t)) {
       cleanTrades.push(t);
       cleanSum += t.pnl;
     }
@@ -713,6 +718,182 @@ export function calculateCleanEdgeComparison(trades: readonly Trade[]): CleanEdg
     cleanWinRate: Math.round(statsWinRate(cleanTrades)),
     mistakeTradesCount: trades.length - cleanTrades.length,
     mistakeImpactDollar,
+  };
+}
+
+export interface ExecutionQuadrant {
+  count: number;
+  pnl: number;
+  sharePercent: number;
+}
+
+export interface ExecutionMatrixResult {
+  disciplinedWin: ExecutionQuadrant;
+  disciplinedLoss: ExecutionQuadrant;
+  mistakeLoss: ExecutionQuadrant;
+  mistakeWin: ExecutionQuadrant;
+  ratedDecisiveCount: number;
+  breakEvenCount: number;
+  unratedCount: number;
+  totalTrades: number;
+}
+
+/**
+ * 4-Quadrant Execution Matrix ("Disciplined vs Lucky"):
+ * - Excludes unrated/empty mistake tags into `unratedCount` so untagged CSV imports
+ *   are never falsely credited as "Disciplined".
+ * - Counts rated zero-PnL trades separately in `breakEvenCount`.
+ * - Buckets rated decisive trades (pnl !== 0) into the 4 quadrants with integer % shares.
+ */
+export function calculateExecutionMatrix(trades: readonly Trade[]): ExecutionMatrixResult {
+  const acc = {
+    disciplinedWin: { count: 0, pnl: 0 },
+    disciplinedLoss: { count: 0, pnl: 0 },
+    mistakeLoss: { count: 0, pnl: 0 },
+    mistakeWin: { count: 0, pnl: 0 },
+  };
+  let unratedCount = 0;
+  let breakEvenCount = 0;
+  let ratedDecisiveCount = 0;
+
+  if (trades && trades.length > 0) {
+    for (const t of trades) {
+      const raw = t.mistake?.trim() ?? "";
+      if (raw === "" || raw === UNRATED) {
+        unratedCount += 1;
+        continue;
+      }
+
+      if (t.pnl === 0) {
+        breakEvenCount += 1;
+        continue;
+      }
+
+      ratedDecisiveCount += 1;
+      const isMistake = isDisciplineMistake(t);
+      if (isMistake) {
+        if (t.pnl > 0) {
+          acc.mistakeWin.count += 1;
+          acc.mistakeWin.pnl += t.pnl;
+        } else {
+          acc.mistakeLoss.count += 1;
+          acc.mistakeLoss.pnl += t.pnl;
+        }
+      } else {
+        if (t.pnl > 0) {
+          acc.disciplinedWin.count += 1;
+          acc.disciplinedWin.pnl += t.pnl;
+        } else {
+          acc.disciplinedLoss.count += 1;
+          acc.disciplinedLoss.pnl += t.pnl;
+        }
+      }
+    }
+  }
+
+  const finish = (bucket: { count: number; pnl: number }): ExecutionQuadrant => ({
+    count: bucket.count,
+    pnl: Number(bucket.pnl.toFixed(2)),
+    sharePercent: ratedDecisiveCount > 0 ? Math.round((bucket.count / ratedDecisiveCount) * 100) : 0,
+  });
+
+  return {
+    disciplinedWin: finish(acc.disciplinedWin),
+    disciplinedLoss: finish(acc.disciplinedLoss),
+    mistakeLoss: finish(acc.mistakeLoss),
+    mistakeWin: finish(acc.mistakeWin),
+    ratedDecisiveCount,
+    breakEvenCount,
+    unratedCount,
+    totalTrades: trades ? trades.length : 0,
+  };
+}
+
+export interface EquityComparisonPoint {
+  date: string;
+  rawDate: string;
+  balance: number;
+  cleanBalance: number;
+  pnl: number;
+  /** balance - cleanBalance (negative when mistakes dragged equity below the clean curve) */
+  gap: number;
+  hasMistake: boolean;
+}
+
+export interface EquityComparisonResult {
+  points: EquityComparisonPoint[];
+  hasAnyMistake: boolean;
+  finalBalance: number;
+  finalCleanBalance: number;
+  finalGap: number;
+}
+
+/**
+ * Builds the chronological Equity Curve series alongside the hypothetical "No-Mistake" curve.
+ * `balance` accumulates every trade; `cleanBalance` accumulates only trades where `!isDisciplineMistake(t)`.
+ */
+export function calculateEquityComparisonSeries(
+  trades: readonly Trade[],
+  initialBalance: number,
+): EquityComparisonResult {
+  const base = Number.isFinite(initialBalance) ? initialBalance : 0;
+  if (!trades || trades.length === 0) {
+    const roundedBase = Number(base.toFixed(2));
+    return {
+      points: [],
+      hasAnyMistake: false,
+      finalBalance: roundedBase,
+      finalCleanBalance: roundedBase,
+      finalGap: 0,
+    };
+  }
+
+  const sorted = [...trades].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  let runningBalance = base;
+  let runningCleanBalance = base;
+  let hasAnyMistake = false;
+
+  const points: EquityComparisonPoint[] = sorted.map((t) => {
+    const hasMistake = isDisciplineMistake(t);
+    if (hasMistake) hasAnyMistake = true;
+
+    runningBalance += t.pnl;
+    if (!hasMistake) {
+      runningCleanBalance += t.pnl;
+    }
+
+    let dateLabel = t.date;
+    try {
+      const parsed = typeof t.date === "string" ? parseISO(t.date) : new Date(t.date);
+      if (!isNaN(parsed.getTime())) {
+        dateLabel = format(parsed, "MMM dd HH:mm");
+      }
+    } catch {
+      dateLabel = t.date;
+    }
+
+    const balance = Number(runningBalance.toFixed(2));
+    const cleanBalance = Number(runningCleanBalance.toFixed(2));
+    const gap = Number((balance - cleanBalance).toFixed(2));
+
+    return {
+      date: dateLabel,
+      rawDate: t.date,
+      balance,
+      cleanBalance,
+      pnl: t.pnl,
+      gap,
+      hasMistake,
+    };
+  });
+
+  const last = points[points.length - 1];
+  return {
+    points,
+    hasAnyMistake,
+    finalBalance: last.balance,
+    finalCleanBalance: last.cleanBalance,
+    finalGap: last.gap,
   };
 }
 

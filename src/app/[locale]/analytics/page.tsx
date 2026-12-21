@@ -9,7 +9,6 @@ import {
   BarChart, Bar, Cell, Area, AreaChart, ComposedChart, Line, Legend,
   XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from "recharts";
-import { format, parseISO } from "date-fns";
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, Variants } from "framer-motion";
@@ -45,6 +44,8 @@ import {
   calculateSidePerformance,
   calculateCostSummary,
   calculateCleanEdgeComparison,
+  calculateExecutionMatrix,
+  calculateEquityComparisonSeries,
   calculateDayOfWeekPerformance,
   type WeekdayKey,
 } from "@/lib/analyticsMath";
@@ -125,28 +126,14 @@ function AnalyticsContent() {
     return calculateExtendedStats(accountTrades, activeAccount?.initialBalance);
   }, [accountTrades, activeAccount?.initialBalance]);
 
-  // Multi-view: Equity Curve Data
-  const equityData = useMemo(() => {
-    if (!activeAccount) return [];
-    let currentBalance = activeAccount.initialBalance;
-    return accountTrades.map((t) => {
-      currentBalance += t.pnl;
-      let dateLabel = t.date;
-      try {
-        const parsed = typeof t.date === "string" ? parseISO(t.date) : new Date(t.date);
-        if (!isNaN(parsed.getTime())) {
-          dateLabel = format(parsed, "MMM dd HH:mm");
-        }
-      } catch {
-        dateLabel = t.date;
-      }
-      return {
-        date: dateLabel,
-        balance: Number(currentBalance.toFixed(2)),
-        pnl: t.pnl
-      };
-    });
+  // Multi-view: Equity Curve + Dashed "Without Mistakes" Comparison Data
+  const equityComparison = useMemo(() => {
+    if (!activeAccount) {
+      return calculateEquityComparisonSeries([], 0);
+    }
+    return calculateEquityComparisonSeries(accountTrades, activeAccount.initialBalance);
   }, [accountTrades, activeAccount]);
+  const equityData = equityComparison.points;
 
   // Multi-view: Drawdown Data
   const drawdownData = useMemo(() => {
@@ -172,8 +159,9 @@ function AnalyticsContent() {
   const sidePerformance = useMemo(() => calculateSidePerformance(accountTrades), [accountTrades]);
   const costSummary = useMemo(() => calculateCostSummary(accountTrades), [accountTrades]);
 
-  // Clean Edge (Actual vs No Mistakes) & Day-of-Week Performance
+  // Clean Edge (Actual vs No Mistakes), 4-Quadrant Execution Matrix & Day-of-Week Performance
   const cleanEdge = useMemo(() => calculateCleanEdgeComparison(accountTrades), [accountTrades]);
+  const executionMatrix = useMemo(() => calculateExecutionMatrix(accountTrades), [accountTrades]);
   const weekdayChartData = useMemo(() => {
     const weekdayLabels: Record<WeekdayKey, string> = {
       mon: t("weekday_mon"),
@@ -808,6 +796,181 @@ function AnalyticsContent() {
             </div>
           </motion.div>
 
+          {/* Row 2d: 4-Quadrant Execution Matrix (Disciplined vs Lucky) */}
+          <motion.div
+            variants={itemVariants}
+            data-testid="execution-matrix-card"
+            className="bg-gray-900/50 border border-white/10 p-5 rounded-lg space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold text-white">{t("matrix_title")}</h3>
+              <p className="text-xs text-gray-400">{t("matrix_desc")}</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Top-Left: Disciplined Win */}
+              <div
+                data-testid="matrix-quadrant-disciplined-win"
+                className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-emerald-300">
+                    {t("matrix_disciplined_win_title")}
+                  </span>
+                  <span className="font-mono text-emerald-300/90 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                    {t("matrix_share", { percent: executionMatrix.disciplinedWin.sharePercent })}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-lg font-bold font-mono text-emerald-400">
+                    {fmt.money(executionMatrix.disciplinedWin.pnl, { sign: "always" })}
+                  </span>
+                  <span className="text-xs text-gray-300 font-medium">
+                    {t("trades_count_unit", { count: executionMatrix.disciplinedWin.count })}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400">{t("matrix_disciplined_win_desc")}</p>
+              </div>
+
+              {/* Top-Right: Lucky Mistake (highlighted in subtle amber when count > 0) */}
+              <div
+                data-testid="matrix-quadrant-mistake-win"
+                data-warning={executionMatrix.mistakeWin.count > 0 ? "true" : "false"}
+                className={clsx(
+                  "p-3.5 rounded-lg border space-y-1.5",
+                  executionMatrix.mistakeWin.count > 0
+                    ? "bg-amber-500/15 border-amber-500/35"
+                    : "bg-white/[0.03] border-white/10",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span
+                    className={clsx(
+                      "font-semibold flex items-center gap-1.5",
+                      executionMatrix.mistakeWin.count > 0 ? "text-amber-300" : "text-gray-300",
+                    )}
+                  >
+                    {executionMatrix.mistakeWin.count > 0 && (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{t("matrix_mistake_win_title")}</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {executionMatrix.mistakeWin.count > 0 && (
+                      <span className="font-semibold text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                        {t("matrix_mistake_win_badge")}
+                      </span>
+                    )}
+                    <span
+                      className={clsx(
+                        "font-mono px-2 py-0.5 rounded-full",
+                        executionMatrix.mistakeWin.count > 0
+                          ? "text-amber-200 bg-amber-500/20"
+                          : "text-gray-400 bg-white/5",
+                      )}
+                    >
+                      {t("matrix_share", { percent: executionMatrix.mistakeWin.sharePercent })}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={clsx(
+                      "text-lg font-bold font-mono",
+                      executionMatrix.mistakeWin.count > 0 ? "text-amber-300" : "text-gray-300",
+                    )}
+                  >
+                    {fmt.money(executionMatrix.mistakeWin.pnl, { sign: "always" })}
+                  </span>
+                  <span className="text-xs text-gray-300 font-medium">
+                    {t("trades_count_unit", { count: executionMatrix.mistakeWin.count })}
+                  </span>
+                </div>
+                <p
+                  className={clsx(
+                    "text-xs",
+                    executionMatrix.mistakeWin.count > 0 ? "text-amber-200/90" : "text-gray-400",
+                  )}
+                >
+                  {t("matrix_mistake_win_desc")}
+                </p>
+              </div>
+
+              {/* Bottom-Left: Disciplined Loss */}
+              <div
+                data-testid="matrix-quadrant-disciplined-loss"
+                className="p-3.5 rounded-lg bg-sky-500/10 border border-sky-500/20 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-sky-300">
+                    {t("matrix_disciplined_loss_title")}
+                  </span>
+                  <span className="font-mono text-sky-300/90 bg-sky-500/15 px-2 py-0.5 rounded-full">
+                    {t("matrix_share", { percent: executionMatrix.disciplinedLoss.sharePercent })}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={clsx(
+                      "text-lg font-bold font-mono",
+                      executionMatrix.disciplinedLoss.pnl < 0 ? "text-sky-300" : "text-gray-300",
+                    )}
+                  >
+                    {fmt.money(executionMatrix.disciplinedLoss.pnl, { sign: "always" })}
+                  </span>
+                  <span className="text-xs text-gray-300 font-medium">
+                    {t("trades_count_unit", { count: executionMatrix.disciplinedLoss.count })}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400">{t("matrix_disciplined_loss_desc")}</p>
+              </div>
+
+              {/* Bottom-Right: Mistake Loss */}
+              <div
+                data-testid="matrix-quadrant-mistake-loss"
+                className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-rose-300">
+                    {t("matrix_mistake_loss_title")}
+                  </span>
+                  <span className="font-mono text-rose-300/90 bg-rose-500/15 px-2 py-0.5 rounded-full">
+                    {t("matrix_share", { percent: executionMatrix.mistakeLoss.sharePercent })}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={clsx(
+                      "text-lg font-bold font-mono",
+                      executionMatrix.mistakeLoss.pnl < 0 ? "text-rose-400" : "text-gray-300",
+                    )}
+                  >
+                    {fmt.money(executionMatrix.mistakeLoss.pnl, { sign: "always" })}
+                  </span>
+                  <span className="text-xs text-gray-300 font-medium">
+                    {t("trades_count_unit", { count: executionMatrix.mistakeLoss.count })}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400">{t("matrix_mistake_loss_desc")}</p>
+              </div>
+            </div>
+
+            {(executionMatrix.unratedCount > 0 || executionMatrix.breakEvenCount > 0) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+                {executionMatrix.unratedCount > 0 && (
+                  <p data-testid="execution-matrix-unrated-note">
+                    {t("matrix_unrated_note", { count: executionMatrix.unratedCount })}
+                  </p>
+                )}
+                {executionMatrix.breakEvenCount > 0 && (
+                  <p data-testid="execution-matrix-breakeven-note">
+                    {t("matrix_breakeven_note", { count: executionMatrix.breakEvenCount })}
+                  </p>
+                )}
+              </div>
+            )}
+          </motion.div>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Row 3: Multi-View Capital Chart (col-span-1 lg:col-span-2) */}
             <motion.div variants={itemVariants} className="col-span-1 lg:col-span-2 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl">
@@ -881,26 +1044,94 @@ function AnalyticsContent() {
                 </div>
               </div>
 
-              <div className="h-80 w-full">
+              <div className="h-80 w-full" data-testid="equity-chart-container">
                 <ResponsiveContainer width="100%" height="100%">
                   {chartViewMode === "equity" ? (
-                    <AreaChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                      <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
-                      <RechartsTooltip 
-                        contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}
-                        itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
-                        formatter={(value: any) => [fmt.money(Number(value), { decimals: 0 }), t('balance')]}
-                      />
-                      <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" />
-                    </AreaChart>
+                    equityComparison.hasAnyMistake ? (
+                      <ComposedChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                        <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                        <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
+                        <RechartsTooltip
+                          content={({ active, payload, label }: any) => {
+                            if (!active || !payload || payload.length === 0) return null;
+                            const item = payload[0]?.payload;
+                            if (!item) return null;
+                            return (
+                              <div className="rounded-lg bg-gray-900/95 border border-white/10 p-3 text-xs shadow-xl space-y-1.5">
+                                <p className="text-gray-400 font-medium">{label}</p>
+                                <div className="flex items-center justify-between gap-4">
+                                  <span className="text-emerald-300">{t("equity_actual_label")}</span>
+                                  <span className="font-mono font-bold text-white">
+                                    {fmt.money(Number(item.balance), { decimals: 0 })}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-4">
+                                  <span className="text-sky-300">{t("equity_clean_label")}</span>
+                                  <span className="font-mono font-bold text-sky-300">
+                                    {fmt.money(Number(item.cleanBalance), { decimals: 0 })}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-4 pt-1 border-t border-white/10">
+                                  <span className="text-gray-400">{t("equity_gap_label")}</span>
+                                  <span
+                                    className={clsx(
+                                      "font-mono font-bold",
+                                      Number(item.gap) < 0 ? "text-rose-400" : Number(item.gap) > 0 ? "text-amber-300" : "text-gray-300",
+                                    )}
+                                  >
+                                    {fmt.money(Number(item.gap), { decimals: 0, sign: "always" })}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }}
+                        />
+                        <Legend wrapperStyle={{ paddingTop: "10px", fontSize: "12px" }} />
+                        <Area
+                          type="monotone"
+                          dataKey="balance"
+                          name={t("equity_actual_label")}
+                          stroke="#10b981"
+                          strokeWidth={3}
+                          fillOpacity={1}
+                          fill="url(#colorBalance)"
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="cleanBalance"
+                          name={t("equity_clean_label")}
+                          stroke="#38bdf8"
+                          strokeWidth={2.5}
+                          strokeDasharray="6 4"
+                          dot={false}
+                        />
+                      </ComposedChart>
+                    ) : (
+                      <AreaChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                        <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                        <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
+                        <RechartsTooltip 
+                          contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}
+                          itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
+                          formatter={(value: any) => [fmt.money(Number(value), { decimals: 0 }), t('balance')]}
+                        />
+                        <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" />
+                      </AreaChart>
+                    )
                   ) : chartViewMode === "drawdown" ? (
                     <AreaChart data={drawdownData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                       <defs>
