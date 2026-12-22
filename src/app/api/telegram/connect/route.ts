@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { check, listAccounts } from "@/lib/telegram/data";
 import {
-  adminDb, errorResponse, readJsonBody, sha256Hex, telegramApi, telegramEnv, userIdFromRequest, webhookSecret,
+  TelegramApiError, adminDb, anonDb, errorResponse, readJsonBody, sha256Hex, telegramApi, telegramEnv, userIdFromRequest,
+  webhookSecret,
 } from "@/lib/telegram/server";
 import { toBotLocale } from "@/lib/telegram/text";
 
@@ -10,15 +11,44 @@ export const runtime = "nodejs";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 
-/** Status for the Settings card. Any error means "do not show the card". */
+type Problem = "service_key" | "table" | "bot_token";
+
+/** Which setup mistake a failed `telegram_links` read points to, if any. */
+function readProblem(status: number, error: { code?: string; message?: string }): Problem | null {
+  if (error.code === "42P01" || error.code === "PGRST205") return "table"; // patch 116 not applied
+  const denied = status === 401 || status === 403 || error.code === "42501";
+  return denied || /api key|jwt|permission denied/i.test(error.message ?? "") ? "service_key" : null;
+}
+
+function setupProblem(problem: Problem) {
+  console.error("[telegram] setup:", problem);
+  return NextResponse.json({ linked: false, accountId: null, problem });
+}
+
+/** Status for the Settings card. A non-200 means "do not show the card". */
 export async function GET(req: NextRequest) {
   if (!telegramEnv()) return errorResponse("NOT_CONFIGURED", 503);
   try {
-    const userId = await userIdFromRequest(req);
+    // Not the service-role client: with a wrong service key it would answer 401 and hide the reason.
+    const userId = await userIdFromRequest(req, anonDb());
     if (!userId) return errorResponse("UNAUTHORIZED", 401);
     const res = await adminDb().from("telegram_links").select("account_id, linked_at").eq("user_id", userId).maybeSingle();
-    if (res.error) return errorResponse("NOT_CONFIGURED", 503); // patch 116 not applied
-    return NextResponse.json({ linked: !!res.data?.linked_at, accountId: res.data?.account_id ?? null });
+    if (res.error) {
+      const problem = readProblem(res.status, res.error);
+      if (problem) return setupProblem(problem);
+      console.error("[telegram] setup:", "read");
+      return errorResponse("UNAVAILABLE", 503);
+    }
+    const linked = !!res.data?.linked_at;
+    if (!linked) {
+      try {
+        await telegramApi("getMe");
+      } catch (err) {
+        // A timeout or Telegram outage says nothing about the token.
+        if (err instanceof TelegramApiError && !err.retryable) return setupProblem("bot_token");
+      }
+    }
+    return NextResponse.json({ linked, accountId: res.data?.account_id ?? null });
   } catch {
     return errorResponse("UNAVAILABLE", 502);
   }
@@ -27,6 +57,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const env = telegramEnv();
   if (!env) return errorResponse("NOT_CONFIGURED", 503);
+  let step = "request";
   try {
     const userId = await userIdFromRequest(req);
     if (!userId) return errorResponse("UNAUTHORIZED", 401);
@@ -34,13 +65,16 @@ export async function POST(req: NextRequest) {
     if (!body) return errorResponse("BAD_REQUEST", 400);
     const account = (await listAccounts(userId)).find((a) => a.id === body.accountId);
 
+    step = "getMe";
     const bot = await telegramApi<{ username: string }>("getMe");
+    step = "setWebhook";
     await telegramApi("setWebhook", {
       url: `https://${env.host}/api/telegram/webhook`,
       secret_token: webhookSecret(env.token),
       allowed_updates: ["message", "callback_query"],
     });
     const code = randomBytes(16).toString("hex");
+    step = "upsert";
     check(
       await adminDb().from("telegram_links").upsert(
         {
@@ -55,7 +89,7 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ url: `https://t.me/${bot.username}?start=${code}` });
   } catch (err) {
-    console.error("[telegram] connect failed:", err instanceof Error ? err.name : typeof err);
+    console.error("[telegram] connect failed:", step, err instanceof Error ? err.name : typeof err);
     return errorResponse("UNAVAILABLE", 502);
   }
 }

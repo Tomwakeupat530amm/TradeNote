@@ -1,12 +1,14 @@
 "use client";
 
-/** Settings card. Renders nothing until the server says the bot is usable. */
+/** Settings card. Hidden until the server says the bot is configured. */
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useAccountStore } from "@/store/useAccountStore";
+
+type Status = { linked: boolean; accountId: string | null; problem?: "service_key" | "table" | "bot_token" };
 
 async function call(path: string, method: "GET" | "POST", body?: Record<string, unknown>) {
   const { data } = await supabase.auth.getSession();
@@ -24,7 +26,7 @@ export default function TelegramCard() {
   const t = useTranslations("Telegram");
   const locale = useLocale();
   const { accounts, activeAccountId } = useAccountStore();
-  const [status, setStatus] = useState<{ linked: boolean; accountId: string | null } | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
 
@@ -84,16 +86,23 @@ export default function TelegramCard() {
         <h3 className="text-lg font-semibold text-white">{t("title")}</h3>
         <p className="text-sm text-gray-400 mt-1">{t("desc")}</p>
       </div>
-      {status.linked && <p className="text-sm text-gray-300">{t("connected", { account: target?.name ?? t("no_account") })}</p>}
-      {!status.linked && waiting && <p className="text-sm text-gray-300">{t("hint")}</p>}
-      <button
-        type="button"
-        onClick={status.linked ? disconnect : connect}
-        disabled={busy}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 text-white text-sm hover:bg-white/20 disabled:opacity-50"
-      >
-        <Send className="w-4 h-4" /> {status.linked ? t("disconnect") : t("connect")}
-      </button>
+      {status.problem ? (
+        <p className="text-sm text-gray-300">{t(`problem_${status.problem}`)}</p>
+      ) : (
+        <>
+          {status.linked && <p className="text-sm text-gray-300">{t("connected", { account: target?.name ?? t("no_account") })}</p>}
+          {!status.linked && waiting && <p className="text-sm text-gray-300">{t("hint")}</p>}
+          <button
+            type="button"
+            onClick={status.linked ? disconnect : connect}
+            disabled={busy}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 text-white text-sm hover:bg-white/20 disabled:opacity-50"
+          >
+            <Send className="w-4 h-4" /> {status.linked ? t("disconnect") : t("connect")}
+          </button>
+          {!status.linked && <p className="text-xs text-gray-500">{t("connect_note")}</p>}
+        </>
+      )}
     </section>
   );
 }

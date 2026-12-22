@@ -35,4 +35,17 @@ describe("TelegramCard", () => {
     render(<TelegramCard />);
     expect(await screen.findByRole("button")).toBeTruthy();
   });
+
+  it("says to press Connect first when unlinked", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null }));
+    render(<TelegramCard />);
+    expect(await screen.findByText("Telegram.connect_note")).toBeTruthy();
+  });
+
+  it.each(["service_key", "table", "bot_token"])("shows the %s problem and no Connect button", async (problem) => {
+    vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null, problem }));
+    render(<TelegramCard />);
+    expect(await screen.findByText(`Telegram.problem_${problem}`)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });

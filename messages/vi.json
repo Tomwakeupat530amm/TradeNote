@@ -1558,7 +1558,11 @@
     "no_account": "chưa có",
     "disconnect": "Ngắt kết nối",
     "error": "Không kết nối được với Telegram, hãy thử lại.",
-    "hint": "Bấm Start trong Telegram rồi quay lại đây."
+    "hint": "Bấm Start trong Telegram rồi quay lại đây.",
+    "connect_note": "Bot chỉ trả lời sau khi bạn bấm Kết nối ở đây rồi bấm Start trong Telegram.",
+    "problem_service_key": "Khóa Supabase trên máy chủ không đúng. Kiểm tra lại biến SUPABASE_SERVICE_ROLE_KEY trong Vercel rồi deploy lại.",
+    "problem_bot_token": "Token bot Telegram không đúng. Kiểm tra lại biến TELEGRAM_BOT_TOKEN trong Vercel rồi deploy lại.",
+    "problem_table": "Thiếu bảng telegram_links."
   },
   "TelegramBot": {
     "linked": "Đã kết nối. Gửi lệnh theo mẫu: MNQ -120\nTài khoản: {account}\n/help",

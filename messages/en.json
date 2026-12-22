@@ -1558,7 +1558,11 @@
     "no_account": "none",
     "disconnect": "Disconnect",
     "error": "Could not reach Telegram. Please try again.",
-    "hint": "Press Start in Telegram, then come back here."
+    "hint": "Press Start in Telegram, then come back here.",
+    "connect_note": "The bot only replies after you press Connect here, then Start in Telegram.",
+    "problem_service_key": "The Supabase key on the server is wrong. Check SUPABASE_SERVICE_ROLE_KEY in Vercel, then deploy again.",
+    "problem_bot_token": "The Telegram bot token is wrong. Check TELEGRAM_BOT_TOKEN in Vercel, then deploy again.",
+    "problem_table": "The telegram_links table is missing."
   },
   "TelegramBot": {
     "linked": "Connected. Send a trade like: MNQ -120\nAccount: {account}\n/help",

@@ -35,12 +35,20 @@ export function adminDb(): SupabaseClient {
   return admin.client;
 }
 
+/** Public-key client: verifies a user even when the service key is wrong. */
+export function anonDb(): SupabaseClient {
+  const env = telegramEnv();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!env || !anonKey) return adminDb();
+  return createClient(env.supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
 /** user id of a verified Supabase access token, else null. */
-export async function userIdFromRequest(req: NextRequest): Promise<string | null> {
+export async function userIdFromRequest(req: NextRequest, db?: SupabaseClient): Promise<string | null> {
   const header = req.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  const { data, error } = await adminDb().auth.getUser(token);
+  const { data, error } = await (db ?? adminDb()).auth.getUser(token);
   return error || !data.user ? null : data.user.id;
 }
 
