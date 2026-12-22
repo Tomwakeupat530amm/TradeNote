@@ -8,7 +8,8 @@ import { loadHardStopTrades, useTradeStore } from "@/store/useTradeStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import type { Account } from "@/store/useAccountStore";
 import { dailyLossLimit, evaluateHardStop } from "@/lib/hardStop";
-import { dailyLimitReached, dailyLossLeft } from "@/lib/accountsRisk";
+import { dailyLimitReached, type AccountRiskRow } from "@/lib/accountsRisk";
+import { useAccountsRisk } from "@/hooks/useAccountsRisk";
 import { useFormat } from "@/lib/useFormat";
 import type { PnlSign } from "@/lib/tradeForm";
 
@@ -34,6 +35,8 @@ export function QuickLogExtraAccounts(props: Props) {
   const { accounts, selectedIds, savedIds, amounts, mainPnl, mainSign, onToggle, onAmountChange } = props;
   const t = useTranslations("QuickLog");
   const selected = accounts.filter((a) => selectedIds.includes(a.id));
+  // Empty while loading or failed; nothing is requested until an account is selected.
+  const { rows } = useAccountsRisk(selectedIds);
 
   return (
     <div className="space-y-2" data-testid="quicklog-extra-accounts">
@@ -67,6 +70,7 @@ export function QuickLogExtraAccounts(props: Props) {
         <ExtraRow
           key={a.id}
           account={a}
+          risk={rows.find((r) => r.id === a.id)}
           saved={savedIds.includes(a.id)}
           pnl={amounts[a.id]?.pnl ?? mainPnl}
           sign={amounts[a.id]?.sign ?? mainSign}
@@ -78,24 +82,19 @@ export function QuickLogExtraAccounts(props: Props) {
   );
 }
 
-/**
- * The store only holds the active account's history, so read this account's recent trades.
- * They cover today only: enough for the daily limit, not for the drawdown.
- */
-function useDailyRoom(account: Account): { reached: boolean; left: number | null } {
+/** The store only holds the active account's history, so read today's trades for the limit note. */
+function useLimitReached(account: Account): boolean {
   const trades = useTradeStore((s) => s.trades);
   const tz = usePreferenceStore((s) => s.preferences?.timezone ?? null);
   const prefsLoaded = usePreferenceStore((s) => s.prefsLoaded);
-  const [room, setRoom] = useState<{ reached: boolean; left: number | null }>({ reached: false, left: null });
+  const [reached, setReached] = useState(false);
 
   useEffect(() => {
     if (dailyLossLimit(account.rules, account.initialBalance) === null) return;
     let cancelled = false;
     void loadHardStopTrades([account.id]).then((rows) => {
       if (cancelled || !rows) return;
-      const e = evaluateHardStop({ trades: rows, account, now: new Date(), tz, prefsLoaded });
-      // Without preferences "today" is a guess: no number then.
-      setRoom({ reached: dailyLimitReached(e), left: prefsLoaded && tz ? dailyLossLeft(e) : null });
+      setReached(dailyLimitReached(evaluateHardStop({ trades: rows, account, now: new Date(), tz, prefsLoaded })));
     });
     return () => {
       cancelled = true;
@@ -103,11 +102,12 @@ function useDailyRoom(account: Account): { reached: boolean; left: number | null
     // `trades` changes after each save: read again.
   }, [account, tz, prefsLoaded, trades]);
 
-  return room;
+  return reached;
 }
 
 interface RowProps {
   account: Account;
+  risk: AccountRiskRow | undefined;
   saved: boolean;
   pnl: string;
   sign: PnlSign;
@@ -115,11 +115,16 @@ interface RowProps {
   onChange: (patch: ExtraAmount) => void;
 }
 
-function ExtraRow({ account, saved, pnl, sign, placeholder, onChange }: RowProps) {
+function ExtraRow({ account, risk, saved, pnl, sign, placeholder, onChange }: RowProps) {
   const t = useTranslations("QuickLog");
   const tHardStop = useTranslations("HardStop");
-  const room = useDailyRoom(account);
+  const reached = useLimitReached(account);
   const fmt = useFormat();
+  const money = (n: number) => fmt.money(Math.round(n), { decimals: 0 });
+  const roomText = [
+    risk?.daily && t("room_today", { amount: money(risk.daily.left) }),
+    risk?.drawdown && t("room_drawdown", { amount: money(risk.drawdown.left) }),
+  ].filter(Boolean).join(" · ");
 
   return (
     <div>
@@ -157,12 +162,12 @@ function ExtraRow({ account, saved, pnl, sign, placeholder, onChange }: RowProps
           />
         </div>
       </div>
-      {!room.reached && room.left !== null && (
+      {!reached && risk?.daily?.state !== "breach" && roomText && (
         <p className="mt-1 text-right text-[11px] text-gray-400" data-testid={`room-left-${account.id}`}>
-          {t("room_today", { amount: fmt.money(Math.round(room.left), { decimals: 0 }) })}
+          {roomText}
         </p>
       )}
-      {room.reached && (
+      {reached && (
         <p className="mt-1 text-right text-[11px] text-rose-300" data-testid={`after-limit-note-${account.id}`}>
           {account.name}: {tHardStop("afterLimitNote")}
         </p>

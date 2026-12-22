@@ -52,6 +52,23 @@ const next = async () => {
   await settle();
 };
 
+const trade = (accountId: string, pnl: number) => ({ id: "t", account_id: accountId, pnl, date: new Date().toISOString() });
+/** Every read returns `rows()`; the paged full-history read (`or`) then ends. */
+function serveTrades(rows: () => unknown[]) {
+  const from = vi.fn((table: string) => {
+    let paged = false;
+    const q: Record<string, unknown> = {};
+    for (const k of ["select", "in", "gte", "lte", "order"]) q[k] = () => q;
+    q.or = () => ((paged = true), q);
+    q.limit = async () => ({ data: paged || table !== "trades" ? [] : rows(), error: null });
+    // the payouts read ends on `order`, with no `limit`
+    q.then = (done: (v: unknown) => unknown) => done({ data: [], error: null });
+    return q;
+  });
+  mock.current!.client.from = from as never;
+  return from;
+}
+
 async function open(accounts: Account[]) {
   const { useAccountStore } = await import("@/store/useAccountStore");
   useAccountStore.setState({ accounts, activeAccountId: "a" });
@@ -144,12 +161,7 @@ describe("Quick Log with several accounts", () => {
     const rules = { maxDailyLoss: 500, maxDailyLossType: "$", enableHardStop: false };
     const lose = (accountId: string, pnl: number) => ({ id: accountId, accountId, pnl, date: new Date().toISOString() });
     let extraPnl = -100;
-    mock.current!.client.from = vi.fn(() => {
-      const q: Record<string, unknown> = {};
-      for (const k of ["select", "in", "gte", "lte"]) q[k] = () => q;
-      q.limit = async () => ({ data: [{ id: "t", account_id: "b", pnl: extraPnl, date: new Date().toISOString() }], error: null });
-      return q;
-    }) as never;
+    serveTrades(() => [trade("b", extraPnl)]);
     useTradeStore.setState({ trades: [lose("a", -100)] } as never);
     const view = await open([acc("a", rules), acc("b", rules)]);
     fireEvent.click(chip("B"));
@@ -187,6 +199,30 @@ describe("Quick Log with several accounts", () => {
 
     await act(async () => useTradeStore.setState({ isFullyLoaded: false } as never));
     expect(line()).toBe("");
+  });
+
+  it("extra account: drawdown room, both numbers, nothing while loading, no read before selected", async () => {
+    const { usePreferenceStore } = await import("@/store/usePreferenceStore");
+    usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
+    const from = serveTrades(() => [trade("b", -20)]);
+    await open([
+      A,
+      acc("b", { trailingMaxDrawdown: 100 }),
+      acc("c", { maxDailyLoss: 500, maxDailyLossType: "$", trailingMaxDrawdown: 900 }),
+    ]);
+    expect(from).not.toHaveBeenCalledWith("trades");
+
+    fireEvent.click(chip("B"));
+    expect(screen.queryByTestId("room-left-b")).toBeNull();
+    await settle();
+    expect(screen.getByTestId("room-left-b").textContent).toBe('QuickLog.room_drawdown {"amount":"$80"}');
+
+    serveTrades(() => [trade("c", -100)]);
+    fireEvent.click(chip("C"));
+    await settle();
+    expect(screen.getByTestId("room-left-c").textContent).toBe(
+      'QuickLog.room_today {"amount":"$400"} · QuickLog.room_drawdown {"amount":"$800"}',
+    );
   });
 
   it("names a locked extra account", async () => {

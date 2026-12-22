@@ -43,7 +43,8 @@ export interface AccountsRisk {
   retry: () => void;
 }
 
-export function useAccountsRisk(): AccountsRisk {
+/** `onlyIds`: just these accounts, from one of them up (Quick Log). Without it: the Dashboard panel, from two. */
+export function useAccountsRisk(onlyIds?: readonly string[]): AccountsRisk {
   const userId = useAuthStore((s) => s.user?.id);
   const accounts = useAccountStore((s) => s.accounts);
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -52,8 +53,11 @@ export function useAccountsRisk(): AccountsRisk {
   const payouts = usePayoutStore((s) => s.payouts);
   const tradingDay = useTradingDay();
 
-  const eligible = useMemo(() => eligibleRiskAccounts(accounts), [accounts]);
-  const enabled = Boolean(userId) && eligible.length >= 2;
+  const eligible = useMemo(
+    () => eligibleRiskAccounts(accounts).filter((a) => !onlyIds || onlyIds.includes(a.id)),
+    [accounts, onlyIds],
+  );
+  const enabled = Boolean(userId) && eligible.length >= (onlyIds ? 1 : 2);
   const key = enabled ? `${userId}|${eligible.map((a) => a.id).sort().join(",")}` : "";
 
   const [result, setResult] = useState<{ key: string; trades: PropRiskTrade[] | null }>({ key: "", trades: null });
