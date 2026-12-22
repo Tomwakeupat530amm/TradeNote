@@ -20,7 +20,10 @@ export interface TelegramUpdate {
     message_id: number; date: number; chat: Chat; from?: From; text?: string;
     edit_date?: number; forward_date?: number; forward_origin?: unknown;
   };
-  callback_query?: { id: string; from?: From; data?: string; message?: { chat: Chat } };
+  callback_query?: {
+    id: string; from?: From; data?: string;
+    message?: { chat: Chat; message_id?: number; reply_markup?: { inline_keyboard?: Buttons } };
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -115,43 +118,97 @@ async function findByExternalId(userId: string, externalId: string): Promise<Sav
   return rows?.[0] ?? null;
 }
 
+/** Saves one trade under `externalId` unless it already exists. Null = the values were rejected. */
+async function saveTrade(userId: string, externalId: string, account: Account, parsed: ParsedTrade, at: Date): Promise<SavedTrade | null> {
+  // Looked up across accounts: the target may have changed between a delivery and its retry.
+  const existing = await findByExternalId(userId, externalId);
+  if (existing) return existing;
+  const built = buildNewTrade(
+    {
+      asset: parsed.asset,
+      lotSize: "1",
+      pnl: String(Math.abs(parsed.pnl)),
+      pnlSign: parsed.pnl < 0 ? "-" : "+",
+      riskAmount: suggestedRiskInput(account),
+      notes: parsed.note,
+    },
+    account.id,
+    at,
+  );
+  if (!built.ok) return null;
+  const row = toTradeInsertRow({ ...built.value, externalId }, userId, null);
+  const res = await adminDb().from("trades").insert([row]).select("id, account_id, asset, pnl, r_multiple").single();
+  if (res.error?.code !== "23505") return check(res) as SavedTrade;
+  const saved = await findByExternalId(userId, externalId);
+  if (!saved) throw new DbError("");
+  return saved;
+}
+
+// The trade is saved and answered: an alert failure must not make Telegram redeliver.
+async function alertSafely(link: Link, account: Account): Promise<void> {
+  await sendAlerts(link, account).catch((err: unknown) => console.warn("[telegram] alert skipped:", err instanceof Error ? err.name : typeof err));
+}
+
 async function logTrade(link: Link, locale: BotLocale, parsed: ParsedTrade, messageId: number, at: Date): Promise<void> {
   const accounts = await listAccounts(link.user_id);
   const target = targetAccount(accounts, link.account_id);
   if (!target) return sendMessage(link.chat_id, botText(locale, "no_account"));
-  const externalId = `tg:${link.chat_id}:${messageId}`;
-
-  // Looked up across accounts: the target may have changed between a delivery and its retry.
-  let saved = await findByExternalId(link.user_id, externalId);
-  if (!saved) {
-    const built = buildNewTrade(
-      {
-        asset: parsed.asset,
-        lotSize: "1",
-        pnl: String(Math.abs(parsed.pnl)),
-        pnlSign: parsed.pnl < 0 ? "-" : "+",
-        riskAmount: suggestedRiskInput(target),
-        notes: parsed.note,
-      },
-      target.id,
-      at,
-    );
-    if (!built.ok) return sendMessage(link.chat_id, botText(locale, "format"));
-    const row = toTradeInsertRow({ ...built.value, externalId }, link.user_id, null);
-    const res = await adminDb().from("trades").insert([row]).select("id, account_id, asset, pnl, r_multiple").single();
-    if (res.error?.code === "23505") saved = await findByExternalId(link.user_id, externalId);
-    else saved = check(res) as SavedTrade;
-    if (!saved) throw new DbError("");
-  }
+  const saved = await saveTrade(link.user_id, `tg:${link.chat_id}:${messageId}`, target, parsed, at);
+  if (!saved) return sendMessage(link.chat_id, botText(locale, "format"));
 
   const account = accounts.find((a) => a.id === saved.account_id) ?? target;
   const r = saved.r_multiple === null ? "" : ` · ${formatR(Number(saved.r_multiple), { sign: "always" })}`;
   const head = botText(locale, "saved", { asset: saved.asset, pnl: formatMoney(Number(saved.pnl), { sign: "always" }), r });
   const buttons: Buttons = [[{ text: botText(locale, "btn_delete"), callback_data: `d:${saved.id}` }]];
-  if (accounts.length > 1) buttons.push([{ text: botText(locale, "btn_account"), callback_data: "m" }]);
+  if (accounts.length > 1) {
+    const n = accounts.filter((a) => a.id !== saved.account_id).length;
+    buttons.push([{ text: botText(locale, "btn_copy", { n }), callback_data: `c:${saved.id}` }]);
+    buttons.push([{ text: botText(locale, "btn_account"), callback_data: "m" }]);
+  }
   await sendMessage(link.chat_id, [head, ...(await summaryLines(link.user_id, account, locale))].join("\n"), buttons);
-  // The trade is saved and answered: an alert failure must not make Telegram redeliver.
-  await sendAlerts(link, account).catch((err: unknown) => console.warn("[telegram] alert skipped:", err instanceof Error ? err.name : typeof err));
+  await alertSafely(link, account);
+}
+
+/** Copies a logged message to every other account. External id = original + account, so repeats add nothing. */
+async function copyTrade(link: Link, locale: BotLocale, tradeId: string, messageId: number | undefined, keyboard: Buttons): Promise<void> {
+  const source = check(
+    await adminDb().from("trades").select("account_id, asset, pnl, notes, date, external_id").eq("user_id", link.user_id).eq("id", tradeId).maybeSingle(),
+  ) as { account_id: string; asset: string; pnl: number; notes: string | null; date: string; external_id: string | null } | null;
+  // Only a typed message can be copied, never a copy of a copy.
+  if (!source?.external_id || !new RegExp(`^tg:${link.chat_id}:\\d+$`).test(source.external_id)) {
+    return sendMessage(link.chat_id, botText(locale, "not_found"));
+  }
+  const parsed: ParsedTrade = { asset: source.asset, pnl: Number(source.pnl), note: source.notes ?? "" };
+  const lines: string[] = [];
+  const buttons: Buttons = [];
+  const done: Account[] = [];
+  let failed = false;
+  for (const account of (await listAccounts(link.user_id)).filter((a) => a.id !== source.account_id)) {
+    let saved: SavedTrade | null = null;
+    try {
+      saved = await saveTrade(link.user_id, `${source.external_id}:${account.id}`, account, parsed, new Date(source.date));
+    } catch (err) {
+      console.warn("[telegram] copy failed:", err instanceof Error ? err.name : typeof err);
+    }
+    if (!saved) {
+      failed = true;
+      lines.push(botText(locale, "copy_failed", { account: account.name }));
+      continue;
+    }
+    done.push(account);
+    buttons.push([{ text: botText(locale, "btn_delete_copy", { account: account.name }), callback_data: `d:${saved.id}` }]);
+    // The row is saved: a failed room-left read only shortens its line.
+    const room = await summaryLines(link.user_id, account, locale).then((all) => all.slice(2), () => []);
+    lines.push([`${account.name}: ${formatMoney(Number(saved.pnl), { sign: "always" })}`, ...room].join(" · "));
+  }
+  if (lines.length === 0) return sendMessage(link.chat_id, botText(locale, "not_found"));
+  await sendMessage(link.chat_id, lines.join("\n"), buttons);
+  // Kept after a failure so it can be pressed again; saved accounts are not saved twice.
+  if (!failed && messageId !== undefined) {
+    const inline_keyboard = keyboard.filter((row) => !row.some((b) => b.callback_data === `c:${tradeId}`));
+    await telegramApi("editMessageReplyMarkup", { chat_id: link.chat_id, message_id: messageId, reply_markup: { inline_keyboard } }).catch(() => {});
+  }
+  for (const account of done) await alertSafely(link, account);
 }
 
 async function handleCallback(query: NonNullable<TelegramUpdate["callback_query"]>): Promise<void> {
@@ -167,6 +224,9 @@ async function handleCallback(query: NonNullable<TelegramUpdate["callback_query"
   const id = data.slice(2);
   if (UUID.test(id) && data.startsWith("a:")) return chooseAccount(link, locale, id);
   if (UUID.test(id) && data.startsWith("d:")) return deleteTrade(link, locale, id);
+  if (UUID.test(id) && data.startsWith("c:")) {
+    return copyTrade(link, locale, id, query.message?.message_id, query.message?.reply_markup?.inline_keyboard ?? []);
+  }
 }
 
 async function chooseAccount(link: Link, locale: BotLocale, accountId: string): Promise<void> {

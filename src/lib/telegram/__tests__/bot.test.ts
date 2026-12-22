@@ -181,6 +181,94 @@ describe("trades", () => {
   });
 });
 
+describe("copy to the other accounts", () => {
+  const BETA = ACCOUNT_A2;
+  const GAMMA = "aaaaaaaa-0000-4000-8000-000000000003";
+  const account = (id: string, name: string, extra: object) => ({
+    id, user_id: "user-a", name, type: "Funded", initial_balance: 50000, rules: { ...rules, ...extra },
+  });
+  const addAccounts = () =>
+    db.tables.accounts.push(
+      account(BETA, "Beta", { trailingMaxDrawdown: 4000 }),
+      account(GAMMA, "Gamma", { trailingMaxDrawdown: 1000 }),
+      account("aaaaaaaa-0000-4000-8000-000000000004", "Old", { archived: true }),
+    );
+  type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
+  const keyboard = () => (sent.filter((s) => s.method === "sendMessage" && s.body.reply_markup).at(-1)!.body.reply_markup as Keyboard).inline_keyboard;
+  const copyButton = () => keyboard().flat().find((b) => b.callback_data.startsWith("c:"));
+  const pressCopy = async (text = "MNQ -120 rushed") => {
+    await deliver(message(text, 100, 7));
+    const data = copyButton()!.callback_data;
+    const update = {
+      callback_query: {
+        id: "q", from: {}, data, message: { chat: { id: 100, type: "private" }, message_id: 55, reply_markup: { inline_keyboard: keyboard() } },
+      },
+    };
+    sent.length = 0;
+    await deliver(update);
+    return update;
+  };
+
+  it("shows no button with one account", async () => {
+    await deliver(message("MNQ -120"));
+    expect(copyButton()).toBeUndefined();
+  });
+
+  it("copies once, with each account's own risk, skipping archived", async () => {
+    addAccounts();
+    await deliver(message("MNQ -120 rushed", 100, 7));
+    expect(copyButton()!.text).toBe("Also log to the other 2");
+    expect(Buffer.byteLength(copyButton()!.callback_data)).toBeLessThanOrEqual(64);
+
+    const update = await pressCopy();
+    const copies = trades().slice(1);
+    expect(copies.map((t) => [t.account_id, t.pnl, t.risk_amount, t.external_id])).toEqual([
+      [BETA, -120, 200, `tg:100:7:${BETA}`],
+      [GAMMA, -120, 50, `tg:100:7:${GAMMA}`],
+    ]);
+    for (const copy of copies) expect(copy).toMatchObject({ asset: "MNQ", notes: "rushed", date: trades()[0].date });
+    expect(replies()[0].split("\n")).toEqual([
+      expect.stringContaining("Beta: -$120.00 · Daily loss left: $380.00"),
+      expect.stringContaining("Gamma: -$120.00"),
+    ]);
+    expect(keyboard().map((r) => r[0].callback_data)).toEqual(copies.map((t) => `d:${t.id}`));
+    const edited = sent.find((s) => s.method === "editMessageReplyMarkup")!.body;
+    expect(edited.message_id).toBe(55);
+    expect(JSON.stringify(edited.reply_markup)).not.toContain('"c:');
+
+    await deliver(update);
+    expect(trades()).toHaveLength(3);
+    await deliver(press(`d:${copies[0].id}`));
+    expect(trades()).toHaveLength(2);
+  });
+
+  it("names a failed account, keeps the other, and keeps the button", async () => {
+    addAccounts();
+    const from = db.from;
+    db.from = (table: string) => {
+      const chain = from(table);
+      const insert = chain.insert;
+      chain.insert = (value) =>
+        [value].flat()[0].account_id === BETA
+          ? ({ select: () => ({ single: async () => ({ data: null, error: { code: "08006" } }) }) } as never)
+          : insert(value);
+      return chain;
+    };
+    await pressCopy();
+    expect(trades().map((t) => t.account_id)).toEqual([ACCOUNT_A, GAMMA]);
+    expect(replies()[0]).toContain("Beta: not saved");
+    expect(sent.some((s) => s.method === "editMessageReplyMarkup")).toBe(false);
+  });
+
+  it("runs the loss alerts for each account that got a copy", async () => {
+    addAccounts();
+    await pressCopy("MNQ -450");
+    const alerts = replies().slice(1).join("\n");
+    expect(alerts).toContain("Warning (Beta)");
+    expect(alerts).toContain("Warning (Gamma)");
+  });
+});
+
 describe("alerts", () => {
   const trade = (id: string, pnl: number) => ({ id, accountId: ACCOUNT_A, pnl, date: NOW.toISOString() });
 
