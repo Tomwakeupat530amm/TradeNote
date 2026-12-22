@@ -334,7 +334,7 @@ function AnalyticsContent() {
                     type="button"
                     onClick={() => setTimeframe(tf.id as TimeframeFilter)}
                     className={clsx(
-                      "px-3 py-1.5 rounded-xl transition-all cursor-pointer",
+                      "px-2 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer",
                       timeframe === tf.id
                         ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-bold"
                         : "text-gray-400 hover:text-white"
@@ -472,12 +472,12 @@ function AnalyticsContent() {
           {/* Row 1: Core Performance KPIs */}
           <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* 1. Net PnL */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{t('net_pnl')}</p>
-              <h3 className={`text-2xl font-bold font-mono ${summaryStats.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <h3 className={`text-lg sm:text-2xl font-bold font-mono ${summaryStats.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {fmt.money(summaryStats.netPnl, { sign: "always" })}
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('profit_loss_summary', {
                   profit: fmt.money(extendedStats.grossProfit, { decimals: 0, withSymbol: false }),
                   loss: fmt.money(extendedStats.grossLoss, { decimals: 0, withSymbol: false }),
@@ -486,38 +486,38 @@ function AnalyticsContent() {
             </div>
 
             {/* 2. Win Rate & Trade Count */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{t('win_rate')}</p>
-              <h3 className="text-2xl font-bold font-mono text-white">{summaryStats.winRate}%</h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <h3 className="text-lg sm:text-2xl font-bold font-mono text-white">{summaryStats.winRate}%</h3>
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('trades_count_summary', { wins: summaryStats.wins, losses: summaryStats.losses, total: summaryStats.totalTrades })}
               </p>
               <p className="text-[10px] text-gray-500 mt-0.5">{tStats("winRateExcludesBE")}</p>
             </div>
 
             {/* 3. Max Win / Max Loss */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">Max Win / Max Loss</p>
-              <h3 className="text-2xl font-bold font-mono text-white flex items-center gap-1 mt-1 truncate">
+              <h3 className="text-lg sm:text-2xl font-bold font-mono text-white flex flex-wrap sm:flex-nowrap items-center gap-1 mt-1 truncate">
                 <span className="text-emerald-400">{fmt.money(extendedStats.maxWinTrade, { decimals: 0, sign: "always" })}</span>
                 <span className="text-gray-600">/</span>
                 <span className="text-rose-400">{fmt.money(-Math.abs(extendedStats.maxLossTrade), { decimals: 0, sign: "always" })}</span>
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('best_worst_trade')}
               </p>
             </div>
 
             {/* 4. Max Historical Drawdown */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('max_hist_drawdown')}</p>
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
               </div>
-              <h3 className="text-2xl font-bold font-mono text-rose-400 mt-1">
+              <h3 className="text-lg sm:text-2xl font-bold font-mono text-rose-400 mt-1">
                 {fmt.money(-Math.abs(extendedStats.maxHistoricalDrawdown.dollar), { decimals: 0, sign: "always" })}
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('drawdown_depth', { percent: extendedStats.maxHistoricalDrawdown.percent })}
               </p>
             </div>
@@ -526,59 +526,59 @@ function AnalyticsContent() {
           {/* Row 2: Deep Strategy KPIs */}
           <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* 5. Profit Factor */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg relative overflow-hidden">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg relative overflow-hidden">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Profit Factor</p>
                 <Scale className={clsx("w-4 h-4", extendedStats.profitFactor >= 2 ? "text-emerald-400" : extendedStats.profitFactor >= 1.5 ? "text-blue-400" : "text-amber-400")} />
               </div>
-              <h3 className={clsx("text-2xl font-bold font-mono mt-1", extendedStats.profitFactor >= 1.5 ? "text-emerald-400" : extendedStats.profitFactor >= 1 ? "text-amber-400" : "text-rose-400")}>
+              <h3 className={clsx("text-lg sm:text-2xl font-bold font-mono mt-1", extendedStats.profitFactor >= 1.5 ? "text-emerald-400" : extendedStats.profitFactor >= 1 ? "text-amber-400" : "text-rose-400")}>
                 {extendedStats.isProfitFactorInfinite ? "∞ (Max)" : extendedStats.profitFactor}
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {extendedStats.profitFactor >= 2.0 ? t('pf_grade_elite') : extendedStats.profitFactor >= 1.3 ? t('pf_grade_good') : t('pf_grade_tighten')}
               </p>
             </div>
 
             {/* 6. Average R-Multiple */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Avg R-Multiple</p>
                 <Compass className="w-4 h-4 text-indigo-400" />
               </div>
-              <h3 className={clsx("text-2xl font-bold font-mono mt-1", extendedStats.avgR >= 0 ? "text-emerald-400" : "text-rose-400")}>
+              <h3 className={clsx("text-lg sm:text-2xl font-bold font-mono mt-1", extendedStats.avgR >= 0 ? "text-emerald-400" : "text-rose-400")}>
                 {extendedStats.avgR >= 0 ? `+${extendedStats.avgR}R` : `${extendedStats.avgR}R`}
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('avg_win_loss_r', { winR: extendedStats.avgWinR, lossR: extendedStats.avgLossR })}
               </p>
             </div>
 
             {/* 7. Max Streaks */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('win_loss_streaks')}</p>
                 <Flame className="w-4 h-4 text-orange-400" />
               </div>
-              <h3 className="text-2xl font-bold font-mono text-white flex items-center gap-1.5 mt-1">
+              <h3 className="text-lg sm:text-2xl font-bold font-mono text-white flex items-center gap-1.5 mt-1">
                 <span className="text-emerald-400">+{extendedStats.maxConsecutiveWins}</span>
                 <span className="text-gray-600">/</span>
                 <span className="text-rose-400">-{extendedStats.maxConsecutiveLosses}</span>
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {extendedStats.currentStreak.type === "Win" ? t('streak_current_win', { count: extendedStats.currentStreak.count }) : extendedStats.currentStreak.type === "Loss" ? t('streak_current_loss', { count: extendedStats.currentStreak.count }) : t('streak_none')}
               </p>
             </div>
 
             {/* 8. Mathematical Expectancy */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('expectancy_per_trade')}</p>
                 <Award className="w-4 h-4 text-purple-400" />
               </div>
-              <h3 className={clsx("text-2xl font-bold font-mono mt-1", extendedStats.expectancyDollar >= 0 ? "text-purple-400" : "text-rose-400")}>
+              <h3 className={clsx("text-lg sm:text-2xl font-bold font-mono mt-1", extendedStats.expectancyDollar >= 0 ? "text-purple-400" : "text-rose-400")}>
                 {fmt.money(extendedStats.expectancyDollar, { sign: "always" })}
               </h3>
-              <p className="text-[11px] text-gray-400 mt-1 truncate">
+              <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
                 {t('expectancy_equiv', { r: extendedStats.expectancyR >= 0 ? `+${extendedStats.expectancyR}R` : `${extendedStats.expectancyR}R` })}
               </p>
             </div>
@@ -635,7 +635,7 @@ function AnalyticsContent() {
                 <h3 className="text-base font-bold text-white">{t("costs_section_title")}</h3>
                 <p className="text-xs text-gray-400">{t("costs_section_desc")}</p>
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-3 rounded-lg bg-white/5 border border-white/10">
                   <p className="text-xs text-gray-400">{t("costs_gross_pnl")}</p>
                   <p className={clsx("text-base font-bold font-mono mt-1", costSummary.totalGrossPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
@@ -678,7 +678,7 @@ function AnalyticsContent() {
                   <p className="text-xs text-gray-400 font-medium">{t("clean_edge_actual")}</p>
                   <p
                     className={clsx(
-                      "text-xl font-bold font-mono mt-1",
+                      "text-base sm:text-xl font-bold font-mono mt-1",
                       cleanEdge.actualPnl >= 0 ? "text-emerald-400" : "text-rose-400",
                     )}
                   >
@@ -698,7 +698,7 @@ function AnalyticsContent() {
                   </p>
                   <p
                     className={clsx(
-                      "text-xl font-bold font-mono mt-1",
+                      "text-base sm:text-xl font-bold font-mono mt-1",
                       cleanEdge.cleanPnl >= 0 ? "text-emerald-400" : "text-rose-400",
                     )}
                   >

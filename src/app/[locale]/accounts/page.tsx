@@ -436,9 +436,9 @@ export default function AccountsPage() {
               : "bg-gray-900 border-gray-800",
         )}
       >
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-lg font-medium text-white truncate">{account.name}</h3>
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+            <h3 className="text-lg font-medium text-white truncate" title={account.name}>{account.name}</h3>
             {archived && (
               <span className="shrink-0 inline-flex items-center rounded-md bg-gray-800 border border-white/10 px-1.5 py-0.5 text-xs font-medium text-gray-300">
                 {t("archived_badge")}
@@ -548,7 +548,7 @@ export default function AccountsPage() {
           <div className="sm:col-span-2">
             <dt className="text-sm font-medium text-gray-400">{t('platform_label')}</dt>
             <dd className="mt-1 flex items-center justify-between text-sm text-white">
-              <span>{account.type.split(' - ')[0]}</span>
+              <span className="min-w-0 break-words">{account.type.split(' - ')[0]}</span>
               {account.rules.enableHardStop && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-xs font-semibold text-rose-300">
                   <Lock className="w-3 h-3" /> {t('hard_stop_active')}
@@ -720,6 +720,7 @@ export default function AccountsPage() {
                 id="firmTemplate"
                 name="firmTemplate"
                 value={selectedTemplate}
+                title={selectedTemplate === "custom" ? undefined : templateInfo?.name}
                 onChange={(e) => handleApplyTemplate(e.target.value as FirmTemplateId)}
                 className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3"
               >
@@ -778,7 +779,7 @@ export default function AccountsPage() {
               <div className="sm:col-span-2">
                 <label htmlFor="payoutProgram" className="block text-sm font-medium leading-6 text-white">{t('payout_program_label')}</label>
                 <div className="mt-2">
-                  <select id="payoutProgram" value={payoutProgram} onChange={e => setPayoutProgram(e.target.value as PayoutProgram | "")} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3">
+                  <select id="payoutProgram" title={payoutProgram ? t(`payout_program.${payoutProgram}`) : undefined} value={payoutProgram} onChange={e => setPayoutProgram(e.target.value as PayoutProgram | "")} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3">
                     <option className="bg-gray-800" value="">{t('payout_program_none')}</option>
                     {programOptions.map((program) => (
                       <option key={program} className="bg-gray-800" value={program}>{t(`payout_program.${program}`)}</option>

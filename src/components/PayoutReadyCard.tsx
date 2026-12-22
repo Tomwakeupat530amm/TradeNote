@@ -77,7 +77,7 @@ export function PayoutReadyCard({ account }: { account: Account }) {
                 className={`w-3.5 h-3.5 shrink-0 ${c.ok ? "text-emerald-400" : "text-amber-300"}`}
                 aria-label={t(c.ok ? "met" : "unmet")}
               />
-              <span>{label(c)}</span>
+              <span className="min-w-0 max-w-[calc(100%-1.375rem)] sm:max-w-none">{label(c)}</span>
               {!c.ok && c.missing > 0 && (
                 <span className="text-amber-300">
                   {c.key === "days" ? t("short_days", { count: c.missing }) : t("short", { amount: money(c.missing) })}
