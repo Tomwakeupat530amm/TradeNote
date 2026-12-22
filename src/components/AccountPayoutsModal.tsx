@@ -9,6 +9,7 @@ import { usePayoutStore, PayoutValidationError } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useFormat } from "@/lib/useFormat";
 import { payoutSplit } from "@/lib/payoutRules";
+import { sumPayoutsByAccount } from "@/lib/propCashflow";
 import { Button, Modal } from "@/components/ui";
 
 export interface AccountPayoutsModalProps {
@@ -40,6 +41,7 @@ export function AccountPayoutsModal({ open, onClose, account }: AccountPayoutsMo
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const split = payoutSplit(account);
+  const totalReceived = sumPayoutsByAccount([account], accountPayouts)[account.id] ?? 0;
   const isBulenox = account.rules?.payoutProgram?.startsWith("bulenox") ?? false;
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -116,9 +118,16 @@ export function AccountPayoutsModal({ open, onClose, account }: AccountPayoutsMo
             <Wallet className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             <span>{t("total_withdrawn")}</span>
           </div>
-          <span className="font-mono text-base font-bold text-emerald-400">
-            {fmt.money(totalWithdrawn)}
-          </span>
+          <div className="text-right">
+            <span className="font-mono text-base font-bold text-emerald-400">
+              {fmt.money(totalWithdrawn)}
+            </span>
+            {split !== null && totalWithdrawn > 0 && (
+              <p className="text-xs text-gray-400">
+                {t("you_receive", { amount: fmt.money(totalReceived) })}
+              </p>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleAdd} className="space-y-3 rounded-lg border border-white/10 bg-gray-950/60 p-4">

@@ -167,9 +167,24 @@ describe("sumPayoutsByAccount", () => {
       makePayout({ id: "p3", accountId: "a2", amount: 1000 }),
       makePayout({ id: "p4", accountId: "a2", amount: -10 }),
     ];
-    expect(sumPayoutsByAccount(payouts)).toEqual({
+    expect(sumPayoutsByAccount([], payouts)).toEqual({
       a1: 750.25,
       a2: 1000,
     });
+  });
+
+  it("returns the trader's share per account across multiple payouts", () => {
+    const rules = { trailingMaxDrawdown: 2000 };
+    const accounts = [
+      makeAccount({ id: "vest", rules: { ...rules, payoutProgram: "vest_funded", profitSplit: 80 } }),
+      makeAccount({ id: "bulenox", rules: { ...rules, payoutProgram: "bulenox_master" } }),
+      makeAccount({ id: "unknown", rules }),
+    ];
+    const payouts = ["vest", "bulenox", "unknown"].flatMap((accountId) => [
+      makePayout({ id: `${accountId}-1`, accountId, amount: 1000 }),
+      makePayout({ id: `${accountId}-2`, accountId, amount: 250.5 }),
+    ]);
+    const map = sumPayoutsByAccount(accounts, payouts);
+    expect(map).toEqual({ vest: 1000.4, bulenox: 1125.45, unknown: 1250.5 });
   });
 });

@@ -62,7 +62,7 @@ export default function AccountsPage() {
   }, [allPayoutsLoaded, payoutsLoading, payoutsSchemaUnavailable, fetchAllPayouts]);
 
   const cashflow = useMemo(() => computePortfolioCashflow(accounts, payouts), [accounts, payouts]);
-  const payoutsByAccount = useMemo(() => sumPayoutsByAccount(payouts), [payouts]);
+  const payoutsByAccount = useMemo(() => sumPayoutsByAccount(accounts, payouts), [accounts, payouts]);
   const activeAccounts = useMemo(() => getActiveAccounts(accounts), [accounts]);
   const archivedAccounts = useMemo(() => accounts.filter((a) => isAccountArchived(a)), [accounts]);
 
