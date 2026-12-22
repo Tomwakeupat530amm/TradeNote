@@ -38,6 +38,7 @@ import { useFormat } from "@/lib/useFormat";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 import { AccountsRiskOverview } from "@/components/AccountsRiskOverview";
 import { WeeklyRule } from "@/components/WeeklyRule";
+import { PayoutReadyCard } from "@/components/PayoutReadyCard";
 
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
@@ -309,6 +310,8 @@ export default function Dashboard() {
       <AccountsRiskOverview />
 
       <WeeklyRule accountId={activeAccount.id} />
+
+      <PayoutReadyCard account={activeAccount} />
 
       {/* Priority Row 1: Session Survival — Today Risk Panel + Drawdown Guard + Consistency Rule */}
       <motion.div

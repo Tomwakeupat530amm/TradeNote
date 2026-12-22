@@ -123,6 +123,8 @@ function sanitizeAccountRules(rules: AccountRules | null | undefined): AccountRu
   if (rules.resetTime !== undefined) clean.resetTime = rules.resetTime;
   if (rules.resetTz !== undefined) clean.resetTz = rules.resetTz;
   if (rules.archived !== undefined) clean.archived = rules.archived;
+  if (rules.payoutProgram !== undefined) clean.payoutProgram = rules.payoutProgram;
+  if (rules.profitSplit !== undefined) clean.profitSplit = rules.profitSplit;
   if (Array.isArray(rules.scaling)) clean.scaling = rules.scaling.map((tier) => ({ ...tier }));
   return clean;
 }

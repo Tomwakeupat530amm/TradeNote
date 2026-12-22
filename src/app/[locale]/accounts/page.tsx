@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getActiveAccounts, isAccountArchived, useAccountStore, Account } from "@/store/useAccountStore";
+import { getActiveAccounts, isAccountArchived, useAccountStore, Account, type PayoutProgram } from "@/store/useAccountStore";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { Archive, ArchiveRestore, ChevronDown, PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
@@ -14,6 +14,7 @@ import {
   type DrawdownMode,
   type TrailingLockMode,
 } from "@/lib/propRisk";
+import { VEST_SPLITS } from "@/lib/payoutRules";
 import { BULENOX_SCALING, FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
 import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
 import { useFormat } from "@/lib/useFormat";
@@ -68,6 +69,8 @@ export default function AccountsPage() {
   const [status, setStatus] = useState<AccountStatus>("Challenge");
   
   // Rule State
+  const [payoutProgram, setPayoutProgram] = useState<PayoutProgram | "">("");
+  const [profitSplit, setProfitSplit] = useState("");
   const [profitTarget, setProfitTarget] = useState("1500");
   const [maxPositions, setMaxPositions] = useState("20");
   const [maxTradesPerDay, setMaxTradesPerDay] = useState("");
@@ -95,6 +98,15 @@ export default function AccountsPage() {
   const [hasScaling, setHasScaling] = useState(false);
   const templateInfo = getFirmTemplate(selectedTemplate);
 
+  const programOptions: PayoutProgram[] =
+    status !== "Funded"
+      ? []
+      : /bulenox/i.test(platform)
+        ? ["bulenox_master", "bulenox_momentum", "bulenox_fast_track"]
+        : /\bvest\b/i.test(platform)
+          ? ["vest_funded"]
+          : [];
+
   const handleApplyTemplate = (templateId: FirmTemplateId) => {
     setSelectedTemplate(templateId);
     if (templateId === "custom") return;
@@ -105,6 +117,8 @@ export default function AccountsPage() {
     }
     setPlatform(tpl.platform);
     setStatus(tpl.status);
+    setPayoutProgram(tpl.rules.payoutProgram ?? "");
+    setProfitSplit(tpl.rules.profitSplit ? String(tpl.rules.profitSplit) : "");
     setInitialBalance(String(tpl.initialBalance));
     if (!editingAccountId || purchaseCost.trim() === "") {
       const fee = tpl.simulator?.evalFee ?? tpl.fee;
@@ -139,6 +153,8 @@ export default function AccountsPage() {
     setInitialBalance("50000");
     setPurchaseCost("");
     setStatus("Challenge");
+    setPayoutProgram("");
+    setProfitSplit("");
     setProfitTarget("1500");
     setMaxPositions("20");
     setMaxTradesPerDay("");
@@ -224,6 +240,8 @@ export default function AccountsPage() {
     
     const rules = account.rules || ({} as Account["rules"]);
     setSelectedTemplate("custom");
+    setPayoutProgram(rules.payoutProgram ?? "");
+    setProfitSplit(rules.profitSplit ? String(rules.profitSplit) : "");
     setProfitTarget(rules.profitTarget !== undefined ? rules.profitTarget.toString() : "0");
     setMaxPositions(rules.maxPositions !== undefined ? rules.maxPositions.toString() : "0");
     setMaxTradesPerDay(rules.maxTradesPerDay !== undefined ? String(rules.maxTradesPerDay) : "");
@@ -313,6 +331,12 @@ export default function AccountsPage() {
         enableHardStop,
         dailyLossAlertThreshold: Number(dailyLossAlertThreshold) || 80,
         ...(editingAccount?.rules?.archived ? { archived: true } : {}),
+        ...(programOptions.includes(payoutProgram as PayoutProgram)
+          ? {
+              payoutProgram: payoutProgram as PayoutProgram,
+              ...(payoutProgram === "vest_funded" && profitSplit ? { profitSplit: Number(profitSplit) } : {}),
+            }
+          : {}),
         ...(hasScaling && BULENOX_SCALING[Number(initialBalance)]
           ? { scaling: [...BULENOX_SCALING[Number(initialBalance)]] }
           : {}),
@@ -697,6 +721,34 @@ export default function AccountsPage() {
                 </select>
               </div>
             </div>
+
+            {programOptions.length > 0 && (
+              <div className="sm:col-span-2">
+                <label htmlFor="payoutProgram" className="block text-sm font-medium leading-6 text-white">{t('payout_program_label')}</label>
+                <div className="mt-2">
+                  <select id="payoutProgram" value={payoutProgram} onChange={e => setPayoutProgram(e.target.value as PayoutProgram | "")} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3">
+                    <option className="bg-gray-800" value="">{t('payout_program_none')}</option>
+                    {programOptions.map((program) => (
+                      <option key={program} className="bg-gray-800" value={program}>{t(`payout_program.${program}`)}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {programOptions.includes("vest_funded") && payoutProgram === "vest_funded" && (
+              <div className="sm:col-span-2">
+                <label htmlFor="profitSplit" className="block text-sm font-medium leading-6 text-white">{t('profit_split_label')}</label>
+                <div className="mt-2">
+                  <select id="profitSplit" value={profitSplit} onChange={e => setProfitSplit(e.target.value)} className="block w-full rounded-md border-0 bg-white/5 py-1.5 text-white shadow-sm ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6 px-3">
+                    <option className="bg-gray-800" value="">{t('payout_program_none')}</option>
+                    {VEST_SPLITS.map((split) => (
+                      <option key={split} className="bg-gray-800" value={split}>{split}%</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div className="sm:col-span-2">
               <label htmlFor="purchaseCost" className="block text-sm font-medium leading-6 text-white">

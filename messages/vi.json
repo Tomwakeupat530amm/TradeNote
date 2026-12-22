@@ -363,6 +363,15 @@
     "bulk_delete_failed": "Xóa hàng loạt thất bại."
   },
   "Accounts": {
+    "payout_program_label": "Chương trình rút tiền (tuỳ chọn)",
+    "payout_program_none": "Chưa chọn",
+    "profit_split_label": "Tỉ lệ chia lãi (tuỳ chọn)",
+    "payout_program": {
+      "bulenox_master": "Bulenox Master",
+      "bulenox_momentum": "Bulenox Momentum Master",
+      "bulenox_fast_track": "Bulenox Fast Track",
+      "vest_funded": "Vest Funded"
+    },
     "template_note_link": "Quy định chính thức",
     "template_note": {
       "vest_1step": "Vest cho chọn drawdown 6%, 7% hoặc 8%. Mẫu dùng 6%: hãy nhập mức của bạn.",
@@ -1329,6 +1338,29 @@
     "schema_unavailable": "Bảng sổ rút tiền chưa được tạo trên cơ sở dữ liệu (cần áp patch 110_account_payouts.sql trước).",
     "close": "Đóng",
     "loading": "Đang tải..."
+  },
+  "PayoutReady": {
+    "title": "Rút tiền",
+    "ready": "Rút được ngay: tối đa {amount} (bạn nhận {receive}).",
+    "ready_no_split": "Rút được ngay: tối đa {amount}.",
+    "not_ready": "Chưa rút được. Còn thiếu: {items}.",
+    "missing_days": "{count} ngày trade",
+    "missing_profit_days": "{count} ngày lãi từ {amount}",
+    "missing_profit": "{amount} lãi",
+    "days": "Ngày trade: {have}/{need}",
+    "profit_days": "Ngày lãi từ {amount}: {have}/{need}",
+    "goal": "Mục tiêu lãi: {have}/{need}",
+    "balance": "Số dư (gồm dự trữ)",
+    "best_day": "Ngày lãi lớn nhất: {percent}% (tối đa {limit}%)",
+    "best_day_none": "Ngày lãi lớn nhất: tối đa {limit}% tổng lãi",
+    "minimum": "Rút tối thiểu {amount}",
+    "short": "thiếu {amount}",
+    "short_days": "thiếu {count} ngày",
+    "schedule": "Gửi trước 23:59 CT thứ Sáu, trả thứ Tư.",
+    "open_positions": "Vest yêu cầu không còn vị thế hay lệnh đang mở (app không biết được).",
+    "inactive": "Đã {count} ngày không có lệnh. Master cần ít nhất 1 lệnh mỗi tuần.",
+    "met": "Đạt",
+    "unmet": "Chưa đạt"
   },
   "CsvImport": {
     "title": "Nhập lịch sử lệnh từ CSV",

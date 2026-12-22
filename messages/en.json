@@ -363,6 +363,15 @@
     "bulk_delete_failed": "Failed to delete selected trades."
   },
   "Accounts": {
+    "payout_program_label": "Payout program (optional)",
+    "payout_program_none": "Not set",
+    "profit_split_label": "Profit split (optional)",
+    "payout_program": {
+      "bulenox_master": "Bulenox Master",
+      "bulenox_momentum": "Bulenox Momentum Master",
+      "bulenox_fast_track": "Bulenox Fast Track",
+      "vest_funded": "Vest Funded"
+    },
     "template_note_link": "Official rules",
     "template_note": {
       "vest_1step": "Vest lets you pick 6%, 7% or 8% drawdown. This uses 6%: enter yours.",
@@ -1329,6 +1338,29 @@
     "schema_unavailable": "Payout ledger table is not installed in the database yet (apply patch 110_account_payouts.sql first).",
     "close": "Close",
     "loading": "Loading..."
+  },
+  "PayoutReady": {
+    "title": "Payout",
+    "ready": "You can withdraw now: up to {amount} (you receive {receive}).",
+    "ready_no_split": "You can withdraw now: up to {amount}.",
+    "not_ready": "Not yet. Still missing: {items}.",
+    "missing_days": "{count, plural, one {# trading day} other {# trading days}}",
+    "missing_profit_days": "{count, plural, one {# day} other {# days}} with {amount}+ profit",
+    "missing_profit": "{amount} profit",
+    "days": "Trading days: {have}/{need}",
+    "profit_days": "Days with {amount}+ profit: {have}/{need}",
+    "goal": "Profit goal: {have}/{need}",
+    "balance": "Balance (with reserve)",
+    "best_day": "Largest winning day: {percent}% (max {limit}%)",
+    "best_day_none": "Largest winning day: at most {limit}% of total profit",
+    "minimum": "Minimum request {amount}",
+    "short": "{amount} short",
+    "short_days": "{count, plural, one {# day} other {# days}} short",
+    "schedule": "Submit by Friday 23:59 CT, paid Wednesday.",
+    "open_positions": "Vest requires no open positions or orders (the app cannot know this).",
+    "inactive": "No trades for {count} days. Master needs at least 1 trade a week.",
+    "met": "Met",
+    "unmet": "Not met"
   },
   "CsvImport": {
     "title": "Import Trades from CSV",

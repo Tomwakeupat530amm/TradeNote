@@ -73,7 +73,7 @@ export function contractLimit(
 }
 
 const VEST_DOCS = "https://docs.vestmarkets.com/vest-capital/account-tiers";
-const BULENOX_SITE = "https://bulenox.com";
+const BULENOX_SITE = "https://bulenox.com/help-center/master";
 
 // Source: vest-loss-limits.md, vest-account-tiers.md. Static floor, no hard daily limit, day ends 18:00 ET.
 const VEST_RULES: AccountRules = {
@@ -230,7 +230,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     status: "Funded",
     initialBalance: 5000,
     fee: 200,
-    rules: { ...VEST_RULES, trailingMaxDrawdown: 200, profitTarget: 0 },
+    rules: { ...VEST_RULES, trailingMaxDrawdown: 200, profitTarget: 0, payoutProgram: "vest_funded", profitSplit: 95 },
   },
   {
     id: "vest_instant_25k",
@@ -244,6 +244,8 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       trailingMaxDrawdown: 1000,
       trailingLockMode: "none",
       profitTarget: 0,
+      payoutProgram: "vest_funded",
+      profitSplit: 95,
       maxPositions: 10,
       consistencyPercent: 0,
       consistencyResetOnPayout: false,
@@ -420,7 +422,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     status: "Funded",
     initialBalance: 50000,
     fee: 148,
-    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday" },
+    rules: { ...BULENOX_FUNDED_RULES, payoutProgram: "bulenox_master", drawdownMode: "Intraday" },
   },
   {
     id: "bulenox_master_opt2_50k",
@@ -432,7 +434,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     fee: 148,
     note: "bulenox_master_eod",
     sourceUrl: BULENOX_SITE,
-    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "End of Day", maxDailyLoss: 1100, scaling: [...BULENOX_SCALING[50000]] },
+    rules: { ...BULENOX_FUNDED_RULES, payoutProgram: "bulenox_master", drawdownMode: "End of Day", maxDailyLoss: 1100, scaling: [...BULENOX_SCALING[50000]] },
   },
   {
     id: "bulenox_fasttrack_opt1_50k",
@@ -444,7 +446,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     fee: 488,
     note: "bulenox_fasttrack",
     sourceUrl: BULENOX_SITE,
-    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 20 },
+    rules: { ...BULENOX_FUNDED_RULES, payoutProgram: "bulenox_fast_track", drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 20 },
   },
   {
     id: "bulenox_momentum_opt1_50k",
@@ -456,7 +458,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     fee: 143,
     note: "bulenox_momentum",
     sourceUrl: BULENOX_SITE,
-    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 35 },
+    rules: { ...BULENOX_FUNDED_RULES, payoutProgram: "bulenox_momentum", drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 35 },
   },
   {
     id: "apex_50k_eod",

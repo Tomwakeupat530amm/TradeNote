@@ -46,7 +46,13 @@ export interface ScalingTier {
   max: number;
 }
 
+export type PayoutProgram = "bulenox_master" | "bulenox_momentum" | "bulenox_fast_track" | "vest_funded";
+
 export interface AccountRules {
+  /** Funded accounts: which official payout rules apply (dashboard payout card). */
+  payoutProgram?: PayoutProgram;
+  /** Vest only: trader's share of a payout, percent. */
+  profitSplit?: number;
   scaling?: ScalingTier[];
   maxPositions?: number;
   /** Optional soft daily trade-count cap (warns prominently when reached, does not block saves). */
