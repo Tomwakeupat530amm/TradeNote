@@ -1374,8 +1374,8 @@
     "btn_cancel": "Cancel",
     "btn_import": "Import {count} trades",
     "btn_importing": "Importing...",
-    "toast_success": "Imported {inserted} trades ({duplicates} duplicates skipped, {locked} Hard Stop blocked).",
-    "toast_nothing_imported": "No new trades were imported ({duplicates} duplicates, {locked} Hard Stop blocked).",
+    "toast_success": "Imported {inserted} trades ({duplicates} duplicates skipped{locked, plural, =0 {} other {, # Hard Stop blocked}}).",
+    "toast_nothing_imported": "No new trades were imported ({duplicates} duplicates{locked, plural, =0 {} other {, # Hard Stop blocked}}).",
     "toast_partial_error": "Imported {inserted} trades, {errors} failed to save."
   },
   "PositionCalculator": {

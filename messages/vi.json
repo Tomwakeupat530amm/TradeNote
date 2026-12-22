@@ -1374,8 +1374,8 @@
     "btn_cancel": "Huỷ",
     "btn_import": "Nhập {count} lệnh",
     "btn_importing": "Đang nhập...",
-    "toast_success": "Đã nhập {inserted} lệnh ({duplicates} trùng bỏ qua, {locked} bị chặn Hard Stop).",
-    "toast_nothing_imported": "Không có lệnh mới nào được nhập ({duplicates} trùng, {locked} bị chặn Hard Stop).",
+    "toast_success": "Đã nhập {inserted} lệnh ({duplicates} trùng bỏ qua{locked, plural, =0 {} other {, # bị chặn Hard Stop}}).",
+    "toast_nothing_imported": "Không có lệnh mới nào được nhập ({duplicates} trùng{locked, plural, =0 {} other {, # bị chặn Hard Stop}}).",
     "toast_partial_error": "Đã nhập {inserted} lệnh, {errors} lệnh lưu thất bại."
   },
   "PositionCalculator": {
