@@ -28,8 +28,8 @@ function makeTrade(id: string, date: string, pnl: number): Trade {
 
 describe("analyticsMath & calendar tradingDayKey synchronization", () => {
   it("groups trades across 20:00 America/New_York boundary (Vest) accurately in Daily PnL and Calendar", () => {
-    // 2026-12-15T19:30:00-05:00 = 2026-12-16T00:30:00Z (07:30 Dec 16 in VN) -> trading day 2026-12-14
-    // 2026-12-15T20:30:00-05:00 = 2026-12-16T01:30:00Z (08:30 Dec 16 in VN) -> trading day 2026-12-15
+    // 2026-12-15T19:30:00-05:00 = 2026-12-16T00:30:00Z (07:30 Dec 16 in VN) -> trading day 2026-12-15
+    // 2026-12-15T20:30:00-05:00 = 2026-12-16T01:30:00Z (08:30 Dec 16 in VN) -> trading day 2026-12-16
     const tBefore = makeTrade("t1", "2026-12-15T19:30:00-05:00", 400);
     const tAfter = makeTrade("t2", "2026-12-15T20:30:00-05:00", -150);
     const opts = {
@@ -39,13 +39,13 @@ describe("analyticsMath & calendar tradingDayKey synchronization", () => {
 
     const series = calculateDailyPnLSeries([tBefore, tAfter], opts);
     expect(series).toHaveLength(2);
-    expect(series[0]).toMatchObject({ date: "2026-12-14", formattedDate: "Dec 14", pnl: 400, tradeCount: 1, wins: 1, losses: 0 });
-    expect(series[1]).toMatchObject({ date: "2026-12-15", formattedDate: "Dec 15", pnl: -150, tradeCount: 1, wins: 0, losses: 1 });
+    expect(series[0]).toMatchObject({ date: "2026-12-15", formattedDate: "Dec 15", pnl: 400, tradeCount: 1, wins: 1, losses: 0 });
+    expect(series[1]).toMatchObject({ date: "2026-12-16", formattedDate: "Dec 16", pnl: -150, tradeCount: 1, wins: 0, losses: 1 });
 
     const cal = groupTradesByTradingDay([tBefore, tAfter], opts.tz, opts.resetOverride);
-    expect(Object.keys(cal).sort()).toEqual(["2026-12-14", "2026-12-15"]);
-    expect(cal["2026-12-14"].pnl).toBe(400);
-    expect(cal["2026-12-15"].pnl).toBe(-150);
+    expect(Object.keys(cal).sort()).toEqual(["2026-12-15", "2026-12-16"]);
+    expect(cal["2026-12-15"].pnl).toBe(400);
+    expect(cal["2026-12-16"].pnl).toBe(-150);
   });
 
   it("groups trades across 00:00 UTC boundary accurately even when user timezone is Asia/Ho_Chi_Minh", () => {
@@ -66,7 +66,7 @@ describe("analyticsMath & calendar tradingDayKey synchronization", () => {
   });
 
   it("filterTradesByTimeframe respects tradingDayKey for today, week, month, and 30days around 20:00 NY reset", () => {
-    // Reference `now`: 2026-12-15T21:00:00-05:00 -> tradingDayKey is "2026-12-15" (Tuesday)
+    // Reference `now`: 2026-12-15T21:00:00-05:00 -> tradingDayKey is "2026-12-16" (Wednesday)
     // Week start (Monday) is "2026-12-14", Month is "2026-12".
     const now = new Date("2026-12-15T21:00:00-05:00");
     const opts = {
@@ -75,10 +75,10 @@ describe("analyticsMath & calendar tradingDayKey synchronization", () => {
       now,
     };
 
-    const tPrevMonth = makeTrade("m0", "2026-11-30T19:00:00-05:00", 100); // trading day 2026-11-29
-    const tPrevWeek = makeTrade("w0", "2026-12-13T21:00:00-05:00", 100);  // trading day 2026-12-13 (Sunday)
-    const tMonday = makeTrade("w1", "2026-12-15T19:30:00-05:00", 100);    // trading day 2026-12-14 (Monday)
-    const tToday = makeTrade("d1", "2026-12-15T20:30:00-05:00", 100);     // trading day 2026-12-15 (Tuesday = today)
+    const tPrevMonth = makeTrade("m0", "2026-11-30T19:00:00-05:00", 100); // trading day 2026-11-30
+    const tPrevWeek = makeTrade("w0", "2026-12-12T21:00:00-05:00", 100);  // trading day 2026-12-13 (Sunday)
+    const tMonday = makeTrade("w1", "2026-12-15T19:30:00-05:00", 100);    // trading day 2026-12-15 (Tuesday)
+    const tToday = makeTrade("d1", "2026-12-15T20:30:00-05:00", 100);     // trading day 2026-12-16 (Wednesday = today)
     const all = [tPrevMonth, tPrevWeek, tMonday, tToday];
 
     expect(filterTradesByTimeframe(all, "today", opts).map((t) => t.id)).toEqual(["d1"]);

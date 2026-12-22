@@ -50,9 +50,9 @@ describe("pickWeeklyRule", () => {
   it("week boundary follows a custom reset time", () => {
     const rules = { resetTime: "17:00" };
     const past = [...revenge("2026-12-14", 50), ...revenge("2026-12-15", 50)];
-    // Monday 09:00 still belongs to Sunday (last week); Monday 18:00 is this week.
-    expect(pick([...past, ...revenge("2026-12-21", 50)], rules)).toMatchObject({ cost: 150, violations: 0 });
-    const late = [trade("2026-12-21T18:00", -1), trade("2026-12-21T18:01", -50)];
+    // Sunday 09:00 is Sunday (last week); Sunday 18:00 opens Monday's session (this week).
+    expect(pick([...past, ...revenge("2026-12-20", 50)], rules)).toMatchObject({ cost: 150, violations: 0 });
+    const late = [trade("2026-12-20T18:00", -1), trade("2026-12-20T18:01", -50)];
     expect(pick([...past, ...late], rules)).toMatchObject({ cost: 100, violations: 1 });
   });
 

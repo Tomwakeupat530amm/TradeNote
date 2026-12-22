@@ -156,6 +156,16 @@ describe("evaluateHardStop details", () => {
     expect(ev.lockedUntilDayKey).toBe("2026-03-01");
   });
 
+  it("lockedUntilDayKey names the next session by its end date (17:00 CT)", () => {
+    const account = { ...ACC, rules: { ...ACC.rules, resetTime: "17:00", resetTz: "America/Chicago" } };
+    // Monday 2026-03-09 10:00 CDT, then 17:30 CDT (Tuesday's session).
+    for (const [date, today, next] of [["2026-03-09T15:00:00Z", "2026-03-09", "2026-03-10"], ["2026-03-09T22:30:00Z", "2026-03-10", "2026-03-11"]]) {
+      const ev = evaluateHardStop({ trades: [{ ...LOSS, date }], account, now: new Date(date), tz: "Asia/Ho_Chi_Minh" });
+      expect(ev.dayKey).toBe(today);
+      expect(ev.lockedUntilDayKey).toBe(next);
+    }
+  });
+
   it("every store Trade is closed: all trades of the day count, no open/closed filter", () => {
     // The Trade shape has no open-position state; the lib must sum every trade of the day.
     const t: Trade = { id: "x", accountId: "acc-A", asset: "MNQ", lotSize: 1, pnl: -400, result: "Loss", setup: "", confluences: [], emotion: "", mistake: "", notes: "", date: "2026-03-10T09:00:00Z", riskAmount: null, rMultiple: null, riskIsEstimated: false };
@@ -205,9 +215,9 @@ describe("shared day helper (tradesOfTradingDay / netPnlOfTradingDay)", () => {
   });
   it("17:00 ET reset override", () => {
     const ov = { resetTime: "17:00", resetTz: "America/New_York" };
-    // 2026-03-09T16:59Z = 12:59 EDT -> trading day 03-08; 17:10Z = 13:10 EDT -> 03-08; 03-10 02:00Z = 22:00 EDT 03-09 -> 03-09
-    expect(tradesOfTradingDay(trades, "2026-03-08", "UTC", ov).map((t) => t.id)).toEqual(["a", "b"]);
-    expect(tradesOfTradingDay(trades, "2026-03-09", "UTC", ov).map((t) => t.id)).toEqual(["c"]);
+    // 2026-03-09T16:59Z = 12:59 EDT -> trading day 03-09; 17:10Z = 13:10 EDT -> 03-09; 03-10 02:00Z = 22:00 EDT 03-09 -> 03-10
+    expect(tradesOfTradingDay(trades, "2026-03-09", "UTC", ov).map((t) => t.id)).toEqual(["a", "b"]);
+    expect(tradesOfTradingDay(trades, "2026-03-10", "UTC", ov).map((t) => t.id)).toEqual(["c"]);
   });
 });
 

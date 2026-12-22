@@ -108,20 +108,20 @@ describe("calculateDayOfWeekPerformance", () => {
   });
 
   it("aggregates weekdays accurately and aligns overnight prop trades via tradingDayKey (not local getDay)", () => {
-    // Vest / futures reset at 20:00 America/New_York:
-    // 2026-12-15T19:30:00-05:00 (= 2026-12-16T00:30:00Z, Wed in VN/UTC!) -> trading day 2026-12-14 (Monday!)
-    // 2026-12-15T20:30:00-05:00 (= 2026-12-16T01:30:00Z) -> trading day 2026-12-15 (Tuesday!)
-    // 2026-12-18T21:00:00-05:00 -> trading day 2026-12-18 (Friday!)
-    // 2026-12-19T21:00:00-05:00 -> trading day 2026-12-19 (Saturday!)
-    // 2026-12-20T21:00:00-05:00 -> trading day 2026-12-20 (Sunday!)
+    // Vest / futures reset at 20:00 America/New_York (the session is named by its end date):
+    // 2026-12-14T19:30:00-05:00 (= 2026-12-15T00:30:00Z, Wed in VN/UTC!) -> trading day 2026-12-14 (Monday, the date the session ends)
+    // 2026-12-14T20:30:00-05:00 (= 2026-12-15T01:30:00Z) -> trading day 2026-12-15 (Tuesday!)
+    // 2026-12-17T21:00:00-05:00 -> trading day 2026-12-18 (Friday!)
+    // 2026-12-18T21:00:00-05:00 -> trading day 2026-12-19 (Saturday!)
+    // 2026-12-19T21:00:00-05:00 -> trading day 2026-12-20 (Sunday!)
     const trades: Trade[] = [
-      makeTrade({ id: "m1", date: "2026-12-15T19:30:00-05:00", pnl: 500 }),
-      makeTrade({ id: "m2", date: "2026-12-15T18:00:00-05:00", pnl: 0, result: "Break Even" }),
-      makeTrade({ id: "t1", date: "2026-12-15T20:30:00-05:00", pnl: -200 }),
-      makeTrade({ id: "t2", date: "2026-12-16T10:00:00-05:00", pnl: 100 }),
-      makeTrade({ id: "f1", date: "2026-12-18T21:00:00-05:00", pnl: 300 }),
-      makeTrade({ id: "sat1", date: "2026-12-19T21:00:00-05:00", pnl: -75 }),
-      makeTrade({ id: "sun1", date: "2026-12-20T21:00:00-05:00", pnl: 125 }),
+      makeTrade({ id: "m1", date: "2026-12-14T19:30:00-05:00", pnl: 500 }),
+      makeTrade({ id: "m2", date: "2026-12-14T18:00:00-05:00", pnl: 0, result: "Break Even" }),
+      makeTrade({ id: "t1", date: "2026-12-14T20:30:00-05:00", pnl: -200 }),
+      makeTrade({ id: "t2", date: "2026-12-15T10:00:00-05:00", pnl: 100 }),
+      makeTrade({ id: "f1", date: "2026-12-17T21:00:00-05:00", pnl: 300 }),
+      makeTrade({ id: "sat1", date: "2026-12-18T21:00:00-05:00", pnl: -75 }),
+      makeTrade({ id: "sun1", date: "2026-12-19T21:00:00-05:00", pnl: 125 }),
     ];
 
     const buckets = calculateDayOfWeekPerformance(trades, {

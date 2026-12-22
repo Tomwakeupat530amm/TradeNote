@@ -1,9 +1,11 @@
 /**
  * Trading-day keys (hardening P3, B3). Pure, Intl-only, no dependencies.
  *
- * Convention: the key is the local calendar date (YYYY-MM-DD) of the START of the trading session.
- * key = localDate when localTime >= resetTime, otherwise the previous date. Without an override the
- * reset is 00:00 in the user's timezone. Wall-clock time is read in the zone, so DST is handled.
+ * Convention: the key is a local calendar date (YYYY-MM-DD) naming the trading session. The session
+ * starts on localDate when localTime >= resetTime, otherwise on the previous date. A reset before
+ * 12:00 names it by that START date; a reset at 12:00 or later by the date it ENDS (the broker's
+ * trade date). Without an override the reset is 00:00 in the user's timezone. Wall-clock time is
+ * read in the zone, so DST is handled.
  */
 
 export interface ResetOverride {
@@ -98,11 +100,11 @@ export function tradingDayKey(instant: Instant, userTz: string, resetOverride?: 
   const day = get("day");
   const hour = get("hour") % 24; // defensive: never treat "24" as a valid hour
   const minute = get("minute");
-  if (hour * 60 + minute >= resetMinutes) {
-    return `${year}-${pad(month)}-${pad(day)}`;
-  }
-  const prev = new Date(Date.UTC(year, month - 1, day - 1));
-  return `${prev.getUTCFullYear()}-${pad(prev.getUTCMonth() + 1)}-${pad(prev.getUTCDate())}`;
+  // Before the reset the instant belongs to the previous start date. A reset at 12:00 or later
+  // names the session by its end date (the broker's trade date), one day after it starts.
+  const shift = (hour * 60 + minute >= resetMinutes ? 0 : -1) + (resetMinutes >= 12 * 60 ? 1 : 0);
+  const named = new Date(Date.UTC(year, month - 1, day + shift));
+  return `${named.getUTCFullYear()}-${pad(named.getUTCMonth() + 1)}-${pad(named.getUTCDate())}`;
 }
 
 export function isSameTradingDay(a: Instant, b: Instant, tz: string, resetOverride?: ResetOverride | null): boolean {

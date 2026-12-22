@@ -45,7 +45,7 @@ describe("per-account-reset-override", () => {
   it("account A override does not leak into account B", () => {
     const instant = "2026-01-13T20:00:00Z";
     const a: ResetOverride = { resetTime: "17:00", resetTz: "America/New_York" };
-    expect(tradingDayKey(instant, "UTC", a)).toBe("2026-01-12");
+    expect(tradingDayKey(instant, "UTC", a)).toBe("2026-01-13");
     expect(tradingDayKey(instant, "UTC")).toBe("2026-01-13");
     expect(tradingDayKey(instant, "UTC", null)).toBe("2026-01-13");
     expect(a).toEqual({ resetTime: "17:00", resetTz: "America/New_York" });

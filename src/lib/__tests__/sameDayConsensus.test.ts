@@ -81,14 +81,14 @@ describe("same-day-consensus", () => {
   it("17:00 ET account reset: 17:30 ET belongs to the new session, 16:30 ET to the previous one", () => {
     const acc = account({ resetTime: "17:00", resetTz: "America/New_York" });
     const tz = "Asia/Ho_Chi_Minh"; // user tz is overridden by the account reset tz
-    const now = new Date("2026-10-05T22:00:00Z"); // 18:00 EDT 05 Oct -> session keyed 2026-10-05
+    const now = new Date("2026-10-05T22:00:00Z"); // 18:00 EDT 05 Oct -> session keyed 2026-10-06
     const trades = [
-      trade("2026-10-05T21:30:00Z", -250), // 17:30 EDT -> new session (2026-10-05)
-      trade("2026-10-05T20:30:00Z", -400), // 16:30 EDT -> previous session (2026-10-04)
+      trade("2026-10-05T21:30:00Z", -250), // 17:30 EDT -> new session (2026-10-06)
+      trade("2026-10-05T20:30:00Z", -400), // 16:30 EDT -> previous session (2026-10-05)
     ];
     const c = conclusions(trades, acc, tz, now);
-    expect(c.dayKey).toBe("2026-10-05");
-    expect(c.hs.dayKey).toBe("2026-10-05");
+    expect(c.dayKey).toBe("2026-10-06");
+    expect(c.hs.dayKey).toBe("2026-10-06");
     expect(c.shared).toEqual([trades[0].id]);
     expect(c.hs.lossToday).toBe(250);
   });

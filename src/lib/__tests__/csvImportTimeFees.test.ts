@@ -25,8 +25,8 @@ describe("source time zone", () => {
     const res = parse(csv, { sourceTimeZone: VN });
     expect(res.trades.map((t) => t.date)).toEqual(["2026-10-15T14:50:00.000Z", "2026-10-15T15:20:00.000Z"]);
     expect(res.trades.map((t) => tradingDayKey(t.date as string, VN, CT_SESSION))).toEqual([
-      "2026-10-14",
-      "2026-10-14",
+      "2026-10-15",
+      "2026-10-15",
     ]);
     expect(res.zonelessSample).toBe("2026-10-15T14:50:00.000Z");
   });

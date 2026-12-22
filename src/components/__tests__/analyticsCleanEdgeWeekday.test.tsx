@@ -182,9 +182,9 @@ describe("Analytics Clean Edge & Day-of-Week cards", () => {
 
   it("shows Mon-Fri by default in Day-of-Week chart and adds Sat/Sun only when weekend trades exist", async () => {
     const { useTradeStore } = await import("@/store/useTradeStore");
-    // Only weekday trade (Mon trading day: 2026-12-15T19:00:00-05:00 -> trading day 2026-12-14 Mon)
+    // Only weekday trade: 2026-12-14T19:00:00-05:00 is before the 20:00 reset -> trading day 2026-12-14 (Mon)
     useTradeStore.setState({
-      trades: [makeTrade({ id: "t1", pnl: 300, date: "2026-12-15T19:00:00-05:00" })],
+      trades: [makeTrade({ id: "t1", pnl: 300, date: "2026-12-14T19:00:00-05:00" })],
     });
 
     const { default: AnalyticsPage } = await import("@/app/[locale]/analytics/page");
@@ -201,8 +201,8 @@ describe("Analytics Clean Edge & Day-of-Week cards", () => {
     // Now add a Saturday trade -> Sat appears while Sun stays hidden
     useTradeStore.setState({
       trades: [
-        makeTrade({ id: "t1", pnl: 300, date: "2026-12-15T19:00:00-05:00" }),
-        makeTrade({ id: "sat", pnl: -120, date: "2026-12-19T21:00:00-05:00" }), // Sat trading day
+        makeTrade({ id: "t1", pnl: 300, date: "2026-12-14T19:00:00-05:00" }),
+        makeTrade({ id: "sat", pnl: -120, date: "2026-12-18T21:00:00-05:00" }), // Sat trading day
       ],
     });
 

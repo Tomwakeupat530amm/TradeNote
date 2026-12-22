@@ -2042,11 +2042,11 @@
         "enforced": true,
         "locked": true,
         "status": "locked",
-        "dayKey": "2026-01-12",
+        "dayKey": "2026-01-13",
         "lossToday": 1000,
         "limit": 1000,
         "isFallback": false,
-        "lockedUntilDayKey": "2026-01-13"
+        "lockedUntilDayKey": "2026-01-14"
       }
     },
     {
@@ -2084,7 +2084,7 @@
         "enforced": true,
         "locked": false,
         "status": "ok",
-        "dayKey": "2026-01-13",
+        "dayKey": "2026-01-14",
         "lossToday": 0,
         "limit": 1000,
         "isFallback": false,
@@ -2489,7 +2489,7 @@
       "expected": {
         "status": "locked",
         "locked": true,
-        "dayKey": "2026-10-31",
+        "dayKey": "2026-11-01",
         "lossToday": 1000,
         "limit": 1000,
         "allowed": true
@@ -2527,7 +2527,7 @@
       "expected": {
         "status": "ok",
         "locked": false,
-        "dayKey": "2026-11-01",
+        "dayKey": "2026-11-02",
         "lossToday": 0,
         "limit": 1000,
         "allowed": true
@@ -2590,7 +2590,7 @@
       "expected": {
         "status": "locked",
         "locked": true,
-        "dayKey": "2026-03-09",
+        "dayKey": "2026-03-10",
         "lossToday": 1000,
         "limit": 1000
       }
@@ -2715,7 +2715,7 @@
       "expected": {
         "status": "locked",
         "locked": true,
-        "dayKey": "2026-03-09",
+        "dayKey": "2026-03-10",
         "lossToday": 1000,
         "limit": 1000
       }
