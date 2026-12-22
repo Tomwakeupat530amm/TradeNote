@@ -153,7 +153,7 @@ export function netPnlOfTradingDay<T extends { date: string; pnl: number }>(
   return tradesOfTradingDay(trades, dayKey, tz, resetOverride).reduce((sum, t) => sum + (Number(t.pnl) || 0), 0);
 }
 
-function nextDayKey(dayKey: string): string {
+export function nextDayKey(dayKey: string): string {
   const [y, m, d] = dayKey.split("-").map(Number);
   const next = new Date(Date.UTC(y, m - 1, d + 1));
   const pad = (n: number) => String(n).padStart(2, "0");

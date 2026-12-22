@@ -64,6 +64,8 @@ export interface PreviewRow {
   /** null = this row's source account is not imported */
   accountId: string | null;
   status: PreviewStatus;
+  /** "manual" rows: the hand log is one trading day after the row */
+  late?: boolean;
   /** key for bringing a "manual" row back */
   key: string;
 }
@@ -96,7 +98,7 @@ export function buildPreviewRows(input: {
       tz: input.tz,
       resetOverride: accountResetOverride(account),
     });
-    hidden.forEach((i) => (candidates[i].status = "manual"));
+    hidden.forEach((late, i) => Object.assign(candidates[i], { status: "manual", late }));
   }
   return rows;
 }

@@ -5,7 +5,7 @@ import { parseCsvImport } from "@/lib/csvImport";
 const row = { asset: "MNQH7", pnl: -405.64, grossPnl: -400, date: "2026-12-21T15:00:00.000Z", externalId: "rithmic:1" };
 const manual: ExistingTrade = { accountId: "a", asset: "MNQ", pnl: -400, date: "2026-12-21T14:00:00.000Z" };
 const run = (rows = [row], existing = [manual]) =>
-  [...findLikelyManualDuplicates(rows, existing, { accountId: "a", tz: "UTC" })];
+  [...findLikelyManualDuplicates(rows, existing, { accountId: "a", tz: "UTC" }).keys()];
 
 describe("findLikelyManualDuplicates", () => {
   it("matches hand-logged -400 against gross and against net", () => {
@@ -29,6 +29,29 @@ describe("findLikelyManualDuplicates", () => {
   it("hides only one row per manual trade, the nearest amount", () => {
     expect(run([row, row])).toEqual([0]);
     expect(run([{ ...row, grossPnl: -410, pnl: -415 }, row])).toEqual([1]);
+  });
+
+  it("pairs a log typed after the 17:00 reset, marked late", () => {
+    // Closed Monday 14:00 CT, logged Monday 20:00 CT (Tuesday's session).
+    const hidden = findLikelyManualDuplicates(
+      [{ ...row, date: "2026-12-21T20:00:00.000Z" }],
+      [{ ...manual, date: "2026-12-22T02:00:00.000Z" }],
+      { accountId: "a", tz: "UTC", resetOverride: { resetTime: "17:00", resetTz: "America/Chicago" } },
+    );
+    expect([...hidden]).toEqual([[0, true]]);
+  });
+
+  it("does not pair a log two sessions later or one session before", () => {
+    expect(run([row], [{ ...manual, date: "2026-12-23T14:00:00.000Z" }])).toEqual([]);
+    expect(run([row], [{ ...manual, date: "2026-12-20T23:00:00.000Z" }])).toEqual([]);
+  });
+
+  it("prefers the same day over a nearer amount the next day, one row per log", () => {
+    const later = { ...manual, date: "2026-12-22T14:00:00.000Z" };
+    const nextDayRow = { ...row, date: "2026-12-22T15:00:00.000Z" };
+    // One log on the 22nd: the row of the 22nd takes it, not the nearer-amount row of the 21st.
+    expect(run([{ ...row, grossPnl: -400 }, { ...nextDayRow, grossPnl: -410 }], [later])).toEqual([1]);
+    expect(run([row, row], [later])).toEqual([0]);
   });
 
   it("reduces symbols to their root", () => {

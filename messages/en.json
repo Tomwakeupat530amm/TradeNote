@@ -1453,6 +1453,7 @@
     "history_retry": "Retry",
     "manual_skipped": "Skipping {count, plural, one {# trade that looks} other {# trades that look}} already logged by hand. Tap a row to import it anyway.",
     "status_manual": "Logged by hand?",
+    "status_manual_late": "Logged later?",
     "status_restored": "Will import",
     "toast_accounts_failed": "Failed for {accounts}: {errors} not saved, {inserted} imported.",
     "unrated_risk": "Unrated",

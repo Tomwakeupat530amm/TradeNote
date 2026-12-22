@@ -98,7 +98,7 @@ export function ImportPreviewTable({ rows, restored, showAccount, onToggle }: Pr
                                           : "border-amber-500/60 bg-amber-500/20 text-amber-300"
                                       }`}
                                     >
-                                      {back ? t("status_restored") : t("status_manual")}
+                                      {back ? t("status_restored") : t(row.late ? "status_manual_late" : "status_manual")}
                                     </button>
                                   )}
                                   {row.status === "excluded" && (

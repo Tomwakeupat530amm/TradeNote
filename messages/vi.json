@@ -1453,6 +1453,7 @@
     "history_retry": "Thử lại",
     "manual_skipped": "{count} lệnh có vẻ đã ghi tay, đang bỏ qua. Chạm vào dòng nếu vẫn muốn nhập.",
     "status_manual": "Đã ghi tay?",
+    "status_manual_late": "Ghi muộn?",
     "status_restored": "Sẽ nhập",
     "toast_accounts_failed": "Lỗi ở {accounts}: {errors} lệnh chưa lưu, đã nhập {inserted} lệnh.",
     "unrated_risk": "Unrated",
