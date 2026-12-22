@@ -202,7 +202,7 @@ describe("multi-firm CSV adapters", () => {
       pnl: 115.5,
       fee: 4.5,
       grossPnl: 120,
-      externalId: "rithmic:1",
+      externalId: expect.stringMatching(/^rithmic:[0-9a-f]{16}$/),
     });
     expect(res.trades[1]).toMatchObject({
       asset: "MES 12-26",
@@ -211,7 +211,7 @@ describe("multi-firm CSV adapters", () => {
       pnl: -103,
       fee: 3,
       grossPnl: -100,
-      externalId: "rithmic:2",
+      externalId: expect.stringMatching(/^rithmic:[0-9a-f]{16}$/),
     });
   });
 

@@ -756,7 +756,8 @@ function parseRithmic(
 
     const side = parseBrokerSide(pickCell(row, lookup, ["Market pos.", "Side", "Buy/Sell", "Type"]));
     const lotSize = parseBrokerNumber(pickCell(row, lookup, ["Qty", "Quantity", "Size", "Contracts"])) ?? 1;
-    const rawId = pickCell(row, lookup, ["Trade number", "Order Number", "Trade ID", "Order ID", "Id"]);
+    // "Trade number" is not an ID: NinjaTrader restarts it at 1 in every report.
+    const rawId = pickCell(row, lookup, ["Order Number", "Trade ID", "Order ID", "Id"]);
     const riskAmount = resolveRisk(
       pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
       options.fallbackRiskAmount,
