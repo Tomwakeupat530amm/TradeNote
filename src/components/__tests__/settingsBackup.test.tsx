@@ -19,6 +19,9 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock("next-intl", async () => (await import("@/test-utils/componentMocks")).nextIntlMock());
 vi.mock("sonner", () => ({ toast: hoisted.toast, Toaster: () => null }));
+vi.mock("@/i18n/routing", () => ({
+  Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
+}));
 vi.mock("@/components/OrphanCleanupCard", () => ({
   default: () => <div data-testid="orphan-cleanup-stub" />,
 }));

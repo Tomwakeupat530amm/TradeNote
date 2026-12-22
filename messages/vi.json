@@ -47,6 +47,8 @@
     "risk": "Cảnh báo rủi ro",
     "tags": "Thẻ giao dịch",
     "app": "Tùy chọn ứng dụng",
+    "telegram_hint": "Ghi lệnh và nhận cảnh báo qua Telegram",
+    "telegram_hint_dismiss": "Ẩn gợi ý",
     "profile_info": "Thông tin hồ sơ",
     "profile_desc": "Cập nhật tên hiển thị, ảnh đại diện và tùy chọn giao dịch của bạn.",
     "avatar_uploading": "Đang tải lên...",

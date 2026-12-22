@@ -13,7 +13,11 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-import TelegramCard from "@/components/TelegramCard";
+import TelegramCard, { useTelegramStatus } from "@/components/TelegramCard";
+
+function Card() {
+  return <TelegramCard telegram={useTelegramStatus()} />;
+}
 
 afterEach(() => {
   cleanup();
@@ -24,7 +28,7 @@ describe("TelegramCard", () => {
   it("shows nothing when the server says not configured", async () => {
     const fetchMock = vi.fn(async () => Response.json({ error: "NOT_CONFIGURED" }, { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
-    const { container } = render(<TelegramCard />);
+    const { container } = render(<Card />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(container.innerHTML).toBe("");
@@ -32,19 +36,19 @@ describe("TelegramCard", () => {
 
   it("offers connect when configured and unlinked", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null }));
-    render(<TelegramCard />);
+    render(<Card />);
     expect(await screen.findByRole("button")).toBeTruthy();
   });
 
   it("says to press Connect first when unlinked", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null }));
-    render(<TelegramCard />);
+    render(<Card />);
     expect(await screen.findByText("Telegram.connect_note")).toBeTruthy();
   });
 
   it.each(["service_key", "table", "bot_token"])("shows the %s problem and no Connect button", async (problem) => {
     vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null, problem }));
-    render(<TelegramCard />);
+    render(<Card />);
     expect(await screen.findByText(`Telegram.problem_${problem}`)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });

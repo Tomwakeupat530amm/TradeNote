@@ -22,13 +22,9 @@ async function call(path: string, method: "GET" | "POST", body?: Record<string, 
   return res.ok ? res.json() : null;
 }
 
-export default function TelegramCard() {
-  const t = useTranslations("Telegram");
-  const locale = useLocale();
-  const { accounts, activeAccountId } = useAccountStore();
+/** One status read, shared by the Settings tab list and the card. `null`: not configured or not read yet. */
+export function useTelegramStatus() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [waiting, setWaiting] = useState(false);
 
   const refresh = useCallback(() => {
     call("connect", "GET").then(setStatus).catch(() => setStatus(null));
@@ -40,6 +36,16 @@ export default function TelegramCard() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
+
+  return { status, setStatus };
+}
+
+export default function TelegramCard({ telegram: { status, setStatus } }: { telegram: ReturnType<typeof useTelegramStatus> }) {
+  const t = useTranslations("Telegram");
+  const locale = useLocale();
+  const { accounts, activeAccountId } = useAccountStore();
+  const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
 
   if (!status) return null;
 
@@ -81,7 +87,7 @@ export default function TelegramCard() {
   const target = usable.find((a) => a.id === status.accountId) ?? [...usable].sort((a, b) => a.name.localeCompare(b.name))[0];
 
   return (
-    <section data-testid="telegram-card" className="bg-gray-900 rounded-2xl border border-gray-800 p-6 sm:p-8 space-y-4 mt-6">
+    <section data-testid="telegram-card" className="bg-gray-900 rounded-2xl border border-gray-800 p-6 sm:p-8 space-y-4">
       <div>
         <h3 className="text-lg font-semibold text-white">{t("title")}</h3>
         <p className="text-sm text-gray-400 mt-1">{t("desc")}</p>

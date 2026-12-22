@@ -1,12 +1,14 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
+import { Link } from "@/i18n/routing";
+import { useSearchParams } from "next/navigation";
 import { useAccountStore, Account } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { supabase } from "@/lib/supabase";
-import { Save, ShieldAlert, Tag, Settings, Trash, Plus, EyeOff, Lock, User, Upload, Key, Mail, Download } from "lucide-react";
+import { Save, ShieldAlert, Tag, Settings, Trash, Plus, EyeOff, Lock, User, Upload, Key, Mail, Download, MessageCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import { HardStopError } from "@/lib/hardStop";
 import { isReservedTagName } from "@/lib/psychology";
@@ -14,7 +16,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useTranslations } from "next-intl";
 import OrphanCleanupCard from "@/components/OrphanCleanupCard";
-import TelegramCard from "@/components/TelegramCard";
+import TelegramCard, { useTelegramStatus } from "@/components/TelegramCard";
 import TimezoneSuggestionBanner from "@/components/TimezoneSuggestionBanner";
 import {
   buildFullBackupPayload,
@@ -39,11 +41,15 @@ const TIMEZONE_OPTIONS = [
   { value: "Australia/Sydney", key: "tz_sydney" },
 ] as const;
 
+const TABS = ["profile", "risk", "preferences", "app", "telegram"] as const;
+type Tab = (typeof TABS)[number];
+const HINT_KEY = "tradenote:telegram-hint-dismissed";
+
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export default function SettingsPage() {
+function SettingsContent() {
   const t = useTranslations("Settings");
   const tHardStop = useTranslations("HardStop");
   const tPsych = useTranslations("Psych");
@@ -53,7 +59,28 @@ export default function SettingsPage() {
   
   const activeAccount = accounts.find(a => a.id === activeAccountId);
   
-  const [activeTab, setActiveTab] = useState<"profile" | "risk" | "preferences" | "app">("profile");
+  const urlParam = useSearchParams()?.get("tab");
+  const urlTab: Tab = TABS.find((tab) => tab === urlParam) ?? "profile";
+  const [prevUrlTab, setPrevUrlTab] = useState<Tab>(urlTab);
+  const [selectedTab, setActiveTab] = useState<Tab>(urlTab);
+  if (urlTab !== prevUrlTab) {
+    setPrevUrlTab(urlTab);
+    setActiveTab(urlTab);
+  }
+
+  const tTelegram = useTranslations("Telegram");
+  const telegram = useTelegramStatus();
+  // No Telegram tab until the server says the bot is configured.
+  const activeTab: Tab = selectedTab === "telegram" && !telegram.status ? "profile" : selectedTab;
+  const [hintDismissed, setHintDismissed] = useState(false);
+  // `status` is null during prerender, so localStorage is only read in the browser.
+  const showHint =
+    !!telegram.status && !telegram.status.linked && !telegram.status.problem &&
+    activeTab !== "telegram" && !hintDismissed && !localStorage.getItem(HINT_KEY);
+  const dismissHint = () => {
+    localStorage.setItem(HINT_KEY, "1");
+    setHintDismissed(true);
+  };
 
   // --- Risk Form State ---
   const [dailyLossAlertThreshold, setDailyLossAlertThreshold] = useState<number>(80);
@@ -333,6 +360,17 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      {showHint && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-800 bg-gray-900 px-4 py-2 text-sm">
+          <Link href="/settings?tab=telegram" onClick={() => setActiveTab("telegram")} className="text-green-400 hover:underline">
+            {t("telegram_hint")}
+          </Link>
+          <button type="button" onClick={dismissHint} aria-label={t("telegram_hint_dismiss")} className="p-1 text-gray-500 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         
         {/* Sidebar Nav */}
@@ -377,6 +415,18 @@ export default function SettingsPage() {
             <Settings className="w-5 h-5" />
             {t("app")}
           </button>
+          {telegram.status && (
+            <button 
+              onClick={() => setActiveTab("telegram")}
+              className={cn("w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors border",
+                activeTab === "telegram" 
+                  ? "bg-green-500/10 text-green-400 border-green-500/20" 
+                  : "text-gray-400 border-transparent hover:bg-white/5 hover:text-white"
+              )}>
+              <MessageCircle className="w-5 h-5" />
+              {tTelegram("title")}
+            </button>
+          )}
         </div>
 
         {/* Content Area */}
@@ -771,36 +821,48 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* v2.2.0: 1-click full JSON backup (all accounts, payouts, trades, preferences) */}
-          <section
-            data-testid="full-backup-card"
-            className="bg-gray-900 rounded-2xl border border-gray-800 p-6 sm:p-8 space-y-4 mt-6"
-          >
-            <div>
-              <h3 className="text-lg font-semibold text-white">{t("backup_title")}</h3>
-              <p className="text-sm text-gray-400 mt-1">{t("backup_desc")}</p>
-            </div>
-            <div>
-              <button
-                type="button"
-                data-testid="export-full-backup-btn"
-                onClick={handleExportFullBackup}
-                disabled={isExportingBackup || !user?.id}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+          {activeTab === "telegram" ? (
+            <TelegramCard telegram={telegram} />
+          ) : (
+            <>
+              {/* v2.2.0: 1-click full JSON backup (all accounts, payouts, trades, preferences) */}
+              <section
+                data-testid="full-backup-card"
+                className="bg-gray-900 rounded-2xl border border-gray-800 p-6 sm:p-8 space-y-4 mt-6"
               >
-                <Download className="w-4 h-4" />
-                {isExportingBackup ? t("backup_exporting") : t("backup_export_btn")}
-              </button>
-            </div>
-          </section>
+                <div>
+                  <h3 className="text-lg font-semibold text-white">{t("backup_title")}</h3>
+                  <p className="text-sm text-gray-400 mt-1">{t("backup_desc")}</p>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    data-testid="export-full-backup-btn"
+                    onClick={handleExportFullBackup}
+                    disabled={isExportingBackup || !user?.id}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    {isExportingBackup ? t("backup_exporting") : t("backup_export_btn")}
+                  </button>
+                </div>
+              </section>
 
-          <TelegramCard />
-
-          {/* P6: orphan screenshot cleanup (dry-run scan; delete only after an irreversible-action confirm) */}
-          <OrphanCleanupCard />
+              {/* P6: orphan screenshot cleanup (dry-run scan; delete only after an irreversible-action confirm) */}
+              <OrphanCleanupCard />
+            </>
+          )}
 
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsContent />
+    </Suspense>
   );
 }

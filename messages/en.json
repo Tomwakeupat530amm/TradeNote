@@ -47,6 +47,8 @@
     "risk": "Risk Alerts",
     "tags": "Trading Tags",
     "app": "App Preferences",
+    "telegram_hint": "Log trades and get alerts on Telegram",
+    "telegram_hint_dismiss": "Dismiss",
     "profile_info": "Profile Information",
     "profile_desc": "Update your display name, avatar, and trading preferences.",
     "avatar_uploading": "Uploading...",
