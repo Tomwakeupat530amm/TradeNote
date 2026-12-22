@@ -112,7 +112,7 @@
       }
     },
     {
-      "name": "hardstop-add-bypass: at-100 add blocked",
+      "name": "hardstop-add-bypass: at-100 add allowed",
       "account": {
         "id": "acc-A",
         "initial_balance": 50000,
@@ -150,12 +150,11 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
-      "name": "hardstop-add-bypass: winning trade blocked when locked",
+      "name": "hardstop-add-bypass: winning trade allowed when locked",
       "account": {
         "id": "acc-A",
         "initial_balance": 50000,
@@ -193,12 +192,11 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
-      "name": "hardstop-add-bypass: add without date uses now",
+      "name": "hardstop-add-bypass: add without date allowed when locked",
       "account": {
         "id": "acc-A",
         "initial_balance": 50000,
@@ -235,8 +233,7 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -319,8 +316,7 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2013,8 +2009,7 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2220,8 +2215,7 @@
         "limit": 1000,
         "isFallback": true,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2304,8 +2298,7 @@
         "limit": 1000,
         "isFallback": false,
         "lockedUntilDayKey": "2026-03-11",
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2356,7 +2349,7 @@
       }
     },
     {
-      "name": "P5 EU DST 2026-03-29 Berlin: 00:30 CET loss counts for the new day, add blocked",
+      "name": "P5 EU DST 2026-03-29 Berlin: 00:30 CET loss counts for the new day, add allowed",
       "account": {
         "id": "acc-A",
         "initial_balance": 50000,
@@ -2389,8 +2382,7 @@
         "dayKey": "2026-03-29",
         "lossToday": 1000,
         "limit": 1000,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2462,8 +2454,7 @@
         "dayKey": "2026-03-08",
         "lossToday": 1000,
         "limit": 1000,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2501,8 +2492,7 @@
         "dayKey": "2026-10-31",
         "lossToday": 1000,
         "limit": 1000,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -2762,8 +2752,7 @@
         "dayKey": "2026-03-10",
         "lossToday": 301,
         "limit": 300.00300000000004,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -3045,8 +3034,7 @@
         "dayKey": "2026-03-10",
         "lossToday": 1000,
         "limit": 1000,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
     {
@@ -3196,6 +3184,171 @@
         "status": "warn",
         "dayKey": "2026-03-10",
         "lossToday": 300.003
+      }
+    },
+    {
+      "name": "log-after-limit: insert allowed when locked",
+      "account": {
+        "id": "acc-A",
+        "initial_balance": 50000,
+        "rules": {
+          "trailingMaxDrawdown": 2000,
+          "enableHardStop": true,
+          "maxDailyLoss": 1000,
+          "maxDailyLossType": "$"
+        }
+      },
+      "trades": [
+        {
+          "id": "t1",
+          "account_id": "acc-A",
+          "pnl": -1000,
+          "date": "2026-03-10T10:00:00Z"
+        }
+      ],
+      "now": "2026-03-10T15:00:00Z",
+      "tz": "UTC",
+      "op": "add",
+      "after": {
+        "accountId": "acc-A",
+        "pnl": -300,
+        "date": "2026-03-10T14:00:00Z"
+      },
+      "expected": {
+        "configured": true,
+        "state": "breach",
+        "enforced": true,
+        "locked": true,
+        "status": "locked",
+        "dayKey": "2026-03-10",
+        "lossToday": 1000,
+        "limit": 1000,
+        "isFallback": false,
+        "lockedUntilDayKey": "2026-03-11",
+        "allowed": true
+      }
+    },
+    {
+      "name": "sticky: limit reached, later win lifts net above it, still locked",
+      "account": {
+        "id": "acc-A",
+        "initial_balance": 50000,
+        "rules": {
+          "trailingMaxDrawdown": 2000,
+          "enableHardStop": true,
+          "maxDailyLoss": 1000,
+          "maxDailyLossType": "$"
+        }
+      },
+      "trades": [
+        {
+          "id": "t1",
+          "account_id": "acc-A",
+          "pnl": -1000,
+          "date": "2026-03-10T10:00:00Z"
+        },
+        {
+          "id": "t2",
+          "account_id": "acc-A",
+          "pnl": 600,
+          "date": "2026-03-10T11:00:00Z"
+        }
+      ],
+      "now": "2026-03-10T15:00:00Z",
+      "tz": "UTC",
+      "expected": {
+        "configured": true,
+        "state": "breach",
+        "enforced": true,
+        "locked": true,
+        "status": "locked",
+        "dayKey": "2026-03-10",
+        "lossToday": 400,
+        "limit": 1000,
+        "isFallback": false,
+        "lockedUntilDayKey": "2026-03-11"
+      }
+    },
+    {
+      "name": "sticky: win first then loss never reaches the limit: not locked",
+      "account": {
+        "id": "acc-A",
+        "initial_balance": 50000,
+        "rules": {
+          "trailingMaxDrawdown": 2000,
+          "enableHardStop": true,
+          "maxDailyLoss": 1000,
+          "maxDailyLossType": "$"
+        }
+      },
+      "trades": [
+        {
+          "id": "t1",
+          "account_id": "acc-A",
+          "pnl": 600,
+          "date": "2026-03-10T10:00:00Z"
+        },
+        {
+          "id": "t2",
+          "account_id": "acc-A",
+          "pnl": -1000,
+          "date": "2026-03-10T11:00:00Z"
+        }
+      ],
+      "now": "2026-03-10T15:00:00Z",
+      "tz": "UTC",
+      "expected": {
+        "configured": true,
+        "state": "ok",
+        "enforced": true,
+        "locked": false,
+        "status": "ok",
+        "dayKey": "2026-03-10",
+        "lossToday": 400,
+        "limit": 1000,
+        "isFallback": false,
+        "lockedUntilDayKey": null
+      }
+    },
+    {
+      "name": "sticky: two trades on one timestamp are summed before comparing",
+      "account": {
+        "id": "acc-A",
+        "initial_balance": 50000,
+        "rules": {
+          "trailingMaxDrawdown": 2000,
+          "enableHardStop": true,
+          "maxDailyLoss": 1000,
+          "maxDailyLossType": "$"
+        }
+      },
+      "trades": [
+        {
+          "id": "t1",
+          "account_id": "acc-A",
+          "pnl": -1000,
+          "date": "2026-03-10T10:00:00Z"
+        },
+        {
+          "id": "t2",
+          "account_id": "acc-A",
+          "pnl": 600,
+          "date": "2026-03-10T10:00:00Z"
+        }
+      ],
+      "now": "2026-03-10T15:00:00Z",
+      "tz": "UTC",
+      "expected": {
+        "configured": true,
+        "state": "ok",
+        "enforced": true,
+        "locked": false,
+        "status": "ok",
+        "dayKey": "2026-03-10",
+        "lossToday": 400,
+        "limit": 1000,
+        "isFallback": false,
+        "lockedUntilDayKey": null
       }
     }
   ]

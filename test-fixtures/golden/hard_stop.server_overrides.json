@@ -8,19 +8,7 @@
     "at-80: warn, add allowed": {
       "group": "run"
     },
-    "hardstop-add-bypass: at-100 add blocked": {
-      "group": "run"
-    },
-    "hardstop-add-bypass: winning trade blocked when locked": {
-      "group": "run"
-    },
-    "hardstop-add-bypass: add without date uses now": {
-      "group": "run"
-    },
     "add for a past trading day allowed while today locked": {
-      "group": "run"
-    },
-    "over-100: loss beyond limit locked": {
       "group": "run"
     },
     "hardstop-edit-bypass: edit pnl of losing trade blocked": {
@@ -119,9 +107,6 @@
     "UTC+7 00:30: yesterday 23:59 local loss does not count": {
       "group": "run"
     },
-    "UTC+7 00:30: 00:10 local loss counts for the new local day": {
-      "group": "run"
-    },
     "reset 17:00 ET: loss after 17:00 ET yesterday locks before today's reset": {
       "group": "run"
     },
@@ -139,34 +124,18 @@
         "dayKey": "2026-03-10",
         "lossToday": 1000,
         "limit": 1000,
-        "allowed": false,
-        "code": "HARD_STOP"
+        "allowed": true
       }
     },
-    "isFallback (client-only): loaded but tz missing -> fallback zone, may lock": {
-      "group": "run"
-    },
     "isFallback (client-only): loaded but tz invalid -> fallback zone": {
-      "group": "run"
-    },
-    "non-active target account: only the target account's trades count": {
       "group": "run"
     },
     "non-active target account not locked although the active one is": {
       "group": "run"
     },
-    "P5 EU DST 2026-03-29 Berlin: 00:30 CET loss counts for the new day, add blocked": {
-      "group": "run"
-    },
     "P5 EU DST 2026-10-25 Berlin: 23:30 CEST (Oct 24, before the 03:00 switch) previous-day loss does not count": {
       "group": "run",
       "note": "trade at 2026-10-24T21:30Z = 23:30 CEST; this case does not cross the DST switch itself (03:00 CEST -> 02:00 CET on Oct 25)"
-    },
-    "P5 US DST 2026-03-08 New York 00:30 EST: locked": {
-      "group": "run"
-    },
-    "P5 US DST 2026-11-01 reset 17:00 ET: 16:59:59.999 is still the old (locked) day": {
-      "group": "run"
     },
     "P5 US DST 2026-11-01 reset 17:00 ET: 17:00:00.000 is the new day, unlocks": {
       "group": "run"
@@ -187,9 +156,6 @@
       "group": "run"
     },
     "P5 resetTime with spaces is trimmed": {
-      "group": "run"
-    },
-    "P5 percent decimal limit (3% of 10000.10) above the limit: locked": {
       "group": "run"
     },
     "P5 percent decimal limit (3% of 10000.10) below the limit: warn": {
@@ -213,9 +179,6 @@
     "P5 future-dated insert allowed while today locked": {
       "group": "run"
     },
-    "P5 batch: several trades of the same day add up, other account ignored": {
-      "group": "run"
-    },
     "P5 batch below limit: other account loss does not lock this account": {
       "group": "run"
     },
@@ -234,6 +197,54 @@
         "lossToday": 300.003,
         "limit": 300.003
       }
+    },
+    "hardstop-add-bypass: at-100 add allowed": {
+      "group": "run"
+    },
+    "hardstop-add-bypass: winning trade allowed when locked": {
+      "group": "run"
+    },
+    "hardstop-add-bypass: add without date allowed when locked": {
+      "group": "run"
+    },
+    "over-100: loss beyond limit locked": {
+      "group": "run"
+    },
+    "UTC+7 00:30: 00:10 local loss counts for the new local day": {
+      "group": "run"
+    },
+    "isFallback (client-only): loaded but tz missing -> fallback zone, may lock": {
+      "group": "run"
+    },
+    "non-active target account: only the target account's trades count": {
+      "group": "run"
+    },
+    "P5 EU DST 2026-03-29 Berlin: 00:30 CET loss counts for the new day, add allowed": {
+      "group": "run"
+    },
+    "P5 US DST 2026-03-08 New York 00:30 EST: locked": {
+      "group": "run"
+    },
+    "P5 US DST 2026-11-01 reset 17:00 ET: 16:59:59.999 is still the old (locked) day": {
+      "group": "run"
+    },
+    "P5 percent decimal limit (3% of 10000.10) above the limit: locked": {
+      "group": "run"
+    },
+    "P5 batch: several trades of the same day add up, other account ignored": {
+      "group": "run"
+    },
+    "log-after-limit: insert allowed when locked": {
+      "group": "run"
+    },
+    "sticky: limit reached, later win lifts net above it, still locked": {
+      "group": "run"
+    },
+    "sticky: win first then loss never reaches the limit: not locked": {
+      "group": "run"
+    },
+    "sticky: two trades on one timestamp are summed before comparing": {
+      "group": "run"
     }
   }
 }

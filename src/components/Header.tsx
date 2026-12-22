@@ -20,7 +20,6 @@ import { shouldOpenQuickLog } from "@/lib/hotkeys";
 
 export function Header() {
   const t = useTranslations('Header');
-  const tHardStop = useTranslations('HardStop');
   const hardStop = useHardStop();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const { user } = useAuthStore();
@@ -83,9 +82,8 @@ export function Header() {
             whileTap={{ scale: 0.95 }}
             type="button"
             onClick={() => setIsQuickLogOpen(true)}
-            disabled={hardStop.locked}
-            title={hardStop.locked ? tHardStop('lockedSubmit') : t('tooltip_quick_log')}
-            className="relative flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/15 hover:bg-emerald-500/25 rounded-xl transition-all border border-emerald-500/30 shadow-sm shadow-emerald-500/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title={t('tooltip_quick_log')}
+            className="relative flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/15 hover:bg-emerald-500/25 rounded-xl transition-all border border-emerald-500/30 shadow-sm shadow-emerald-500/10 cursor-pointer"
           >
             <PlusCircle className="h-4 w-4 text-emerald-400" />
             <span className="hidden sm:inline">{t('quick_log_btn')}</span>

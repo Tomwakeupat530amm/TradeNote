@@ -4,7 +4,7 @@
  * - hardstop-banner-no-close     (P4-AC4a)
  * - useHardStop-hook             (new trade + new trading day)
  * - hardstop-form-lock           (Drawer edit on a locked day, P4-AC1/AC2)
- * - drawer-hardstop-lock         (Drawer on a locked day: banner, save disabled)
+ * - drawer-hardstop-lock         (Drawer on a locked day: banner, note, save enabled)
  * - no-default-psychology        (QuickLog / Drawer start UNRATED, P4-AC5)
  * - trade-form-save-failure-component-test (QuickLog / Drawer keep values, P4-AC8)
  */
@@ -254,12 +254,13 @@ async function renderDrawer() {
 const drawerSave = () => document.querySelector('button[form="drawer-trade-form"]') as HTMLButtonElement;
 
 describe("drawer-hardstop-lock", () => {
-  it("Drawer on a locked day shows the banner and disables save", async () => {
+  it("Drawer on a locked day shows the banner and note, save stays enabled", async () => {
     const s = await stores();
     s.useTradeStore.setState({ trades: lockedTrades() });
     await renderDrawer();
     expect(screen.getByTestId("hard-stop-banner").querySelectorAll("button").length).toBe(0);
-    expect(drawerSave()).toBeDisabled();
+    expect(screen.getByTestId("after-limit-note")).toBeInTheDocument();
+    expect(drawerSave()).toBeEnabled();
   });
 });
 
@@ -291,14 +292,15 @@ describe("no-default-psychology", () => {
     expect(screen.getByDisplayValue("Psych.chooseMistake")).toBeInTheDocument();
   });
 
-  it("QuickLog save buttons are disabled and the banner shown on a locked day", async () => {
+  it("QuickLog on a locked day shows banner and note, save buttons stay enabled", async () => {
     const s = await stores();
     s.useTradeStore.setState({ trades: lockedTrades() });
     const { QuickLogTradeModal } = await import("@/components/QuickLogTradeModal");
     const { container } = render(<QuickLogTradeModal isOpen onClose={vi.fn()} />);
     expect(screen.getByTestId("hard-stop-banner")).toBeInTheDocument();
-    expect(container.querySelector('button[type="submit"]')).toBeDisabled();
-    expect(screen.getByTestId("quicklog-save-and-continue")).toBeDisabled();
+    expect(container.querySelector('button[type="submit"]')).toBeEnabled();
+    expect(screen.getByTestId("quicklog-save-and-continue")).toBeEnabled();
+    expect(screen.getByTestId("after-limit-note")).toBeInTheDocument();
   });
 });
 

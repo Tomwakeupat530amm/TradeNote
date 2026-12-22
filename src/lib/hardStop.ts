@@ -2,7 +2,9 @@
  * Hard Stop decision core (hardening P4, client convenience guard; P5 server triggers are the
  * real enforcement). Pure: no store / Supabase value imports (import-type-enforcement).
  *
- * D-1  lossToday = max(0, -net PnL of the account's trading day).
+ * D-1  lossToday = max(0, -net PnL of the account's trading day). The breach itself is sticky:
+ *      worstLoss = lowest running total of the day (PnL summed per timestamp), so a later win never unlocks.
+ *      Inserts are always allowed (the journal records what was traded); update/delete stay blocked.
  * D-2  everything is evaluated for the TARGET account; callers pass its trades.
  * D-3  preferences not loaded -> fail OPEN (never locked); tz missing/invalid -> fallback zone + isFallback.
  * D-8  update diffs normalise both sides (asset trim+upper, date to the second, numbers, trimmed strings, arrays).
@@ -78,7 +80,7 @@ export class HardStopError extends Error {
   constructor(code: HardStopCode, details: { dayKey?: string | null; lossToday?: number | null; limit?: number | null } = {}) {
     super(
       code === "HARD_STOP"
-        ? "HARD_STOP: max daily loss reached for this trading day; trading is locked until the next trading day."
+        ? "HARD_STOP: max daily loss reached for this trading day; this change is blocked until the next trading day."
         : "HARD_STOP_CONFIG_LOCKED: Hard Stop settings cannot be loosened while today is locked.",
     );
     this.name = "HardStopError";
@@ -155,6 +157,22 @@ function nextDayKey(dayKey: string): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
+/** Deepest loss reached during the day. Same-timestamp trades are summed first (tie order never matters). */
+function worstLossOf(trades: readonly HardStopTrade[]): number {
+  const byTime = new Map<number, number>();
+  for (const t of trades) {
+    const at = Date.parse(t.date);
+    byTime.set(at, (byTime.get(at) ?? 0) + (Number(t.pnl) || 0));
+  }
+  let running = 0;
+  let lowest = 0;
+  for (const [, pnl] of [...byTime].sort((a, b) => a[0] - b[0])) {
+    running += pnl;
+    lowest = Math.min(lowest, running);
+  }
+  return Math.max(0, -lowest);
+}
+
 /* ------------------------------------------------------------------------------------------------
  * evaluateHardStop
  * ---------------------------------------------------------------------------------------------- */
@@ -199,7 +217,7 @@ export function evaluateHardStop(input: EvaluateHardStopInput): HardStopEvaluati
 
   let state: HardStopState = "ok";
   if (configured) {
-    if (pct >= 100) state = "breach";
+    if ((worstLossOf(todayTrades) / (limit as number)) * 100 >= 100) state = "breach";
     else if (pct >= alertThreshold(rules)) state = "warn";
   }
   // D-3/E-5: preferences not loaded -> never lock (fail OPEN).
@@ -268,7 +286,7 @@ export function getFieldLockState(status: HardStopStatus): {
   const editable: Record<string, boolean> = {};
   for (const f of TRADE_FORM_FIELDS) editable[f] = isFieldEditable(f, status);
   const locked = status === "locked";
-  return { locked, canAdd: !locked, canDelete: !locked, editable };
+  return { locked, canAdd: true, canDelete: !locked, editable };
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -380,18 +398,12 @@ export function assertMutationAllowed(input: MutationInput): MutationDecision {
   const evaluation = evaluateHardStop({ ...input, account });
   const allow: MutationDecision = { allowed: true, evaluation };
   const block: MutationDecision = { allowed: false, code: "HARD_STOP", evaluation };
-  if (!evaluation.locked) return allow;
+  if (input.op === "add" || !evaluation.locked) return allow;
 
   const day = resolveDay({ ...input, account });
   const keyOf = (date: unknown): string | null =>
     typeof date === "string" && isParseable(date) ? tradingDayKey(date, day.zone, day.override) : null;
   const nowKey = evaluation.dayKey;
-
-  if (input.op === "add") {
-    const date = input.after?.date;
-    const key = date === undefined || date === null || date === "" ? nowKey : keyOf(date) ?? nowKey;
-    return key === nowKey ? block : allow;
-  }
 
   const beforeKey = keyOf(input.before?.date);
   if (input.op === "delete") {

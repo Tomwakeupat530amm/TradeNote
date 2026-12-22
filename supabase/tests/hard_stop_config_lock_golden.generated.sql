@@ -3,7 +3,7 @@
 -- source: test-fixtures/golden/hard_stop_config_lock.golden.json
 -- source-sha256: f34916d2bc6c3633156a2b7e24ca08492244d80dd41b644c17f39f9c82ae98b7
 -- cases: 29
--- Needs patches 050 (+ 052, 053 for hard_stop files). No transaction statements: run inside BEGIN ... ROLLBACK.
+-- Needs patches 050 (+ 052, 053, 115 for hard_stop files). No transaction statements: run inside BEGIN ... ROLLBACK.
 DO $golden$
 DECLARE
   v_res  jsonb;

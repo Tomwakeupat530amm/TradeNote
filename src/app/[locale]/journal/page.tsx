@@ -503,9 +503,7 @@ function JournalContent() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={handleOpenAdd}
-            disabled={hardStop.locked}
-            title={hardStop.locked ? tHardStop('lockedSubmit') : undefined}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-green-600/20 border border-green-500/50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-green-400 shadow-[0_0_15px_rgba(22,163,74,0.2)] hover:bg-green-600 hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-green-600/20 border border-green-500/50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-green-400 shadow-[0_0_15px_rgba(22,163,74,0.2)] hover:bg-green-600 hover:text-white transition-all cursor-pointer"
           >
             <PlusCircle className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t('log_new_trade')}</span>

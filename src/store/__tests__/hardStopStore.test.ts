@@ -125,19 +125,12 @@ afterEach(() => {
 });
 
 describe("hardstop-store-add-bypass", () => {
-  it("addTrade on a locked day throws HardStopError HARD_STOP before any upload/insert", async () => {
+  it("addTrade on a locked day inserts (the journal records trades after the limit)", async () => {
     const s = await loadStores();
-    const err = await rejection(s.useTradeStore.getState().addTrade({ ...NEW_TRADE, screenshotFile: "data:image/png;base64,AAAA" }));
-    expect(err).toBeInstanceOf(s.HardStopError);
-    expect(err).toBeInstanceOf(s.hardStop.HardStopError); // re-export is the same class (E-3)
-    expect((err as InstanceType<typeof s.HardStopError>).code).toBe("HARD_STOP");
-    expect((err as InstanceType<typeof s.HardStopError>).dayKey).toBe("2026-03-10");
-    expect((err as InstanceType<typeof s.HardStopError>).lossToday).toBe(1000);
-    expect((err as InstanceType<typeof s.HardStopError>).limit).toBe(1000);
-    expect(String((err as Error).message)).not.toContain("TILT_GUARD_ACTIVE");
-    expect(s.db.fromCalls).toEqual([]);
-    expect(s.db.insertCalls).toHaveLength(0);
-    expect(s.useTradeStore.getState().trades).toHaveLength(1);
+    s.db.insertResult = { data: insertedRow(), error: null };
+    await s.useTradeStore.getState().addTrade(NEW_TRADE);
+    expect(s.db.insertCalls).toHaveLength(1);
+    expect(s.useTradeStore.getState().trades).toHaveLength(2);
   });
 
   it("addTrade below the limit inserts", async () => {
@@ -151,12 +144,11 @@ describe("hardstop-store-add-bypass", () => {
     // 2026-03-09T17:30Z = 00:30 on 03-10 in UTC+7; the loss at 23:59 local (03-09) does not count.
     vi.setSystemTime(new Date("2026-03-09T17:30:00Z"));
     const s = await loadStores({ tz: "Asia/Ho_Chi_Minh", trades: [trade({ date: "2026-03-09T16:59:00.000Z" })] });
-    s.db.insertResult = { data: insertedRow({ date: "2026-03-09T17:30:00Z" }), error: null };
-    await s.useTradeStore.getState().addTrade(NEW_TRADE);
-    expect(s.db.insertCalls).toHaveLength(1);
+    await s.useTradeStore.getState().updateTrade("t-loss", { pnl: -10 });
+    expect(s.db.updateCalls).toHaveLength(1);
     // ...but a loss at 00:10 local on 03-10 does.
     const s2 = await loadStores({ tz: "Asia/Ho_Chi_Minh", trades: [trade({ date: "2026-03-09T17:10:00.000Z" })] });
-    expect(await rejection(s2.useTradeStore.getState().addTrade(NEW_TRADE))).toBeInstanceOf(s2.HardStopError);
+    expect(await rejection(s2.useTradeStore.getState().updateTrade("t-loss", { pnl: -10 }))).toBeInstanceOf(s2.HardStopError);
   });
 
   it("Hard Stop disabled -> add allowed", async () => {
@@ -219,11 +211,12 @@ describe("hardstop-store-delete-bypass", () => {
 });
 
 describe("non-active-account-target", () => {
-  it("addTrade to a non-active account is judged on THAT account's trades (one bounded read-only select)", async () => {
+  it("updateTrade on a non-active account is judged on THAT account's trades (one bounded read-only select)", async () => {
     // Active account A is fine (+500); target B lost its limit today (only visible via the fetch).
-    const s = await loadStores({ trades: [trade({ pnl: 500, result: "Win" })] });
+    const b = trade({ id: "tb", accountId: "acc-B", pnl: -100 });
+    const s = await loadStores({ trades: [trade({ pnl: 500, result: "Win" }), b] });
     s.db.windowRows = [{ id: "tb", account_id: "acc-B", pnl: -1000, date: "2026-03-10T09:00:00Z" }];
-    const err = await rejection(s.useTradeStore.getState().addTrade({ ...NEW_TRADE, accountId: "acc-B" }));
+    const err = await rejection(s.useTradeStore.getState().updateTrade("tb", { pnl: -10 }));
     expect((err as InstanceType<typeof s.HardStopError>).code).toBe("HARD_STOP");
     expect(s.db.windowCalls).toHaveLength(1);
     const w = s.db.windowCalls[0];
@@ -232,7 +225,7 @@ describe("non-active-account-target", () => {
     expect(w.limit).toBeGreaterThan(0);
     expect(typeof w.gte).toBe("string");
     expect(typeof w.lte).toBe("string");
-    expect(s.db.insertCalls).toHaveLength(0);
+    expect(s.db.updateCalls).toHaveLength(0);
   });
 
   it("the active account's lock does not block a non-active target", async () => {
@@ -244,22 +237,20 @@ describe("non-active-account-target", () => {
   });
 
   it("fetch error -> fail OPEN with console.warn", async () => {
-    const s = await loadStores({ trades: [] });
+    const s = await loadStores({ trades: [trade({ id: "tb", accountId: "acc-B", pnl: -100 })] });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     s.db.windowError = { code: "500", message: "boom" };
-    s.db.insertResult = { data: insertedRow({ account_id: "acc-B" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, accountId: "acc-B" });
-    expect(s.db.insertCalls).toHaveLength(1);
+    await s.useTradeStore.getState().updateTrade("tb", { pnl: -10 });
+    expect(s.db.updateCalls).toHaveLength(1);
     expect(warn).toHaveBeenCalled();
   });
 
   it("fetch throws -> fail OPEN with console.warn", async () => {
-    const s = await loadStores({ trades: [] });
+    const s = await loadStores({ trades: [trade({ id: "tb", accountId: "acc-B", pnl: -100 })] });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     s.db.windowThrows = true;
-    s.db.insertResult = { data: insertedRow({ account_id: "acc-B" }), error: null };
-    await s.useTradeStore.getState().addTrade({ ...NEW_TRADE, accountId: "acc-B" });
-    expect(s.db.insertCalls).toHaveLength(1);
+    await s.useTradeStore.getState().updateTrade("tb", { pnl: -10 });
+    expect(s.db.updateCalls).toHaveLength(1);
     expect(warn).toHaveBeenCalled();
   });
 

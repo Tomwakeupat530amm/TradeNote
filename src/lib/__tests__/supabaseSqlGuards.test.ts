@@ -86,12 +86,13 @@ it("39j: gen_sql_golden --check is green; generated SQL carries hash + n and RAI
 
 it("39q: schema.snapshot.sql P5 blocks equal the patch bodies verbatim (header comments + schema_migrations row excluded)", () => {
   const snap = s39Read('supabase/schema.snapshot.sql');
-  const marks = S39_PATCHES.map((p) => snap.indexOf(`-- ---- patch ${p.slice(0, 3)}:`));
-  marks.forEach((m, i) => assert.ok(m > 0, `${S39_PATCHES[i]} marker`));
+  const patches = [...S39_PATCHES, "115_hard_stop_allow_insert"];
+  const marks = patches.map((p) => snap.indexOf(`-- ---- patch ${p.slice(0, 3)}:`));
+  marks.forEach((m, i) => assert.ok(m > 0, `${patches[i]} marker`));
   const problems: string[] = [];
-  S39_PATCHES.forEach((p, i) => {
-    const seg = snap.slice(snap.indexOf('\n', marks[i]) + 1, i < 3 ? marks[i + 1] : snap.length).trimEnd();
-    const lines = s39Up[p].split('\n');
+  patches.forEach((p, i) => {
+    const seg = snap.slice(snap.indexOf('\n', marks[i]) + 1, marks[i + 1] ?? snap.length).trimEnd();
+    const lines = (s39Up[p] ?? s39Read(`supabase/patches/${p}.sql`).replace(/\r\n/g, '\n')).split('\n');
     let k = 0;
     while (k < lines.length && (lines[k].startsWith('--') || lines[k].trim() === '')) k++;
     const rest = lines.slice(k).join('\n');

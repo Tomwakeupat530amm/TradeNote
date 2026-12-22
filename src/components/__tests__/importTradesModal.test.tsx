@@ -169,7 +169,7 @@ describe("ImportTradesModal", () => {
     expect(importSpy.mock.calls[0][1][0].riskAmount).toBe(100);
   });
 
-  it("shows Vest open fills warning and Hard Stop preview warning, and allows switching to Generic mapping", async () => {
+  it("shows Vest open fills warning, keeps locked-day rows importable, and allows switching to Generic mapping", async () => {
     const todayIso = new Date().toISOString();
     const pastIso = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -211,9 +211,7 @@ describe("ImportTradesModal", () => {
     });
 
     await waitFor(() => expect(screen.getByTestId("csv-vest-open-warning")).toBeInTheDocument());
-    expect(screen.getByTestId("csv-hardstop-warning")).toBeInTheDocument();
-    expect(screen.getByTestId("csv-stat-ready")).toHaveTextContent("1"); // past trade allowed
-    expect(screen.getByTestId("csv-stat-locked")).toHaveTextContent("1"); // today trade blocked
+    expect(screen.getByTestId("csv-stat-ready")).toHaveTextContent("2"); // past and locked-day trades
 
     // Switch adapter manually to Generic -> column mapping controls render
     fireEvent.change(screen.getByTestId("csv-adapter-select"), { target: { value: "generic" } });

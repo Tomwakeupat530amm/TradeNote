@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import type { Trade } from "@/store/useTradeStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
-import { useHardStop } from "@/hooks/useHardStop";
 import { useFormat } from "@/lib/useFormat";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import { isRatedForR, rMultiple } from "@/lib/risk";
@@ -19,21 +18,18 @@ const LazyQuickLogTradeModal = lazy(() =>
 );
 
 interface DashboardRecentTradesProps {
-  accountId: string;
   trades: Trade[];
   viewUnit: "USD" | "R";
 }
 
 const MAX_RECENT = 5;
 
-export function DashboardRecentTrades({ accountId, trades, viewUnit }: DashboardRecentTradesProps) {
+export function DashboardRecentTrades({ trades, viewUnit }: DashboardRecentTradesProps) {
   const locale = useLocale();
   const journalHref = `/${locale}/journal`;
   const t = useTranslations("Dashboard");
   const tJournal = useTranslations("Journal");
-  const tHardStop = useTranslations("HardStop");
   const tradingDay = useTradingDay();
-  const hardStop = useHardStop(accountId);
   const fmt = useFormat();
 
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
@@ -85,10 +81,8 @@ export function DashboardRecentTrades({ accountId, trades, viewUnit }: Dashboard
             <button
               type="button"
               onClick={() => setIsQuickLogOpen(true)}
-              disabled={hardStop.locked}
-              title={hardStop.locked ? tHardStop("lockedSubmit") : undefined}
               data-testid="empty-log-first-trade"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-colors cursor-pointer"
             >
               <PlusCircle className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               <span>{t("log_first_trade_cta")}</span>

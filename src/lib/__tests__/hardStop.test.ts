@@ -237,7 +237,7 @@ describe("field lock helpers", () => {
     const locked = getFieldLockState("locked");
     expect(locked.locked).toBe(true);
     expect(locked.canDelete).toBe(false);
-    expect(locked.canAdd).toBe(false);
+    expect(locked.canAdd).toBe(true);
     expect(locked.editable.pnl).toBe(false);
     expect(locked.editable.notes).toBe(true);
     expect(locked.editable.riskIsEstimated).toBe(true);

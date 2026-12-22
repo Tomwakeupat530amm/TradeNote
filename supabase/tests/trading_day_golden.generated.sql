@@ -3,7 +3,7 @@
 -- source: test-fixtures/golden/trading_day.golden.json
 -- source-sha256: e2a67434b37cb3f0c716b98b31aaaf69e26e62a1462e18807e5e1fab716306b6
 -- cases: 34
--- Needs patches 050 (+ 052, 053 for hard_stop files). No transaction statements: run inside BEGIN ... ROLLBACK.
+-- Needs patches 050 (+ 052, 053, 115 for hard_stop files). No transaction statements: run inside BEGIN ... ROLLBACK.
 DO $golden$
 DECLARE
   v_res  jsonb;

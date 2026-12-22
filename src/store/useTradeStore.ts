@@ -229,10 +229,10 @@ function hardStopPrefs() {
 }
 
 /**
- * Hard Stop guard (P4 client convenience guard, D-2/D-14): runs FIRST in add/update/delete.
+ * Hard Stop guard (P4 client convenience guard, D-2/D-14): runs FIRST in update/delete (inserts are never blocked).
  */
 async function guardHardStop(
-  op: 'add' | 'update' | 'delete',
+  op: 'update' | 'delete',
   accountId: string | undefined,
   before: Trade | undefined,
   after: Record<string, unknown> | undefined,
@@ -421,13 +421,6 @@ export const useTradeStore = create<TradeState>((set, get) => ({
     const user = useAuthStore.getState().user;
     if (!user) return;
 
-    // --- Hard Stop guard (FIRST, before any upload/insert) ---
-    await guardHardStop('add', trade.accountId, undefined, {
-      accountId: trade.accountId,
-      pnl: trade.pnl,
-      date: trade.date,
-    });
-
     let finalScreenshotPath: string | null = null;
 
     // Upload image to the private bucket with WebP compression (unique path, no upsert)
@@ -610,43 +603,9 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       deduped.push(item);
     }
 
-    // 3. Per-trade Hard Stop check (allows past-day trades even when today is locked).
+    // 3. Inserts are never blocked here; only a server without patch 115 can still reject one (HARD_STOP).
     let skippedLockedCount = 0;
-    const account = useAccountStore.getState().accounts.find((a) => a.id === accountId);
-    const hasHardStop = !!account && effectiveLimit(account.rules, account.initialBalance) !== null;
-    const hardStopTrades = hasHardStop ? await loadHardStopTrades([accountId]) : null;
-    const simTrades: HardStopTrade[] | null = hardStopTrades ? [...hardStopTrades] : null;
     const now = new Date();
-    const prefs = hardStopPrefs();
-
-    const allowedItems: NewTradeInput[] = [];
-    for (const item of deduped) {
-      if (account && simTrades !== null) {
-        const decision = assertMutationAllowed({
-          op: 'add',
-          accountId,
-          account,
-          after: { accountId, pnl: item.pnl, date: item.date },
-          trades: simTrades,
-          now,
-          ...prefs,
-        });
-        if (!decision.allowed) {
-          skippedLockedCount += 1;
-          continue;
-        }
-        simTrades.push({
-          accountId,
-          pnl: item.pnl,
-          date: item.date || now.toISOString(),
-        });
-      }
-      allowedItems.push(item);
-    }
-
-    if (allowedItems.length === 0) {
-      return { insertedCount: 0, skippedDuplicateCount, skippedLockedCount, errorCount: 0 };
-    }
 
     // 4. Chunked batch insert (uniform keys per chunk for PostgREST).
     let strip111 = false;
@@ -720,8 +679,8 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       return res;
     };
 
-    for (let i = 0; i < allowedItems.length; i += IMPORT_CHUNK_SIZE) {
-      const slice = allowedItems.slice(i, i + IMPORT_CHUNK_SIZE);
+    for (let i = 0; i < deduped.length; i += IMPORT_CHUNK_SIZE) {
+      const slice = deduped.slice(i, i + IMPORT_CHUNK_SIZE);
       const rows = buildChunkRows(slice);
       const { data, error } = await insertRowsWithFallback(rows);
 

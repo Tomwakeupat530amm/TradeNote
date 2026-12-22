@@ -248,7 +248,7 @@ describe("useTradeStore.importTrades", () => {
     });
   });
 
-  it("skips today's trades when Hard Stop is locked while still importing past-day trades", async () => {
+  it("imports today's trades too when Hard Stop is locked", async () => {
     const todayIso = new Date().toISOString();
     const pastIso = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -269,18 +269,18 @@ describe("useTradeStore.importTrades", () => {
     });
 
     const res = await useTradeStore.getState().importTrades("acc-1", [
-      makeInput({ externalId: "today-blocked", pnl: 50, date: todayIso }),
+      makeInput({ externalId: "today-after-limit", pnl: 50, date: todayIso }),
       makeInput({ externalId: "past-allowed", pnl: 200, date: pastIso }),
     ]);
 
     expect(res).toEqual({
-      insertedCount: 1,
+      insertedCount: 2,
       skippedDuplicateCount: 0,
-      skippedLockedCount: 1,
+      skippedLockedCount: 0,
       errorCount: 0,
     });
     expect(useTradeStore.getState().trades.some((t) => t.externalId === "past-allowed")).toBe(true);
-    expect(useTradeStore.getState().trades.some((t) => t.externalId === "today-blocked")).toBe(false);
+    expect(useTradeStore.getState().trades.some((t) => t.externalId === "today-after-limit")).toBe(true);
   });
 
   it("chunks large imports into batches of IMPORT_CHUNK_SIZE (200)", async () => {

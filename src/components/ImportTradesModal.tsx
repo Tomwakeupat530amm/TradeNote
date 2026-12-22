@@ -2,16 +2,14 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, Lock, Copy, X } from "lucide-react";
+import { Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal, Button } from "@/components/ui";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
-import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { useFormat } from "@/lib/useFormat";
 import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
-import { assertMutationAllowed, effectiveLimit, type HardStopTrade } from "@/lib/hardStop";
 import {
   CSV_ADAPTER_IDS,
   detectImportAccountMismatch,
@@ -57,7 +55,6 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, importTrades } = useTradeStore();
-  const { preferences, prefsLoaded } = usePreferenceStore();
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) ?? null,
@@ -157,24 +154,16 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     if (!parsed || !activeAccount) return null;
 
     const existingExternalIds = new Set<string>();
-    const accountTrades: HardStopTrade[] = [];
     for (const tr of trades) {
       if (tr.accountId !== activeAccount.id) continue;
-      accountTrades.push({ id: tr.id, accountId: tr.accountId, pnl: tr.pnl, date: tr.date });
       if (tr.externalId && tr.externalId.trim() !== "") {
         existingExternalIds.add(tr.externalId.trim());
       }
     }
 
     const seenInFile = new Set<string>();
-    const hasHardStop = effectiveLimit(activeAccount.rules, activeAccount.initialBalance) !== null;
-    const simTrades: HardStopTrade[] = [...accountTrades];
-    const now = new Date();
-    const tz = preferences?.timezone ?? null;
-
     let readyCount = 0;
     let duplicateCount = 0;
-    let lockedCount = 0;
     const rows: AnnotatedPreviewRow[] = [];
 
     for (const item of parsed.trades) {
@@ -186,35 +175,12 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       }
       if (ext) seenInFile.add(ext);
 
-      if (hasHardStop) {
-        const decision = assertMutationAllowed({
-          op: "add",
-          accountId: activeAccount.id,
-          account: activeAccount,
-          after: { accountId: activeAccount.id, pnl: item.pnl, date: item.date },
-          trades: simTrades,
-          now,
-          tz,
-          prefsLoaded,
-        });
-        if (!decision.allowed) {
-          lockedCount += 1;
-          rows.push({ trade: item, status: "locked" });
-          continue;
-        }
-        simTrades.push({
-          accountId: activeAccount.id,
-          pnl: item.pnl,
-          date: item.date || now.toISOString(),
-        });
-      }
-
       readyCount += 1;
       rows.push({ trade: item, status: "new" });
     }
 
-    return { rows, readyCount, duplicateCount, lockedCount };
-  }, [parsed, activeAccount, trades, preferences?.timezone, prefsLoaded]);
+    return { rows, readyCount, duplicateCount };
+  }, [parsed, activeAccount, trades]);
 
   const handleImport = async () => {
     if (!activeAccount || !parsed || parsed.trades.length === 0) return;
@@ -496,20 +462,10 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
               </div>
             )}
 
-            {preview && preview.lockedCount > 0 && (
-              <div
-                data-testid="csv-hardstop-warning"
-                className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
-              >
-                <Lock className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{t("hard_stop_preview_warning", { count: preview.lockedCount })}</span>
-              </div>
-            )}
-
             {/* Preview Counts & Totals */}
             {parsed && preview && (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
                     <div className="text-xs text-ink-muted">{t("stat_ready")}</div>
                     <div className="mt-0.5 text-base font-bold text-emerald-400" data-testid="csv-stat-ready">
@@ -520,12 +476,6 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                     <div className="text-xs text-ink-muted">{t("stat_duplicates")}</div>
                     <div className="mt-0.5 text-base font-bold text-amber-400" data-testid="csv-stat-duplicates">
                       {preview.duplicateCount}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
-                    <div className="text-xs text-ink-muted">{t("stat_locked")}</div>
-                    <div className="mt-0.5 text-base font-bold text-rose-400" data-testid="csv-stat-locked">
-                      {preview.lockedCount}
                     </div>
                   </div>
                   <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
@@ -624,12 +574,6 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                                     <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-400">
                                       <Copy className="h-3 w-3" aria-hidden="true" />
                                       {t("status_duplicate")}
-                                    </span>
-                                  )}
-                                  {row.status === "locked" && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-rose-400">
-                                      <Lock className="h-3 w-3" aria-hidden="true" />
-                                      {t("status_locked")}
                                     </span>
                                   )}
                                 </td>

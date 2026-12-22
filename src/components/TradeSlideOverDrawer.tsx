@@ -80,7 +80,6 @@ export function TradeSlideOverDrawer({
   const hardStop = useHardStop(tradeToEdit?.accountId ?? activeAccount?.id ?? null);
   // Locked day: a new trade is blocked; an edit of a trade of the locked day sends only the allow-list.
   const editRestricted = tradeToEdit ? hardStop.isLockedDay(tradeToEdit.date) : false;
-  const saveBlocked = !tradeToEdit && hardStop.locked;
   // P3 D3: the account 1R is only a SUGGESTION for the input ("" when the account has no risk configured).
   const riskSuggestion = useMemo(() => suggestedRiskInput(activeAccount), [activeAccount]);
 
@@ -1106,6 +1105,12 @@ export function TradeSlideOverDrawer({
               )}
             </form>
 
+            {!tradeToEdit && hardStop.locked && (
+              <p className="px-6 py-2 text-right text-[11px] text-rose-300 border-t border-white/10 shrink-0" data-testid="after-limit-note">
+                {tHardStop("afterLimitNote")}
+              </p>
+            )}
+
             {/* Drawer Footer */}
             <div className="px-6 py-4 border-t border-white/10 bg-gray-900/60 backdrop-blur-md shrink-0 flex items-center justify-between gap-3">
               <button
@@ -1140,7 +1145,7 @@ export function TradeSlideOverDrawer({
                 <button
                   type="submit"
                   form="drawer-trade-form"
-                  disabled={isSubmitting || saveBlocked}
+                  disabled={isSubmitting}
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-gray-950 transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {isSubmitting ? (

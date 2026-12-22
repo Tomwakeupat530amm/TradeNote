@@ -778,7 +778,6 @@ export default function Dashboard() {
       <MarketSessionsBar />
 
       <DashboardRecentTrades
-        accountId={activeAccount.id}
         trades={accountTrades}
         viewUnit={viewUnit}
       />
