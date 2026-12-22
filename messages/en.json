@@ -1456,5 +1456,16 @@
     "group_label": "Mistake",
     "followed_rules": "Followed rules",
     "tag_btn": "Tag mistake"
+  },
+  "TimingEdge": {
+    "hour_title": "By hour",
+    "number_title": "By trade number in the day",
+    "hour_label": "{hour}h",
+    "hour_sentence": "The {hour}h slot loses the most: {amount} ({count} trades).",
+    "number_sentence": "From trade number {from} on you are down {amount} ({count} trades).",
+    "not_enough": "Not enough data to conclude.",
+    "hour_note": "Hours follow the time saved in the journal.",
+    "tooltip": "{amount} · {winRate}% win · {count} trades",
+    "net_pnl": "Net PnL"
   }
 }

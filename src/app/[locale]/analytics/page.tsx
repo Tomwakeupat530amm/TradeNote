@@ -55,6 +55,7 @@ import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 import { useTradingDay } from "@/hooks/useTradingDay";
+import { TimingEdgeCard } from "@/components/analytics/TimingEdgeCard";
 import { AutoMistakesCard } from "@/components/analytics/AutoMistakesCard";
 import { accountResetOverride } from "@/lib/propRisk";
 
@@ -974,6 +975,10 @@ function AnalyticsContent() {
 
           <motion.div variants={itemVariants}>
             <AutoMistakesCard accountId={activeAccountId} trades={accountTrades} />
+          </motion.div>
+
+          <motion.div variants={itemVariants}>
+            <TimingEdgeCard trades={accountTrades} history={rawAccountTrades} tz={tradingDay.tz} resetOverride={resetOverride} />
           </motion.div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -958,3 +958,76 @@ export function calculateDayOfWeekPerformance(
 
 
 
+
+export interface TimingBucket {
+  /** Hour 0-23, or the trade number 1-5 (5 = fifth and later). */
+  key: number;
+  tradeCount: number;
+  winRate: number;
+  netPnl: number;
+  /** null when no trade in the bucket has a risk set. */
+  avgR: number | null;
+}
+
+/** A conclusion needs at least this many trades. */
+export const TIMING_MIN_TRADES = 10;
+
+function toTimingBucket(key: number, trades: Trade[]): TimingBucket {
+  return {
+    key,
+    tradeCount: trades.length,
+    winRate: Math.round(statsWinRate(trades)),
+    netPnl: Number(trades.reduce((sum, t) => sum + t.pnl, 0).toFixed(2)),
+    avgR: statsAvgR(trades),
+  };
+}
+
+/** 24 buckets by the hour of `date` in the user's timezone. */
+export function calculateHourPerformance(trades: readonly Trade[], tz?: string | null): TimingBucket[] {
+  const hour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz || fallbackTimeZone() });
+  const groups: Trade[][] = Array.from({ length: 24 }, () => []);
+  for (const t of trades) {
+    const at = Date.parse(t.date);
+    if (!Number.isNaN(at)) groups[Number(hour.format(at)) % 24].push(t);
+  }
+  return groups.map((g, i) => toTimingBucket(i, g));
+}
+
+/**
+ * Buckets 1, 2, 3, 4, 5+ by the trade's number within its trading day. The number comes from
+ * `history` (one account, unfiltered), so a timeframe filter never renumbers trades.
+ */
+export function calculateTradeNumberPerformance(
+  trades: readonly Trade[],
+  history: readonly Trade[],
+  opts?: Pick<TradingDayOptions, "tz" | "resetOverride">,
+): TimingBucket[] {
+  const numbers = new Map<string, number>();
+  const days = groupTradesByTradingDay(history, opts?.tz || fallbackTimeZone(), opts?.resetOverride);
+  for (const day of Object.values(days)) {
+    [...day.trades]
+      .sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id))
+      .forEach((t, i) => numbers.set(t.id, Math.min(i + 1, 5)));
+  }
+  return [1, 2, 3, 4, 5].map((n) => toTimingBucket(n, trades.filter((t) => numbers.get(t.id) === n)));
+}
+
+/** The "from the Nth trade on" group (N >= 2) that loses the most with enough trades; null if none. */
+export function worstTradeNumberTail(buckets: readonly TimingBucket[]) {
+  let worst: { from: number; tradeCount: number; netPnl: number } | null = null;
+  for (let from = 5; from >= 2; from--) {
+    const tail = buckets.filter((b) => b.key >= from);
+    const tradeCount = tail.reduce((n, b) => n + b.tradeCount, 0);
+    const netPnl = Number(tail.reduce((sum, b) => sum + b.netPnl, 0).toFixed(2));
+    if (tradeCount >= TIMING_MIN_TRADES && netPnl < 0 && (!worst || netPnl < worst.netPnl)) {
+      worst = { from, tradeCount, netPnl };
+    }
+  }
+  return worst;
+}
+
+/** The hour that loses the most with enough trades; null if none. */
+export function worstHour(buckets: readonly TimingBucket[]): TimingBucket | null {
+  const losing = buckets.filter((b) => b.tradeCount >= TIMING_MIN_TRADES && b.netPnl < 0);
+  return losing.sort((a, b) => a.netPnl - b.netPnl)[0] ?? null;
+}

@@ -1456,5 +1456,16 @@
     "group_label": "Lỗi",
     "followed_rules": "Đúng luật",
     "tag_btn": "Gắn lỗi"
+  },
+  "TimingEdge": {
+    "hour_title": "Theo giờ",
+    "number_title": "Theo lệnh thứ mấy trong ngày",
+    "hour_label": "{hour}h",
+    "hour_sentence": "Khung {hour}h lỗ nhiều nhất: {amount} ({count} lệnh).",
+    "number_sentence": "Từ lệnh thứ {from} trở đi bạn đang lỗ {amount} ({count} lệnh).",
+    "not_enough": "Chưa đủ dữ liệu để kết luận.",
+    "hour_note": "Giờ tính theo thời điểm lưu trong nhật ký.",
+    "tooltip": "{amount} · thắng {winRate}% · {count} lệnh",
+    "net_pnl": "Lãi/lỗ ròng"
   }
 }
