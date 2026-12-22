@@ -227,7 +227,7 @@ export default function Dashboard() {
           </p>
         </motion.div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="relative sm:static flex flex-wrap items-center gap-3">
           {/* Unit Toggle: USD vs R */}
           <div className="flex items-center gap-1 bg-gray-900/80 backdrop-blur-md p-1 rounded-xl border border-white/10 shadow-lg">
             <button
@@ -259,7 +259,7 @@ export default function Dashboard() {
           </div>
 
           {/* Account Switcher Dropdown */}
-          <div ref={accountMenuRef} className="relative">
+          <div ref={accountMenuRef} className="sm:relative">
             <button
               type="button"
               onClick={() => setIsAccountMenuOpen((open) => !open)}
@@ -282,7 +282,7 @@ export default function Dashboard() {
                 role="listbox"
                 aria-label={t("switch_account")}
                 data-testid="account-switcher-menu"
-                className="absolute right-0 mt-2 w-72 rounded-2xl bg-gray-900/95 backdrop-blur-xl border border-white/10 shadow-2xl p-1.5 z-50 space-y-1"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-gray-900/95 backdrop-blur-xl border border-white/10 shadow-2xl p-1.5 z-50 space-y-1"
               >
                 {switcherAccounts.map((acc) => {
                   const isActive = acc.id === activeAccount.id;
