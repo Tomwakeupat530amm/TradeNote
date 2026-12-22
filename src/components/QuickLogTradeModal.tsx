@@ -2,12 +2,16 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { useTradeStore, SaveTradeError, HardStopError, type TradeSide } from "@/store/useTradeStore";
+import { useTradeStore, isHistoryReady, SaveTradeError, HardStopError, type TradeSide } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { HardStopBanner } from "@/components/HardStopBanner";
 import { getActiveAccounts, useAccountStore } from "@/store/useAccountStore";
 import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
+import { buildAccountsRisk, dailyLimitReached, eligibleRiskAccounts } from "@/lib/accountsRisk";
+import { usePayoutStore } from "@/store/usePayoutStore";
+import { useTradingDay } from "@/hooks/useTradingDay";
+import { useFormat } from "@/lib/useFormat";
 import { QuickLogExtraAccounts, type ExtraAmount } from "@/components/QuickLogExtraAccounts";
 import { 
   X, Zap, AlertTriangle,
@@ -57,6 +61,24 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   );
   const defaultAsset = quickAssets[0] ?? "MNQ";
   const hardStop = useHardStop(activeAccount?.id ?? null);
+  // Room left under the account name; only from complete history and payouts.
+  const fmt = useFormat();
+  const { tz } = useTradingDay();
+  const historyReady = useTradeStore((s) => isHistoryReady(s, activeAccount?.id));
+  const payouts = usePayoutStore((s) => s.payouts);
+  const payoutsReady = usePayoutStore((s) => s.schemaUnavailable || (s.allPayoutsLoaded && !s.lastError));
+  const hasLimits = activeAccount ? eligibleRiskAccounts([activeAccount]).length > 0 : false;
+  const limitReached = dailyLimitReached(hardStop);
+  const roomText = useMemo(() => {
+    // `hardStop` is a dependency so the 30 s tick also rolls the day over here.
+    if (!activeAccount || !historyReady || !payoutsReady || !tz || dailyLimitReached(hardStop)) return "";
+    const row = buildAccountsRisk({ accounts: [activeAccount], trades: accountTrades, payouts, tz })[0];
+    const money = (n: number) => fmt.money(Math.round(n), { decimals: 0 });
+    return [
+      row?.daily && t("room_today", { amount: money(row.daily.left) }),
+      row?.drawdown && t("room_drawdown", { amount: money(row.drawdown.left) }),
+    ].filter(Boolean).join(" · ");
+  }, [activeAccount, accountTrades, historyReady, payouts, payoutsReady, tz, hardStop, fmt, t]);
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("quick-log", isOpen);
 
@@ -447,6 +469,12 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   <p className="text-xs text-gray-400 mt-0.5">
                     {t("account_label")}: <span className="text-white font-semibold">{activeAccount?.name || "Standard"}</span>
                   </p>
+                  {/* Height is kept while empty so the amount field does not move when data arrives. */}
+                  {hasLimits && (
+                    <p className="min-h-4 text-[11px] text-gray-400" data-testid="quicklog-room-left">
+                      {roomText}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -800,7 +828,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   </button>
                 </div>
 
-                {hardStop.locked && (
+                {limitReached && (
                   <p className="w-full text-right text-[11px] text-rose-300" data-testid="after-limit-note">
                     {tHardStop("afterLimitNote")}
                   </p>

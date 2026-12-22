@@ -8,6 +8,7 @@ import type { Trade } from "@/store/useTradeStore";
 import type { Account } from "@/store/useAccountStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
+import { dailyLimitReached, dailyLossLeft } from "@/lib/accountsRisk";
 import { accountResetOverride, computePropRiskSnapshot } from "@/lib/propRisk";
 import { contractLimit } from "@/lib/firmTemplates";
 import { usePayoutStore } from "@/store/usePayoutStore";
@@ -82,10 +83,11 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   // Same decision as the store guard. The warning shows even when enforcement is off.
   const hardStop = evaluateHardStop({ trades, account, tz: tradingDay.tz, prefsLoaded: tradingDay.ready, now });
   const limit = hardStop.limit ?? 0;
-  const buffer = limit > 0 ? Math.max(0, limit - hardStop.lossToday) : null;
+  const buffer = dailyLossLeft(hardStop);
   const oneR = calculateAccount1RRisk(account).riskDollar;
   const bullets = buffer !== null && oneR > 0 ? calculateRemainingBullets(buffer, oneR) : null;
-  const breached = hardStop.state === "breach";
+  const breached = dailyLimitReached(hardStop);
+  const usedPct = breached ? 100 : Math.min(hardStop.pct, 100);
   const warned = hardStop.state === "warn";
   const twoLosses = count >= 2 && todayTrades![0].pnl < 0 && todayTrades![1].pnl < 0;
   const maxTradesCap = hardStop.maxTradesPerDay;
@@ -221,7 +223,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
             <span className="text-xs font-semibold text-gray-400">{t("hard_stop_dist")}</span>
             <span className={clsx("text-[10px] font-bold font-mono",
               !hardStop.configured ? "text-gray-500" : breached ? "text-rose-400" : warned ? "text-amber-400" : "text-emerald-400")}>
-              {hardStop.configured ? t("percent_used", { percent: hardStop.pct.toFixed(0) }) : t("not_set")}
+              {!hardStop.configured ? t("not_set") : breached ? t("limit_reached") : t("percent_used", { percent: hardStop.pct.toFixed(0) })}
             </span>
           </div>
 
@@ -233,9 +235,9 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
                 {distanceText}
               </div>
               <div role="progressbar" aria-label={t("hard_stop_dist")} aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={Math.round(Math.min(hardStop.pct, 100))}
+                aria-valuenow={Math.round(usedPct)}
                 className="w-full bg-gray-950/60 rounded-full h-1.5 overflow-hidden border border-white/5 mt-2">
-                <div style={{ width: `${Math.min(hardStop.pct, 100)}%` }}
+                <div style={{ width: `${usedPct}%` }}
                   className={clsx("h-full transition-all duration-500", breached ? "bg-rose-500" : warned ? "bg-amber-500" : "bg-emerald-500")} />
               </div>
             </>

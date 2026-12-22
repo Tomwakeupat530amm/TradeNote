@@ -7,7 +7,9 @@ import { useTranslations } from "next-intl";
 import { loadHardStopTrades, useTradeStore } from "@/store/useTradeStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import type { Account } from "@/store/useAccountStore";
-import { effectiveLimit, evaluateHardStop } from "@/lib/hardStop";
+import { dailyLossLimit, evaluateHardStop } from "@/lib/hardStop";
+import { dailyLimitReached, dailyLossLeft } from "@/lib/accountsRisk";
+import { useFormat } from "@/lib/useFormat";
 import type { PnlSign } from "@/lib/tradeForm";
 
 /** What the user changed for one extra account; a missing/blank field follows the main amount. */
@@ -76,19 +78,24 @@ export function QuickLogExtraAccounts(props: Props) {
   );
 }
 
-/** The store only holds the active account's history, so read this account's recent trades for the lock. */
-function useLockedDay(account: Account): boolean {
+/**
+ * The store only holds the active account's history, so read this account's recent trades.
+ * They cover today only: enough for the daily limit, not for the drawdown.
+ */
+function useDailyRoom(account: Account): { reached: boolean; left: number | null } {
   const trades = useTradeStore((s) => s.trades);
   const tz = usePreferenceStore((s) => s.preferences?.timezone ?? null);
   const prefsLoaded = usePreferenceStore((s) => s.prefsLoaded);
-  const [locked, setLocked] = useState(false);
+  const [room, setRoom] = useState<{ reached: boolean; left: number | null }>({ reached: false, left: null });
 
   useEffect(() => {
-    if (effectiveLimit(account.rules, account.initialBalance) === null) return;
+    if (dailyLossLimit(account.rules, account.initialBalance) === null) return;
     let cancelled = false;
     void loadHardStopTrades([account.id]).then((rows) => {
       if (cancelled || !rows) return;
-      setLocked(evaluateHardStop({ trades: rows, account, now: new Date(), tz, prefsLoaded }).locked);
+      const e = evaluateHardStop({ trades: rows, account, now: new Date(), tz, prefsLoaded });
+      // Without preferences "today" is a guess: no number then.
+      setRoom({ reached: dailyLimitReached(e), left: prefsLoaded && tz ? dailyLossLeft(e) : null });
     });
     return () => {
       cancelled = true;
@@ -96,7 +103,7 @@ function useLockedDay(account: Account): boolean {
     // `trades` changes after each save: read again.
   }, [account, tz, prefsLoaded, trades]);
 
-  return locked;
+  return room;
 }
 
 interface RowProps {
@@ -111,7 +118,8 @@ interface RowProps {
 function ExtraRow({ account, saved, pnl, sign, placeholder, onChange }: RowProps) {
   const t = useTranslations("QuickLog");
   const tHardStop = useTranslations("HardStop");
-  const locked = useLockedDay(account);
+  const room = useDailyRoom(account);
+  const fmt = useFormat();
 
   return (
     <div>
@@ -149,7 +157,12 @@ function ExtraRow({ account, saved, pnl, sign, placeholder, onChange }: RowProps
           />
         </div>
       </div>
-      {locked && (
+      {!room.reached && room.left !== null && (
+        <p className="mt-1 text-right text-[11px] text-gray-400" data-testid={`room-left-${account.id}`}>
+          {t("room_today", { amount: fmt.money(Math.round(room.left), { decimals: 0 }) })}
+        </p>
+      )}
+      {room.reached && (
         <p className="mt-1 text-right text-[11px] text-rose-300" data-testid={`after-limit-note-${account.id}`}>
           {account.name}: {tHardStop("afterLimitNote")}
         </p>

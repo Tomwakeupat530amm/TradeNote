@@ -15,6 +15,7 @@ import {
   type TrailingLockMode,
 } from "@/lib/propRisk";
 import { VEST_SPLITS } from "@/lib/payoutRules";
+import { nextAccountName } from '@/lib/accountName';
 import { BULENOX_SCALING, FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
 import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
 import { useFormat } from "@/lib/useFormat";
@@ -113,7 +114,7 @@ export default function AccountsPage() {
     const tpl = getFirmTemplate(templateId);
     if (!tpl) return;
     if (!editingAccountId && name.trim() === "") {
-      setName(tpl.name);
+      setName(nextAccountName(tpl.name, accounts.map((a) => a.name)));
     }
     setPlatform(tpl.platform);
     setStatus(tpl.status);

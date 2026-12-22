@@ -61,6 +61,15 @@ afterEach(() => {
 });
 
 describe("TodayRiskPanel", () => {
+  it("limit reached stays reached after a winning trade; today PnL stays net", () => {
+    panel(trades(-1150, 300), { ...ACC, rules: { ...ACC.rules, maxDailyLoss: 1100 } });
+    expect(screen.getByTestId("today-pnl").textContent).toBe("-$850");
+    expect(screen.getByTestId("hard-stop-distance").textContent).toBe("$0");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+    expect(text()).toContain("Cockpit.limit_reached");
+    expect(text()).not.toContain("Cockpit.percent_used");
+  });
+
   it("ok: today PnL, distance, % used, bar and daily bullets, no banner; older trades ignored", () => {
     const old = { ...trades(-400)[0], id: "old", date: "2026-03-01T12:00:00Z" };
     panel([...trades(-100), old]);

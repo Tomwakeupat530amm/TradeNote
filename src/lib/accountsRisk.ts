@@ -1,6 +1,6 @@
 /** All-accounts risk rows. No formula of its own: hardStop (daily) + propRisk (drawdown). Pure. */
 import type { Account } from "@/store/useAccountStore";
-import { dailyLossLimit, evaluateHardStop, netPnlOfTradingDay } from "@/lib/hardStop";
+import { dailyLossLimit, evaluateHardStop, netPnlOfTradingDay, type HardStopEvaluation } from "@/lib/hardStop";
 import { accountResetOverride, computePropRiskSnapshot, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
 
 export const DEFAULT_DRAWDOWN_ALERT_THRESHOLD = 80;
@@ -23,6 +23,17 @@ export interface AccountRiskRow {
   todayPnl: number;
   /** smallest ratio of the configured limits; lower = more dangerous */
   danger: number;
+}
+
+/** The limit is sticky: once touched today, winning trades do not give room back. */
+export function dailyLimitReached(e: Pick<HardStopEvaluation, "locked" | "state">): boolean {
+  return e.locked || e.state === "breach";
+}
+
+/** $ left before today's loss limit; null without a limit. */
+export function dailyLossLeft(e: Pick<HardStopEvaluation, "locked" | "state" | "limit" | "lossToday">): number | null {
+  if (e.limit === null) return null;
+  return dailyLimitReached(e) ? 0 : Math.max(0, e.limit - e.lossToday);
 }
 
 /** Non-archived accounts with a daily loss limit or a max drawdown configured. */
@@ -48,10 +59,9 @@ export function buildAccountsRisk(input: {
     const evaluation = evaluateHardStop({ trades: own, account, tz, prefsLoaded: true, now });
 
     let daily: RiskMetric | null = null;
-    if (evaluation.limit !== null) {
-      const reached = evaluation.locked || evaluation.state === "breach";
-      const left = reached ? 0 : Math.max(0, evaluation.limit - evaluation.lossToday);
-      daily = { left, ratio: left / evaluation.limit, state: reached ? "breach" : evaluation.state };
+    const left = dailyLossLeft(evaluation);
+    if (evaluation.limit !== null && left !== null) {
+      daily = { left, ratio: left / evaluation.limit, state: dailyLimitReached(evaluation) ? "breach" : evaluation.state };
     }
 
     let drawdown: RiskMetric | null = null;

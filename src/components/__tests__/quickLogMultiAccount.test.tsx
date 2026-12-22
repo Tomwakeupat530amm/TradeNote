@@ -137,6 +137,58 @@ describe("Quick Log with several accounts", () => {
     expect(chip("B")).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("limit reached with Hard Stop off: note for main and extra, none below it", async () => {
+    const { usePreferenceStore } = await import("@/store/usePreferenceStore");
+    const { useTradeStore } = await import("@/store/useTradeStore");
+    usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
+    const rules = { maxDailyLoss: 500, maxDailyLossType: "$", enableHardStop: false };
+    const lose = (accountId: string, pnl: number) => ({ id: accountId, accountId, pnl, date: new Date().toISOString() });
+    let extraPnl = -100;
+    mock.current!.client.from = vi.fn(() => {
+      const q: Record<string, unknown> = {};
+      for (const k of ["select", "in", "gte", "lte"]) q[k] = () => q;
+      q.limit = async () => ({ data: [{ id: "t", account_id: "b", pnl: extraPnl, date: new Date().toISOString() }], error: null });
+      return q;
+    }) as never;
+    useTradeStore.setState({ trades: [lose("a", -100)] } as never);
+    const view = await open([acc("a", rules), acc("b", rules)]);
+    fireEvent.click(chip("B"));
+    await settle();
+    expect(screen.queryByTestId("after-limit-note")).toBeNull();
+    expect(screen.queryByTestId("after-limit-note-b")).toBeNull();
+    expect(screen.getByTestId("room-left-b").textContent).toContain("$400");
+
+    extraPnl = -600;
+    await act(async () => useTradeStore.setState({ trades: [lose("a", -600)] } as never));
+    await settle();
+    expect(screen.getByTestId("after-limit-note")).toBeInTheDocument();
+    expect(screen.getByTestId("after-limit-note-b")).toBeInTheDocument();
+    expect(screen.queryByTestId("room-left-b")).toBeNull();
+    expect(screen.queryByTestId("hard-stop-banner")).toBeNull();
+    await view.toggle(false);
+  });
+
+  it("room line: both numbers, only drawdown without a daily limit, nothing while loading", async () => {
+    const { useTradeStore } = await import("@/store/useTradeStore");
+    const { usePayoutStore } = await import("@/store/usePayoutStore");
+    const { usePreferenceStore } = await import("@/store/usePreferenceStore");
+    usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
+    usePayoutStore.setState({ allPayoutsLoaded: true, lastError: null });
+    const loaded = { isLoading: false, loadError: null, isFullyLoaded: true, loadedAccountId: "a" };
+    useTradeStore.setState(loaded as never);
+    const line = () => screen.getByTestId("quicklog-room-left").textContent;
+    const both = acc("a", { maxDailyLoss: 250, maxDailyLossType: "$", trailingMaxDrawdown: 900 });
+    await open([both]);
+    expect(line()).toContain('QuickLog.room_today {"amount":"$250"} · QuickLog.room_drawdown {"amount":"$900"}');
+
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    await act(async () => useAccountStore.setState({ accounts: [acc("a", { trailingMaxDrawdown: 900 })] }));
+    expect(line()).toBe('QuickLog.room_drawdown {"amount":"$900"}');
+
+    await act(async () => useTradeStore.setState({ isFullyLoaded: false } as never));
+    expect(line()).toBe("");
+  });
+
   it("names a locked extra account", async () => {
     const { usePreferenceStore } = await import("@/store/usePreferenceStore");
     usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
