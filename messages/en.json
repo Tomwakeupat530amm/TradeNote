@@ -166,6 +166,7 @@
     "current_drawdown": "Current Drawdown",
     "peak_hwm": "High Water Mark (HWM):",
     "breach_level": "Breach Level:",
+    "open_trades_note": "Open trades are not counted",
     "safe_buffer": "Safe Buffer:",
     "bullets_left": "🛡️ {count} Bullets remaining",
     "detail_r_multiple": "R-Multiple",

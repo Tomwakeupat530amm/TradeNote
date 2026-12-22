@@ -166,6 +166,7 @@
     "current_drawdown": "Drawdown hiện tại",
     "peak_hwm": "Đỉnh Cao Nhất (HWM):",
     "breach_level": "Mức Vi Phạm (Breach):",
+    "open_trades_note": "Chưa tính lệnh đang mở",
     "safe_buffer": "Buffer An Toàn:",
     "bullets_left": "🛡️ {count} Bullets còn lại",
     "detail_r_multiple": "Hệ số R-Multiple",

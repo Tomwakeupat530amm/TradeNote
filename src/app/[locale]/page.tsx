@@ -163,6 +163,10 @@ export default function Dashboard() {
 
   const drawdownMode = propRisk ? propRisk.drawdownMode : resolveDrawdownMode(activeAccount);
   const drawdownModeLabel = modeLabelOf(drawdownMode);
+  // Vest and intraday trailing limits count open P&L; the app only knows closed trades.
+  const ignoresOpenTrades =
+    drawdownMode === "Intraday" ||
+    (drawdownMode === "Static" && /\bvest\b/i.test(`${activeAccount.name} ${activeAccount.type}`));
   const isTrailingLocked = propRisk ? propRisk.isTrailingLocked : false;
   const highWaterMark = propRisk ? propRisk.highWaterMark : 0;
   const currentDrawdown = propRisk ? propRisk.currentDrawdown : 0;
@@ -433,6 +437,11 @@ export default function Dashboard() {
                       {bufferRemainingText}
                     </span>
                   </div>
+                  {ignoresOpenTrades && (
+                    <span data-testid="drawdown-open-note" className="order-last w-full text-[11px] text-gray-400">
+                      {t('open_trades_note')}
+                    </span>
+                  )}
                   <div className="flex items-center gap-1.5">
                     <span className={clsx(
                       "text-xs font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1",
