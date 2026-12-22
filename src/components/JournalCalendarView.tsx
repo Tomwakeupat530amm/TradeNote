@@ -8,6 +8,7 @@ import { fallbackTimeZone, nowTradingDayKey, type ResetOverride } from "@/lib/tr
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { useFormat } from "@/lib/useFormat";
+import { formatShortAmount, maskMoney } from "@/lib/format";
 import { useTranslations } from "next-intl";
 import {
   Calendar as CalendarIcon,
@@ -88,7 +89,7 @@ export function JournalCalendarView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Month Heatmap Grid */}
-      <div className="lg:col-span-2 bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 rounded-2xl shadow-xl space-y-4">
+      <div className="lg:col-span-2 bg-gray-900/40 backdrop-blur-xl border border-white/5 p-2 sm:p-6 rounded-2xl shadow-xl space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-white flex items-center gap-2">
             <CalendarIcon className="w-5 h-5 text-blue-400" />
@@ -122,14 +123,14 @@ export function JournalCalendarView({
         </div>
 
         {/* Weekday headers */}
-        <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold text-gray-400 py-1 border-b border-white/5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-semibold text-gray-400 py-1 border-b border-white/5">
           {[tCal('mon'), tCal('tue'), tCal('wed'), tCal('thu'), tCal('fri'), tCal('sat'), tCal('sun')].map((day, i) => (
             <div key={i}>{day}</div>
           ))}
         </div>
 
         {/* Days grid */}
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {calendarDays.map((day, idx) => {
             const dayStr = format(day, "yyyy-MM-dd");
             const dayData = daysData[dayStr];
@@ -143,7 +144,7 @@ export function JournalCalendarView({
                 type="button"
                 onClick={() => setSelectedCalendarDate(day)}
                 className={clsx(
-                  "h-18 p-1.5 rounded-xl border flex flex-col justify-between text-left transition-all relative overflow-hidden cursor-pointer",
+                  "h-18 p-0.5 sm:p-1.5 rounded-xl border flex flex-col justify-between text-left transition-all relative overflow-hidden cursor-pointer",
                   isSelected ? "ring-2 ring-blue-500 border-blue-400/80 shadow-lg scale-[1.02] z-10" : "",
                   !isCurrentMonth
                     ? "opacity-30 border-transparent bg-transparent"
@@ -176,11 +177,16 @@ export function JournalCalendarView({
                   <div className="mt-1">
                     <div
                       className={clsx(
-                        "text-xs font-black font-mono leading-tight",
+                        "text-[10px] sm:text-xs font-black font-mono leading-tight",
                         dayData.pnl > 0 ? "text-emerald-400" : dayData.pnl < 0 ? "text-rose-400" : "text-gray-400"
                       )}
                     >
-                      {fmt.money(Math.round(dayData.pnl), { decimals: 0, sign: "always" })}
+                      <span className="sm:hidden">
+                        {maskMoney(formatShortAmount(dayData.pnl), fmt.privacyMode)}
+                      </span>
+                      <span className="hidden sm:inline">
+                        {fmt.money(Math.round(dayData.pnl), { decimals: 0, sign: "always" })}
+                      </span>
                     </div>
                   </div>
                 ) : (

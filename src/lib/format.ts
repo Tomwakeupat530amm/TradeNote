@@ -65,6 +65,17 @@ export function formatNumber(value: number | null | undefined, opts: { decimals?
   return numberFormatter({ ...range, signDisplay: signDisplay(opts.sign) }).format(value);
 }
 
+/** Phone calendar cell: "-1.1k", "+250", "0". No currency sign; callers mask it with maskMoney. */
+export function formatShortAmount(value: number | null | undefined): string {
+  if (!isUsable(value)) return EMPTY_VALUE;
+  const rounded = Math.round(value);
+  return numberFormatter({
+    notation: "compact", signDisplay: "exceptZero",
+    // From 100k a decimal no longer fits the cell.
+    maximumFractionDigits: Math.abs(rounded) >= 100_000 ? 0 : 1,
+  }).format(rounded).toLowerCase();
+}
+
 /** Takes a ratio 0..1 (0.5234 -> 52.3%). */
 export function formatPercent(ratio: number | null | undefined, opts: { decimals?: number; sign?: Sign } = {}): string {
   if (!isUsable(ratio)) return EMPTY_VALUE;

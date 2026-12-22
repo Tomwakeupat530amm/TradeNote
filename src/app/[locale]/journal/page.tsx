@@ -717,7 +717,7 @@ function JournalContent() {
                 resetOverride={resetOverride}
               />
             ) : (
-              /* Compact table with optional bulk actions; scrolls horizontally on small screens */
+              /* Compact table with optional bulk actions; compact columns below sm, no sideways scroll */
               <>
                 {effectiveSelectedIds.size > 0 && (
                   <div
@@ -854,10 +854,10 @@ function JournalContent() {
                 )}
 
                 <div className="bg-gray-900/40 backdrop-blur-md rounded-2xl border border-white/5 overflow-x-auto shadow-2xl">
-                  <table className="table-fixed w-full min-w-[640px] divide-y divide-white/5">
+                  <table className="table-fixed w-full sm:min-w-[640px] divide-y divide-white/5">
                     <thead className="bg-gray-950/90 backdrop-blur-xl sticky top-0 z-20 shadow-md">
                       <tr>
-                        <th scope="col" className="w-[5%] py-3 pl-4 pr-1 text-left">
+                        <th scope="col" className="w-8 sm:w-[5%] py-3 pl-3 sm:pl-4 pr-1 text-left">
                           <input
                             ref={headerCheckboxRef}
                             type="checkbox"
@@ -868,10 +868,10 @@ function JournalContent() {
                             className="h-4 w-4 rounded border-white/20 bg-white/5 text-blue-500 focus:ring-blue-500 focus:ring-offset-0 cursor-pointer accent-blue-500"
                           />
                         </th>
-                        <th scope="col" className="w-[15%] py-3 pl-2 pr-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_time_session')}</th>
-                        <th scope="col" className="w-[30%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_asset')}</th>
-                        <th scope="col" className="w-[20%] px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_result_pnl_r')}</th>
-                        <th scope="col" className="w-[30%] py-3 pl-3 pr-5 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider">{t('col_discipline_tags')}</th>
+                        <th scope="col" className="w-[52px] sm:w-[15%] py-3 px-1 sm:px-2 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider"><span className="sr-only sm:not-sr-only">{t('col_time_session')}</span></th>
+                        <th scope="col" className="sm:w-[30%] px-1 sm:px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider"><span className="sr-only sm:not-sr-only">{t('col_asset')}</span></th>
+                        <th scope="col" className="w-24 sm:w-[20%] px-1 sm:px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider"><span className="sr-only sm:not-sr-only">{t('col_result_pnl_r')}</span></th>
+                        <th scope="col" className="w-[66px] sm:w-[30%] py-3 pl-0 pr-1 sm:pl-3 sm:pr-5 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider"><span className="sr-only sm:not-sr-only">{t('col_discipline_tags')}</span></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 bg-transparent">
@@ -893,7 +893,7 @@ function JournalContent() {
                           >
                           {/* 0. Multi-select Checkbox */}
                           <td
-                            className="py-3 pl-4 pr-1"
+                            className="py-3 pl-3 sm:pl-4 pr-1"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <input
@@ -908,17 +908,17 @@ function JournalContent() {
                           </td>
 
                           {/* 1. Thời Gian & Phiên (15%) */}
-                          <td className="py-3 pl-2 pr-2 text-sm">
+                          <td className="py-3 px-1 sm:px-2 text-sm">
                             <div className="flex flex-col gap-1">
                               <span className="text-xs font-semibold text-gray-300">
                                 {format(new Date(trade.date), "dd/MM HH:mm")}
                               </span>
                               {trade.session ? (
-                                <span className={clsx("inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border w-fit", getSessionBadgeColor(trade.session))}>
+                                <span className={clsx("hidden sm:inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border w-fit", getSessionBadgeColor(trade.session))}>
                                   {trade.session}
                                 </span>
                               ) : (
-                                <span className={clsx("inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border w-fit", getSessionBadgeColor(detectSession(trade.date)))}>
+                                <span className={clsx("hidden sm:inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border w-fit", getSessionBadgeColor(detectSession(trade.date)))}>
                                   {detectSession(trade.date)}
                                 </span>
                               )}
@@ -926,7 +926,7 @@ function JournalContent() {
                           </td>
 
                           {/* 2. Lệnh & Setup (32%) */}
-                          <td className="py-3 px-3 text-sm">
+                          <td className="py-3 px-1 sm:px-3 text-sm">
                             <div className="flex flex-col gap-1">
                               <div className="flex items-center gap-2">
                                 {(() => {
@@ -946,10 +946,10 @@ function JournalContent() {
                                     </button>
                                   );
                                 })()}
-                                <span className="text-xs font-medium text-gray-400 font-mono">({trade.lotSize}L)</span>
+                                <span className="hidden sm:inline text-xs font-medium text-gray-400 font-mono">({trade.lotSize}L)</span>
                                 {trade.side && (
                                   <span className={clsx(
-                                    "inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-bold border",
+                                    "hidden sm:inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-bold border",
                                     trade.side === "Long"
                                       ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
                                       : "bg-rose-500/15 border-rose-500/30 text-rose-300"
@@ -957,9 +957,9 @@ function JournalContent() {
                                     {trade.side === "Long" ? t('side_long') : t('side_short')}
                                   </span>
                                 )}
-                                <EstimatedRiskBadge trade={trade} />
+                                <span className="hidden sm:contents"><EstimatedRiskBadge trade={trade} /></span>
                               </div>
-                              <div className="flex flex-wrap gap-1 items-center">
+                              <div className="hidden sm:flex flex-wrap gap-1 items-center">
                                 {trade.screenshotPath && (
                                   <span title={t('has_screenshot')} className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
                                     <ImageIcon className="w-3 h-3" />
@@ -975,11 +975,11 @@ function JournalContent() {
                           </td>
 
                           {/* 3. Kết Quả (PnL & R) (20%) */}
-                          <td className="py-3 px-3 text-sm font-bold">
+                          <td className="py-3 px-1 sm:px-3 text-sm font-bold">
                             {isBreakEven ? (
                               <div className="flex flex-col gap-1 items-start">
                                 <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700 text-zinc-200 font-mono text-xs font-bold shadow-xs">
-                                  <span className="text-[9px] px-1 py-0.2 rounded bg-zinc-700/80 text-zinc-300 font-bold uppercase tracking-wider">{t('badge_be')}</span>
+                                  <span className="hidden sm:inline text-[9px] px-1 py-0.2 rounded bg-zinc-700/80 text-zinc-300 font-bold uppercase tracking-wider">{t('badge_be')}</span>
                                   <span>{fmt.money(0)}</span>
                                 </div>
                                 <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-zinc-700/60 bg-zinc-800/40 text-zinc-400 tabular-nums">
@@ -989,7 +989,7 @@ function JournalContent() {
                             ) : (
                               <div className="flex flex-col gap-0.5">
                                 <span className={clsx(
-                                  "text-sm font-black tracking-tight font-mono tabular-nums",
+                                  "text-xs sm:text-sm font-black tracking-tight font-mono tabular-nums",
                                   trade.pnl > 0 ? 'text-emerald-400' : 'text-rose-400'
                                 )}>
                                   {fmt.money(trade.pnl, { sign: "always" })}
@@ -1004,7 +1004,7 @@ function JournalContent() {
                                   </span>
                                 )}
                                 {((trade.fee ?? 0) !== 0 || (trade.funding ?? 0) !== 0) && (
-                                  <span className="text-xs font-mono text-gray-400 tabular-nums">
+                                  <span className="hidden sm:inline text-xs font-mono text-gray-400 tabular-nums">
                                     {(trade.fee ?? 0) !== 0 && t('cost_fee_short', { amount: fmt.money(-(trade.fee ?? 0), { sign: "always" }) })}
                                     {(trade.fee ?? 0) !== 0 && (trade.funding ?? 0) !== 0 ? " · " : ""}
                                     {(trade.funding ?? 0) !== 0 && t('cost_funding_short', { amount: fmt.money(trade.funding ?? 0, { sign: "always" }) })}
@@ -1015,9 +1015,9 @@ function JournalContent() {
                           </td>
 
                           {/* 4. Kỷ Luật & Thẻ (32%) - Lồng nút Xóa & Sửa ở góc phải */}
-                          <td className="py-3 pl-3 pr-5 text-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex flex-wrap gap-1.5 items-center flex-1 min-w-0">
+                          <td className="py-3 pl-0 pr-1 sm:pl-3 sm:pr-5 text-sm">
+                            <div className="flex items-center justify-end sm:justify-between gap-2">
+                              <div className="hidden sm:flex flex-wrap gap-1.5 items-center flex-1 min-w-0">
                                 <span className="inline-flex items-center rounded-md bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[11px] font-medium text-purple-300">
                                   {tTag(trade.emotion)}
                                 </span>

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  EMPTY_VALUE, formatMoney, formatCompactMoney, formatNumber, formatPercent, formatPercentValue,
+  EMPTY_VALUE, formatMoney, formatCompactMoney, formatShortAmount, maskMoney, formatNumber, formatPercent, formatPercentValue,
   formatR, formatDate, formatTime, formatDateTime,
 } from "@/lib/format";
 
@@ -93,5 +93,15 @@ describe("format.ts source guard", () => {
     for (const bad of ["toDateString", "toISOString().split", "toISOString().slice(0", "|| 500"]) {
       expect(src.includes(bad)).toBe(false);
     }
+  });
+});
+
+describe("formatShortAmount", () => {
+  it.each([
+    [0, "0"], [-0.4, "0"], [85, "+85"], [-85, "-85"], [999, "+999"], [999.6, "+1k"], [1000, "+1k"],
+    [1100, "+1.1k"], [-1100, "-1.1k"], [12500, "+12.5k"], [-12500, "-12.5k"], [-100_500, "-101k"],
+  ])("%s -> %s", (v, out) => expect(formatShortAmount(v)).toBe(out));
+  it("is hidden by Privacy Mode like the full amount", () => {
+    expect(maskMoney(formatShortAmount(-1100), true)).toBe(maskMoney(formatMoney(-1100), true));
   });
 });

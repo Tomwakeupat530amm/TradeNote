@@ -255,3 +255,21 @@ describe("Journal multi-select and bulk actions", () => {
     }
   });
 });
+
+describe("Journal trade list on a phone", () => {
+  it("hides only the extra columns below sm", async () => {
+    await renderJournal(ACC, makeTrade({ side: "Long", session: "London", rMultiple: 2 }));
+    const row = screen.getByTestId("journal-select-row-t-1").closest("tr")!;
+    const hidden = (el: Element) => el.closest(".hidden") !== null;
+    const q = within(row);
+    for (const el of [q.getByText("London"), q.getByText("(1L)"), q.getByText("Calm")]) {
+      expect(hidden(el)).toBe(true);
+    }
+    for (const el of [
+      q.getByTestId("journal-select-row-t-1"), q.getByText("02/01", { exact: false }), q.getByText("MNQ"),
+      q.getByText("+$200.00"), q.getByText("+2.00R"), q.getByTitle("Journal.edit_trade"),
+    ]) {
+      expect(hidden(el)).toBe(false);
+    }
+  });
+});
