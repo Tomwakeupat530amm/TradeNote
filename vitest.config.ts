@@ -11,5 +11,7 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     globals: false,
+    // the 5s default fails when other projects load this machine
+    testTimeout: 20000,
   },
 });

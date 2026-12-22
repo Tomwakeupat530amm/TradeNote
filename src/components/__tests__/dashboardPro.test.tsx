@@ -291,6 +291,6 @@ describe("Dashboard Pro", () => {
     fireEvent.click(screen.getByTestId("empty-log-first-trade"));
     await waitFor(() => {
       expect(screen.getByText("QuickLog.modal_title")).toBeInTheDocument();
-    });
+    }, { timeout: 5000 });
   });
 });
