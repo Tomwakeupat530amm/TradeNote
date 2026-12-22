@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateHourPerformance,
   calculateTradeNumberPerformance,
+  pickEdgeNudge,
   worstHour,
   worstTradeNumberTail,
 } from "@/lib/analyticsMath";
@@ -40,5 +41,16 @@ describe("edge by hour and by trade number", () => {
     expect(tail(days(10, 5))).toBeNull();
     expect(worstHour(calculateHourPerformance(days(10, -5), "UTC"))).toMatchObject({ key: 21, netPnl: -50 });
     expect(worstHour(calculateHourPerformance(days(9, -5), "UTC"))).toBeNull();
+  });
+
+  it("averages the losing tail in R, and in dollars when no risk is set", () => {
+    const history = (risk: number | null) =>
+      Array.from({ length: 10 }, (_, i) => {
+        const day = `2026-12-${String(i + 1).padStart(2, "0")}`;
+        return [trade(`a${i}`, `${day}T09:00:00Z`, 100, risk), trade(`b${i}`, `${day}T10:00:00Z`, -50, risk)];
+      }).flat();
+    const pick = (list: Trade[]) => pickEdgeNudge(list, { tz: "UTC", todayCount: 1, now: new Date("2026-12-22T15:00:00Z") });
+    expect(pick(history(100))).toEqual({ kind: "number", next: 2, from: 2, avgR: -0.5, avgPnl: -50 });
+    expect(pick(history(null))).toMatchObject({ avgR: null, avgPnl: -50 });
   });
 });

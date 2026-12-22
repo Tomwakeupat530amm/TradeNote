@@ -156,6 +156,47 @@ describe("TodayRiskPanel", () => {
   });
 });
 
+describe("TodayRiskPanel edge line", () => {
+  /** `days` earlier days, each with these pnls one minute apart from `hour`:00 UTC. */
+  const past = (days: number, hour: number, ...pnls: number[]) =>
+    Array.from({ length: days }, (_, d) =>
+      pnls.map((pnl, i) => ({
+        id: `p-${d}-${i}`,
+        accountId: "acc-1",
+        pnl,
+        riskAmount: 100,
+        date: new Date(Date.UTC(2026, 1, d + 1, hour, i)).toISOString(),
+      })),
+    ).flat() as Trade[];
+  const nudge = () => screen.queryByTestId("edge-nudge")?.textContent ?? null;
+  const tail = (hour: number) => past(10, hour, 10, 10, 10, -50);
+
+  it("3 trades today, losing from trade 4: warns about the next trade", () => {
+    panel([...tail(3), ...trades(10, 10, 10)]);
+    expect(nudge()).toBe("Cockpit.edge_next_trade");
+  });
+
+  it("1 trade today: nothing", () => {
+    panel([...tail(3), ...trades(10)]);
+    expect(nudge()).toBeNull();
+  });
+
+  it("the worst hour is now: warns about the hour", () => {
+    panel(past(10, 12, -20));
+    expect(nudge()).toBe("Cockpit.edge_hour");
+  });
+
+  it("too little history: nothing", () => {
+    panel(past(9, 12, -20));
+    expect(nudge()).toBeNull();
+  });
+
+  it("trade number wins over the hour", () => {
+    panel([...tail(12), ...trades(10, 10, 10)]);
+    expect(nudge()).toBe("Cockpit.edge_next_trade");
+  });
+});
+
 describe("dashboard", () => {
   beforeEach(() => {
     useAccountStore.setState({ accounts: [ACC], activeAccountId: "acc-1" });

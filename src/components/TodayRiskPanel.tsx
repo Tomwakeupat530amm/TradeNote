@@ -13,6 +13,7 @@ import { accountResetOverride, computePropRiskSnapshot } from "@/lib/propRisk";
 import { contractLimit } from "@/lib/firmTemplates";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
+import { pickEdgeNudge } from "@/lib/analyticsMath";
 import { computeResetCountdown } from "@/lib/dashboardMath";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { EMPTY_VALUE } from "@/lib/format";
@@ -102,6 +103,17 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
         )
       : null;
 
+  const nudge =
+    todayTrades && tradingDay.tz
+      ? pickEdgeNudge(trades, { tz: tradingDay.tz, resetOverride, todayCount: count, now })
+      : null;
+  // R can average positive while dollars lose (uneven risk): then show dollars, not a "losing" +R.
+  const nudgeAmount =
+    nudge &&
+    (nudge.avgR !== null && nudge.avgR < 0
+      ? fmt.r(nudge.avgR)
+      : fmt.money(Math.round(nudge.avgPnl), { decimals: 0 }));
+
   const shown = viewUnit === "R" ? totalR : pnl;
   const pnlText = !todayTrades
     ? EMPTY_VALUE
@@ -164,6 +176,14 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
           )}
         </div>
       ) : null}
+
+      {nudge && (
+        <p data-testid="edge-nudge" className="text-xs text-amber-300/80">
+          {nudge.kind === "number"
+            ? t("edge_next_trade", { n: nudge.next, k: nudge.from, amount: nudgeAmount! })
+            : t("edge_hour", { hour: nudge.hour, amount: nudgeAmount! })}
+        </p>
+      )}
 
       {contracts && (
         <p data-testid="contract-limit" className="text-xs text-gray-300">

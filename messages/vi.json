@@ -1011,6 +1011,8 @@
     "cool_down_title": "🧘 HẠ NHIỆT TÂM LÝ (COOL-DOWN NUDGE): THUA 2 LỆNH LIÊN TIẾP",
     "cool_down_desc": "Thị trường có thể đang biến động khó chịu. Hãy đứng dậy rời màn hình 15–30 phút để giải tỏa cortisol, tuyệt đối không trả thù thị trường (Revenge Trade)!",
     "high_freq_title": "⚡ Tần Suất Giao Dịch Cao: Đã vào {count} lệnh hôm nay",
+    "edge_next_trade": "Lệnh kế tiếp là lệnh thứ {n}. Từ lệnh thứ {k}, bạn thường lỗ ({amount} mỗi lệnh).",
+    "edge_hour": "Giờ này ({hour}h) bạn thường lỗ ({amount} mỗi lệnh).",
     "high_freq_desc": "Bám sát kế hoạch để tránh overtrading.",
     "max_trades_reached_title": "⚠️ ĐÃ CHẠM GIỚI HẠN SỐ LỆNH/NGÀY ({count} / {max} lệnh)",
     "max_trades_reached_desc": "Bạn đã vào đủ {max} lệnh theo kế hoạch hôm nay. Hãy dừng lại đánh giá kỹ trước khi vào thêm lệnh.",

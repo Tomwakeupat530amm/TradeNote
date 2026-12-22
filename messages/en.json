@@ -1011,6 +1011,8 @@
     "cool_down_title": "🧘 COOL-DOWN NUDGE: 2 CONSECUTIVE LOSSES",
     "cool_down_desc": "Market conditions might be choppy. Step away from the screens for 15–30 minutes to reset cortisol, avoid Revenge Trading!",
     "high_freq_title": "⚡ High Trading Frequency: {count} trades taken today",
+    "edge_next_trade": "Next is trade {n} today. From trade {k} on you usually lose ({amount} each).",
+    "edge_hour": "You usually lose at this hour ({hour}:00): {amount} each.",
     "high_freq_desc": "Stick to your plan to avoid overtrading.",
     "max_trades_reached_title": "⚠️ DAILY TRADE CAP REACHED ({count} / {max} trades)",
     "max_trades_reached_desc": "You have reached your planned cap of {max} trades today. Pause and review before taking another trade.",

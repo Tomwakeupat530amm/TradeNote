@@ -982,15 +982,32 @@ function toTimingBucket(key: number, trades: Trade[]): TimingBucket {
   };
 }
 
+function hourIn(tz?: string | null): (at: number) => number {
+  const hour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz || fallbackTimeZone() });
+  return (at) => Number(hour.format(at)) % 24;
+}
+
 /** 24 buckets by the hour of `date` in the user's timezone. */
 export function calculateHourPerformance(trades: readonly Trade[], tz?: string | null): TimingBucket[] {
-  const hour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz || fallbackTimeZone() });
+  const hourOf = hourIn(tz);
   const groups: Trade[][] = Array.from({ length: 24 }, () => []);
   for (const t of trades) {
     const at = Date.parse(t.date);
-    if (!Number.isNaN(at)) groups[Number(hour.format(at)) % 24].push(t);
+    if (!Number.isNaN(at)) groups[hourOf(at)].push(t);
   }
   return groups.map((g, i) => toTimingBucket(i, g));
+}
+
+/** Each trade's number within its trading day, 5 = fifth and later. */
+function tradeNumbers(history: readonly Trade[], opts?: Pick<TradingDayOptions, "tz" | "resetOverride">) {
+  const numbers = new Map<string, number>();
+  const days = groupTradesByTradingDay(history, opts?.tz || fallbackTimeZone(), opts?.resetOverride);
+  for (const day of Object.values(days)) {
+    [...day.trades]
+      .sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id))
+      .forEach((t, i) => numbers.set(t.id, Math.min(i + 1, 5)));
+  }
+  return numbers;
 }
 
 /**
@@ -1002,13 +1019,7 @@ export function calculateTradeNumberPerformance(
   history: readonly Trade[],
   opts?: Pick<TradingDayOptions, "tz" | "resetOverride">,
 ): TimingBucket[] {
-  const numbers = new Map<string, number>();
-  const days = groupTradesByTradingDay(history, opts?.tz || fallbackTimeZone(), opts?.resetOverride);
-  for (const day of Object.values(days)) {
-    [...day.trades]
-      .sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id))
-      .forEach((t, i) => numbers.set(t.id, Math.min(i + 1, 5)));
-  }
+  const numbers = tradeNumbers(history, opts);
   return [1, 2, 3, 4, 5].map((n) => toTimingBucket(n, trades.filter((t) => numbers.get(t.id) === n)));
 }
 
@@ -1030,4 +1041,26 @@ export function worstTradeNumberTail(buckets: readonly TimingBucket[]) {
 export function worstHour(buckets: readonly TimingBucket[]): TimingBucket | null {
   const losing = buckets.filter((b) => b.tradeCount >= TIMING_MIN_TRADES && b.netPnl < 0);
   return losing.sort((a, b) => a.netPnl - b.netPnl)[0] ?? null;
+}
+
+/**
+ * The one warning worth showing before the next trade: its number in the day first, then the
+ * current hour. `history` is one account, unfiltered. avgR / avgPnl are per trade.
+ */
+export function pickEdgeNudge(
+  history: readonly Trade[],
+  { tz, resetOverride, todayCount, now }: { tz: string; resetOverride?: ResetOverride | null; todayCount: number; now: Date },
+) {
+  const next = todayCount + 1;
+  const tail = worstTradeNumberTail(calculateTradeNumberPerformance(history, history, { tz, resetOverride }));
+  if (tail && next >= tail.from) {
+    const numbers = tradeNumbers(history, { tz, resetOverride });
+    const avgR = statsAvgR(history.filter((t) => (numbers.get(t.id) ?? 0) >= tail.from));
+    return { kind: "number" as const, next, from: tail.from, avgR, avgPnl: tail.netPnl / tail.tradeCount };
+  }
+  const bad = worstHour(calculateHourPerformance(history, tz));
+  if (bad && bad.key === hourIn(tz)(now.getTime())) {
+    return { kind: "hour" as const, hour: bad.key, avgR: bad.avgR, avgPnl: bad.netPnl / bad.tradeCount };
+  }
+  return null;
 }
