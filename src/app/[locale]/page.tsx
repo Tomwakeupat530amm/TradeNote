@@ -22,14 +22,14 @@ import {
 } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import clsx from "clsx";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { TodayRiskPanel } from "@/components/TodayRiskPanel";
 import { AccountPayoutsModal } from "@/components/AccountPayoutsModal";
 import { DashboardRecentTrades } from "@/components/DashboardRecentTrades";
 import { MarketSessionsBar } from "@/components/MarketSessionsBar";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR, formatAvgR, winRate as computeWinRate } from "@/lib/stats";
-import { accountResetOverride, computeConsistency, computePropRiskSnapshot, resolveDrawdownMode } from "@/lib/propRisk";
+import { accountResetOverride, computeConsistency, computePropRiskSnapshot, resolveBrokerMatch, resolveDrawdownMode } from "@/lib/propRisk";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import { computeConsistencyGuidance, computeTargetProgress } from "@/lib/dashboardMath";
 import { EMPTY_VALUE } from "@/lib/format";
@@ -61,6 +61,7 @@ export default function Dashboard() {
   const tStats = useTranslations("Stats");
   const tradingDay = useTradingDay();
   const fmt = useFormat();
+  const locale = useLocale();
 
   const activeAccounts = useMemo(() => getActiveAccounts(accounts), [accounts]);
   const switcherAccounts = activeAccounts.length > 0 ? activeAccounts : accounts;
@@ -168,6 +169,18 @@ export default function Dashboard() {
   const ignoresOpenTrades =
     drawdownMode === "Intraday" ||
     (drawdownMode === "Static" && /\bvest\b/i.test(`${activeAccount.name} ${activeAccount.type}`));
+  // A fresh broker match already includes open P&L up to its date; later trades bring the caveat back.
+  const brokerMatch = resolveBrokerMatch(activeAccount);
+  const brokerMatchDate = brokerMatch
+    ? new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+        day: "numeric",
+        month: locale === "vi" ? "numeric" : "short",
+        timeZone: riskTz ?? undefined,
+      }).format(new Date(brokerMatch.at))
+    : null;
+  const showOpenNote =
+    ignoresOpenTrades &&
+    (!brokerMatch || accountTrades.some((tr) => new Date(tr.date).getTime() > new Date(brokerMatch.at).getTime()));
   const isTrailingLocked = propRisk ? propRisk.isTrailingLocked : false;
   const highWaterMark = propRisk ? propRisk.highWaterMark : 0;
   const currentDrawdown = propRisk ? propRisk.currentDrawdown : 0;
@@ -440,7 +453,12 @@ export default function Dashboard() {
                       {bufferRemainingText}
                     </span>
                   </div>
-                  {ignoresOpenTrades && (
+                  {brokerMatchDate && (
+                    <span data-testid="drawdown-match-note" className="order-last w-full text-[11px] text-gray-400">
+                      {t('broker_match_note', { date: brokerMatchDate })}
+                    </span>
+                  )}
+                  {showOpenNote && (
                     <span data-testid="drawdown-open-note" className="order-last w-full text-[11px] text-gray-400">
                       {t('open_trades_note')}
                     </span>

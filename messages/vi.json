@@ -167,6 +167,7 @@
     "peak_hwm": "Đỉnh Cao Nhất (HWM):",
     "breach_level": "Mức Vi Phạm (Breach):",
     "open_trades_note": "Chưa tính lệnh đang mở",
+    "broker_match_note": "đã khớp với sàn {date}",
     "safe_buffer": "Buffer An Toàn:",
     "bullets_left": "🛡️ {count} Bullets còn lại",
     "detail_r_multiple": "Hệ số R-Multiple",
@@ -363,6 +364,14 @@
     "bulk_delete_failed": "Xóa hàng loạt thất bại."
   },
   "Accounts": {
+    "brokerMatch": {
+      "title": "Khớp với sàn",
+      "hint": "Không bắt buộc. Nhập đúng số sàn đang hiển thị. Xoá cả hai ô để bỏ khớp.",
+      "balance": "Số dư hiện tại ($)",
+      "threshold": "Ngưỡng drawdown hiện tại ($)",
+      "positive": "Số dư và ngưỡng phải lớn hơn 0.",
+      "below": "Ngưỡng drawdown phải thấp hơn số dư."
+    },
     "payout_program_label": "Chương trình rút tiền (tuỳ chọn)",
     "payout_program_none": "Chưa chọn",
     "profit_split_label": "Tỉ lệ chia lãi (tuỳ chọn)",

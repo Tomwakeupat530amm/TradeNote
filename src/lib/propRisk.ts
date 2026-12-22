@@ -1,4 +1,4 @@
-import type { Account, DrawdownMode, TrailingLockMode, DailyLossBasis } from "@/store/useAccountStore";
+import type { Account, BrokerMatch, DrawdownMode, TrailingLockMode, DailyLossBasis } from "@/store/useAccountStore";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
 import { nowTradingDayKey, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
 
@@ -93,6 +93,19 @@ export function accountResetOverride(account: Account | null | undefined): Reset
   return resetTime || resetTz ? { resetTime, resetTz } : null;
 }
 
+/**
+ * The broker match as it applies to this account: only usable numbers, and no threshold on a Static
+ * account (it never moves). null = nothing to apply.
+ */
+export function resolveBrokerMatch(account: Account | null | undefined): BrokerMatch | null {
+  const match = account?.rules?.brokerMatch;
+  if (!match || !Number.isFinite(new Date(match.at).getTime())) return null;
+  const positive = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : undefined);
+  const balance = positive(match.balance);
+  const threshold = resolveDrawdownMode(account) === "Static" ? undefined : positive(match.threshold);
+  return balance === undefined && threshold === undefined ? null : { at: match.at, balance, threshold };
+}
+
 function tradesOf<T extends PropRiskTrade>(trades: readonly T[], account: Account): T[] {
   return trades.filter((t) => t.accountId === account.id);
 }
@@ -110,10 +123,15 @@ interface TimelineEvent {
   time: number;
 }
 
-/** Merge trades and payouts oldest-to-newest. Array.prototype.sort is stable, preserving input order on ties. */
+/**
+ * Merge trades and payouts oldest-to-newest. Array.prototype.sort is stable, preserving input order on ties.
+ * A matched broker balance is one extra step at `at` that moves the running balance onto it, so
+ * everything up to `at` is not counted again.
+ */
 function chronologicalEvents(
   trades: readonly PropRiskTrade[],
   payouts: readonly PropRiskPayout[],
+  account: Account,
 ): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const t of trades) {
@@ -121,6 +139,12 @@ function chronologicalEvents(
   }
   for (const p of payouts) {
     events.push({ delta: -p.amount, date: p.date, time: new Date(p.date).getTime() });
+  }
+  const match = resolveBrokerMatch(account);
+  if (match?.balance !== undefined) {
+    const time = new Date(match.at).getTime();
+    const before = events.reduce((sum, ev) => (ev.time <= time ? sum + ev.delta : sum), account.initialBalance);
+    events.push({ delta: match.balance - before, date: match.at, time });
   }
   events.sort((a, b) => a.time - b.time);
   return events;
@@ -144,7 +168,7 @@ export function computeHighWaterMark(
     return highWaterMark;
   }
 
-  const events = chronologicalEvents(tradesOf(trades, account), payoutsOf(payouts, account));
+  const events = chronologicalEvents(tradesOf(trades, account), payoutsOf(payouts, account), account);
 
   if (mode === "End of Day") {
     const ov = resolveOverride(account, override);
@@ -185,7 +209,10 @@ export function computePropRiskSnapshot(
   const drawdownMode = resolveDrawdownMode(account);
   const tradingPnL = accountTrades.reduce((acc, trade) => acc + trade.pnl, 0);
   const totalPayouts = accountPayouts.reduce((acc, payout) => acc + payout.amount, 0);
-  const currentBalance = account.initialBalance + tradingPnL - totalPayouts;
+  const currentBalance = chronologicalEvents(accountTrades, accountPayouts, account).reduce(
+    (balance, ev) => balance + ev.delta,
+    account.initialBalance,
+  );
 
   const maxDrawdownLimit = account.rules.trailingMaxDrawdown;
   const highWaterMark = computeHighWaterMark(
@@ -217,6 +244,15 @@ export function computePropRiskSnapshot(
     } else {
       breachLevel = rawBreachLevel;
     }
+  }
+
+  // The broker's threshold only ever tightens: it also counts open profit, which the app never sees.
+  const matchedThreshold = resolveBrokerMatch(account)?.threshold;
+  if (matchedThreshold !== undefined && matchedThreshold > breachLevel) {
+    breachLevel = matchedThreshold;
+    isTrailingLocked =
+      resolveTrailingLockMode(account) !== "none" &&
+      breachLevel >= account.initialBalance + resolveTrailingLockOffset(account);
   }
 
   // Reference ceiling above breachLevel (equals initialBalance for Static, HWM when unlocked,

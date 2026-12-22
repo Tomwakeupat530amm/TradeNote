@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getActiveAccounts, isAccountArchived, useAccountStore, Account, type PayoutProgram } from "@/store/useAccountStore";
 import { usePayoutStore } from "@/store/usePayoutStore";
+import { usePreferenceStore } from "@/store/usePreferenceStore";
+import { fetchRiskTrades } from "@/hooks/useAccountsRisk";
 import { Archive, ArchiveRestore, ChevronDown, PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
@@ -11,11 +13,14 @@ import {
   DEFAULT_DRAWDOWN_MODE,
   DEFAULT_TRAILING_LOCK_MODE,
   DEFAULT_TRAILING_LOCK_OFFSET,
+  accountResetOverride,
+  computePropRiskSnapshot,
   type DrawdownMode,
   type TrailingLockMode,
 } from "@/lib/propRisk";
 import { VEST_SPLITS } from "@/lib/payoutRules";
 import { nextAccountName } from '@/lib/accountName';
+import { buildBrokerMatch } from "@/lib/brokerMatch";
 import { BULENOX_SCALING, FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
 import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
 import { useFormat } from "@/lib/useFormat";
@@ -94,6 +99,11 @@ export default function AccountsPage() {
   const [riskBase, setRiskBase] = useState<"drawdown" | "balance">("drawdown");
   const [enableHardStop, setEnableHardStop] = useState(false);
   const [dailyLossAlertThreshold, setDailyLossAlertThreshold] = useState("80");
+
+  // "Match broker": `at` moves only when one of the two fields was typed in.
+  const [matchBalance, setMatchBalance] = useState("");
+  const [matchThreshold, setMatchThreshold] = useState("");
+  const [matchTouched, setMatchTouched] = useState({ balance: false, threshold: false });
 
   // Set by a template or the edited account; the tiers follow the balance on save.
   const [hasScaling, setHasScaling] = useState(false);
@@ -176,6 +186,9 @@ export default function AccountsPage() {
     setEnableHardStop(false);
     setDailyLossAlertThreshold("80");
     setHasScaling(false);
+    setMatchBalance("");
+    setMatchThreshold("");
+    setMatchTouched({ balance: false, threshold: false });
     setEditingAccountId(null);
     setIsAdding(true);
   };
@@ -264,6 +277,9 @@ export default function AccountsPage() {
     setDailyLossAlertThreshold((rules.dailyLossAlertThreshold ?? 80).toString());
     
     setHasScaling(Boolean(rules.scaling));
+    setMatchBalance(rules.brokerMatch?.balance?.toString() ?? "");
+    setMatchThreshold(rules.brokerMatch?.threshold?.toString() ?? "");
+    setMatchTouched({ balance: false, threshold: false });
     
     setEditingAccountId(account.id);
     setIsAdding(true);
@@ -303,6 +319,40 @@ export default function AccountsPage() {
     }
     const parsedQuickAssets = parseQuickAssetsInput(quickAssetsInput);
     const editingAccount = editingAccountId ? accounts.find((a) => a.id === editingAccountId) : undefined;
+    let brokerMatch = editingAccount?.rules?.brokerMatch;
+    if (matchTouched.balance || matchTouched.threshold) {
+      // A field left as prefilled is stale once `at` moves: carry today's computed number instead.
+      // The same numbers tell whether a lone threshold is below the balance.
+      const carries =
+        (!matchTouched.balance && matchBalance !== "") || (!matchTouched.threshold && matchThreshold !== "");
+      let current = null;
+      if (editingAccount && (carries || matchBalance.trim() === "")) {
+        try {
+          if (!allPayoutsLoaded && !payoutsSchemaUnavailable) throw new Error("payouts not loaded");
+          current = computePropRiskSnapshot(await fetchRiskTrades([editingAccount.id]), editingAccount, {
+            tz: usePreferenceStore.getState().preferences?.timezone || "UTC",
+            override: accountResetOverride(editingAccount),
+            payouts,
+          });
+        } catch (err) {
+          console.error(err);
+          toast.error(c("failed_save"));
+          return;
+        }
+      }
+      const built = buildBrokerMatch({
+        balance: { raw: matchBalance, touched: matchTouched.balance },
+        threshold: { raw: drawdownMode === "Static" ? "" : matchThreshold, touched: matchTouched.threshold },
+        current,
+        fallbackBalance: Number(initialBalance),
+        now: new Date(),
+      });
+      if (built.error) {
+        toast.error(t(`brokerMatch.${built.error}`));
+        return;
+      }
+      brokerMatch = built.match;
+    }
     const accountData = {
       name,
       type: `${platform} - ${status}`,
@@ -332,6 +382,7 @@ export default function AccountsPage() {
         enableHardStop,
         dailyLossAlertThreshold: Number(dailyLossAlertThreshold) || 80,
         ...(editingAccount?.rules?.archived ? { archived: true } : {}),
+        ...(brokerMatch ? { brokerMatch } : {}),
         ...(programOptions.includes(payoutProgram as PayoutProgram)
           ? {
               payoutProgram: payoutProgram as PayoutProgram,
@@ -1126,6 +1177,23 @@ export default function AccountsPage() {
 
             </div>
           </div>
+
+          <fieldset className="mt-6 rounded-lg border border-white/10 bg-gray-950/60 p-4">
+            <legend className="px-1 text-sm font-medium text-white">{t('brokerMatch.title')}</legend>
+            <p className="text-xs text-gray-400">{t('brokerMatch.hint')}</p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-medium text-gray-400">
+                {t('brokerMatch.balance')}
+                <input type="number" step="any" name="matchBalance" value={matchBalance} onChange={(e) => { setMatchBalance(e.target.value); setMatchTouched((v) => ({ ...v, balance: true })); }} className="mt-1 block w-full rounded-md border-0 bg-white/5 py-1.5 px-3 text-sm text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500" />
+              </label>
+              {drawdownMode !== "Static" && (
+                <label className="block text-xs font-medium text-gray-400">
+                  {t('brokerMatch.threshold')}
+                  <input type="number" step="any" name="matchThreshold" value={matchThreshold} onChange={(e) => { setMatchThreshold(e.target.value); setMatchTouched((v) => ({ ...v, threshold: true })); }} className="mt-1 block w-full rounded-md border-0 bg-white/5 py-1.5 px-3 text-sm text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500" />
+                </label>
+              )}
+            </div>
+          </fieldset>
 
           <div className="mt-6 flex items-center justify-end gap-x-6">
             <button type="button" onClick={() => { setIsAdding(false); setEditingAccountId(null); }} className="text-sm font-semibold leading-6 text-white">

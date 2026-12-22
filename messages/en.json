@@ -167,6 +167,7 @@
     "peak_hwm": "High Water Mark (HWM):",
     "breach_level": "Breach Level:",
     "open_trades_note": "Open trades are not counted",
+    "broker_match_note": "matched to broker {date}",
     "safe_buffer": "Safe Buffer:",
     "bullets_left": "🛡️ {count} Bullets remaining",
     "detail_r_multiple": "R-Multiple",
@@ -363,6 +364,14 @@
     "bulk_delete_failed": "Failed to delete selected trades."
   },
   "Accounts": {
+    "brokerMatch": {
+      "title": "Match broker",
+      "hint": "Optional. Type the numbers exactly as your broker platform shows them now. Clear both to remove.",
+      "balance": "Current balance ($)",
+      "threshold": "Current drawdown threshold ($)",
+      "positive": "Balance and threshold must be above 0.",
+      "below": "The drawdown threshold must be below the balance."
+    },
     "payout_program_label": "Payout program (optional)",
     "payout_program_none": "Not set",
     "profit_split_label": "Profit split (optional)",

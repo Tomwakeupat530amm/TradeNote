@@ -241,6 +241,18 @@ describe("backupExport", () => {
   });
 
   describe("fetchAllUserTradesForBackup", () => {
+    it("keeps the broker match of an account", () => {
+      const brokerMatch = { at: "2026-12-22T00:00:00.000Z", balance: 50200, threshold: 49000 };
+      const payload = buildFullBackupPayload({
+        accounts: [{ id: "a", name: "A", type: "Funded", initialBalance: 50000, rules: { trailingMaxDrawdown: 2500, brokerMatch } }],
+        payouts: [],
+        trades: [],
+        preferences: null,
+        exportedAt: new Date("2026-12-22T00:00:00.000Z"),
+      });
+      expect(payload.accounts[0].rules.brokerMatch).toEqual(brokerMatch);
+    });
+
     it("keyset pages across all accounts (active + archived) and stops only on an empty page", async () => {
       const pages: Record<string, unknown>[][] = [
         // Short page (< 500) to prove we do NOT stop early when server caps max_rows below PAGE_SIZE

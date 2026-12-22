@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** The "open trades are not counted" line shows only where the firm counts open P&L. */
-import { describe, it, expect, vi, beforeAll } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { useTradeStore } from "@/store/useTradeStore";
 import { installDomStubs } from "@/test-utils/componentMocks";
 import { memoryStorage, createSupabaseMock } from "@/store/__tests__/storeTestHarness";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
@@ -23,6 +24,8 @@ beforeAll(() => {
   usePreferenceStore.setState({ preferences: { timezone: "UTC" } as never, prefsLoaded: true });
 });
 
+afterEach(cleanup);
+
 describe("open trades note", () => {
   it.each([
     ["Vest - Challenge", "Static", true],
@@ -34,5 +37,18 @@ describe("open trades note", () => {
     useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
     render(<Dashboard />);
     expect(screen.queryByTestId("drawdown-open-note") !== null).toBe(shown);
+  });
+
+  it("replaces the note with the match date until a later trade is logged", () => {
+    const brokerMatch = { at: "2026-03-10T12:00:00Z", balance: 50_200 };
+    const account = { id: "a", name: "Mine", type: "Topstep - Challenge", initialBalance: 50_000, rules: { trailingMaxDrawdown: 2000, drawdownMode: "Intraday", brokerMatch } };
+    useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
+    const { rerender } = render(<Dashboard />);
+    expect(screen.getByTestId("drawdown-match-note")).toBeDefined();
+    expect(screen.queryByTestId("drawdown-open-note")).toBeNull();
+    act(() => useTradeStore.setState({ trades: [{ id: "t", accountId: "a", pnl: 100, result: "Win", date: "2026-03-11T12:00:00Z", confluences: [] } as never] }));
+    rerender(<Dashboard />);
+    expect(screen.getByTestId("drawdown-match-note")).toBeDefined();
+    expect(screen.getByTestId("drawdown-open-note")).toBeDefined();
   });
 });

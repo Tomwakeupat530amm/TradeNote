@@ -48,7 +48,15 @@ export interface ScalingTier {
 
 export type PayoutProgram = "bulenox_master" | "bulenox_momentum" | "bulenox_fast_track" | "vest_funded";
 
+/** Numbers copied from the broker platform at `at`; applied by propRisk. */
+export interface BrokerMatch {
+  at: string;
+  balance?: number;
+  threshold?: number;
+}
+
 export interface AccountRules {
+  brokerMatch?: BrokerMatch;
   /** Funded accounts: which official payout rules apply (dashboard payout card). */
   payoutProgram?: PayoutProgram;
   /** Vest only: trader's share of a payout, percent. */
