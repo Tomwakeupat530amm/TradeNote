@@ -1,4 +1,5 @@
-import type { BrokerMatch } from "@/store/useAccountStore";
+import type { Account, BrokerMatch } from "@/store/useAccountStore";
+import { resolveBrokerMatch } from "@/lib/propRisk";
 
 export interface BrokerMatchInput {
   balance: { raw: string; touched: boolean };
@@ -25,4 +26,21 @@ export function buildBrokerMatch(input: BrokerMatchInput): { match?: BrokerMatch
   }
   if (balance === undefined && threshold === undefined) return {};
   return { match: { at: input.now.toISOString(), balance, threshold } };
+}
+
+const RECENT_MATCH_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Non-null = a balance was matched recently, so a trade logged now may already be inside it. The value
+ * is the date to store for such a trade: just before the match, where `propRisk` does not add it again
+ * (it counts everything up to and including `at` as part of the matched balance).
+ */
+export function preMatchDate(account: Account | null | undefined, now: Date = new Date()): Date | null {
+  const match = resolveBrokerMatch(account);
+  // A threshold alone replaces no balance, so there is nothing to count twice.
+  if (match?.balance === undefined) return null;
+  const at = new Date(match.at).getTime();
+  const age = now.getTime() - at;
+  // 1 s, not more: a longer step could cross the trading-day reset.
+  return age >= 0 && age <= RECENT_MATCH_MS ? new Date(at - 1000) : null;
 }

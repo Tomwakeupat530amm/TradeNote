@@ -8,6 +8,7 @@ import { HardStopBanner } from "@/components/HardStopBanner";
 import { getActiveAccounts, useAccountStore } from "@/store/useAccountStore";
 import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
+import { preMatchDate } from "@/lib/brokerMatch";
 import { buildAccountsRisk, dailyLimitReached, eligibleRiskAccounts } from "@/lib/accountsRisk";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
@@ -62,6 +63,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   );
   const defaultAsset = quickAssets[0] ?? "MNQ";
   const hardStop = useHardStop(activeAccount?.id ?? null);
+  const askInBalance = preMatchDate(activeAccount) !== null;
   // Room left under the account name; only from complete history and payouts.
   const fmt = useFormat();
   const { tz } = useTradingDay();
@@ -97,6 +99,8 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   });
   const [notes, setNotes] = useState("");
   const [mistake, setMistake] = useState(UNRATED);
+  /** Answer to "already in the matched balance?"; null = not answered. */
+  const [inBalance, setInBalance] = useState<boolean | null>(null);
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [compressionRatio, setCompressionRatio] = useState<number | null>(null);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -122,6 +126,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     setPnlSign("+");
     setNotes("");
     setMistake(UNRATED);
+    setInBalance(null);
     setScreenshot(null);
     setCompressionRatio(null);
     setExtraAmounts({});
@@ -159,6 +164,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     setExtraIds([]);
     setExtraAmounts({});
     setSavedIds([]);
+    setInBalance(null);
   }
 
   // Esc key to close
@@ -287,7 +293,14 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     if (inFlightRef.current) return;
     const values = { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot, mistake };
     const now = new Date();
-    const built = buildNewTrade(values, activeAccount?.id, now);
+    const asked = preMatchDate(activeAccount, now) !== null;
+    if (asked && inBalance === null) {
+      toast.warning(t("match_choose"));
+      return;
+    }
+    // Copies follow the same answer, each against its own account's match.
+    const dateFor = (account: typeof activeAccount) => (asked && inBalance && preMatchDate(account, now)) || now;
+    const built = buildNewTrade(values, activeAccount?.id, dateFor(activeAccount));
     if (!built.ok) {
       showFormError(built.error);
       return;
@@ -299,7 +312,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       const extra = buildNewTrade(
         { ...values, pnl: own?.pnl || pnl, pnlSign: own?.sign ?? pnlSign, riskAmount: suggestedRiskInput(account), riskBadInput: false },
         account.id,
-        now,
+        dateFor(account),
       );
       if (!extra.ok) {
         showFormError(extra.error);
@@ -726,6 +739,30 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                     accounts: accounts.filter((a) => savedIds.includes(a.id)).map((a) => a.name).join(", "),
                   })}
                 </p>
+              )}
+
+              {askInBalance && (
+                <fieldset className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                  <legend className="px-1 text-xs font-semibold text-amber-200">{t("match_question")}</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[false, true].map((value) => (
+                      <button
+                        key={String(value)}
+                        type="button"
+                        aria-pressed={inBalance === value}
+                        onClick={() => setInBalance(value)}
+                        className={clsx(
+                          "rounded-xl border px-3 py-2 text-xs font-semibold transition-colors",
+                          inBalance === value
+                            ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
+                            : "border-white/10 bg-gray-950/80 text-gray-300 hover:border-white/30",
+                        )}
+                      >
+                        {t(value ? "match_included" : "match_new")}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
               )}
 
               {/* Optional 1-tap mistake tag; nothing selected = Unrated */}

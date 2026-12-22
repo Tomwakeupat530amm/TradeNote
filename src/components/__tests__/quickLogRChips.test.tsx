@@ -99,3 +99,29 @@ describe("Quick Log R chips", () => {
     expect(tapped).toEqual(typed);
   });
 });
+
+describe("Quick Log after a broker match", () => {
+  const at = new Date(Date.now() - 3_600_000);
+  const matched = acc("a", { brokerMatch: { at: at.toISOString(), balance: 50_400 } });
+  const answer = (key: string) => screen.queryByRole("button", { name: `QuickLog.${key}` });
+
+  it("saves only after a choice, dates an included trade before the match and asks again", async () => {
+    await open(matched);
+    fireEvent.change(amount(), { target: { value: "400" } });
+    await save();
+    expect(addTrade).not.toHaveBeenCalled();
+    fireEvent.click(answer("match_included")!);
+    await save();
+    expect(addTrade.mock.calls[0][0].date).toBe(new Date(at.getTime() - 1000).toISOString());
+    expect(answer("match_included")!.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.change(amount(), { target: { value: "400" } });
+    fireEvent.click(answer("match_new")!);
+    await save();
+    expect(new Date(addTrade.mock.calls[1][0].date).getTime()).toBeGreaterThan(at.getTime());
+  });
+
+  it("does not ask an account that was never matched", async () => {
+    await open(A);
+    expect(answer("match_new")).toBeNull();
+  });
+});

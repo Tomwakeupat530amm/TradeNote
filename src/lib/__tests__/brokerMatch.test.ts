@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildBrokerMatch, type BrokerMatchInput } from "@/lib/brokerMatch";
+import { buildBrokerMatch, preMatchDate, type BrokerMatchInput } from "@/lib/brokerMatch";
+import { computePropRiskSnapshot } from "@/lib/propRisk";
+import type { Account, BrokerMatch } from "@/store/useAccountStore";
 
 const now = new Date("2026-03-10T12:00:00Z");
 const field = (raw: string, touched = true) => ({ raw, touched });
@@ -25,5 +27,33 @@ describe("buildBrokerMatch", () => {
     expect(build({ balance: field("-1") }).error).toBe("positive");
     expect(build({ balance: field("49000"), threshold: field("49000") }).error).toBe("below");
     expect(build({ threshold: field("50000") }).error).toBe("below");
+  });
+});
+
+describe("preMatchDate", () => {
+  const account = (brokerMatch?: BrokerMatch): Account => ({
+    id: "a",
+    name: "50K",
+    type: "Bulenox - Funded",
+    initialBalance: 50_000,
+    rules: { trailingMaxDrawdown: 2500, drawdownMode: "Intraday", brokerMatch },
+  });
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+
+  it("asks only shortly after a balance was matched", () => {
+    expect(preMatchDate(account(), now)).toBeNull();
+    expect(preMatchDate(account({ at: ago(7), balance: 50_400 }), now)).toBeNull();
+    expect(preMatchDate(account({ at: ago(-1), balance: 50_400 }), now)).toBeNull();
+    expect(preMatchDate(account({ at: ago(1), threshold: 49_000 }), now)).toBeNull();
+    expect(preMatchDate(account({ at: ago(1), balance: 50_400 }), now)).not.toBeNull();
+  });
+
+  it("dates an included trade so it is not added on top of the matched balance", () => {
+    const matched = account({ at: ago(1), balance: 50_400 });
+    const balanceWith = (date: Date) =>
+      computePropRiskSnapshot([{ accountId: "a", pnl: 400, date: date.toISOString() }], matched, { tz: "UTC", now })
+        .currentBalance;
+    expect(balanceWith(preMatchDate(matched, now)!)).toBe(50_400);
+    expect(balanceWith(now)).toBe(50_800);
   });
 });
