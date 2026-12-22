@@ -1167,6 +1167,10 @@
     "costs_auto_net_hint": "Net PnL tự tính: {net} (Gross − Phí + Funding)",
     "costs_manual_hint": "Để trống Gross PnL nếu muốn nhập trực tiếp Net PnL."
   },
+  "Manifest": {
+    "shortcut_log_name": "Ghi lệnh",
+    "shortcut_log_description": "Mở ngay form ghi lệnh"
+  },
   "MobileNav": {
     "dashboard": "Tổng quan",
     "journal": "Nhật ký",

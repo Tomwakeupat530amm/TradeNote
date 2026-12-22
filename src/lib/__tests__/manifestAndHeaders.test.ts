@@ -23,6 +23,17 @@ describe("PWA manifest, icons, and security headers", () => {
     );
   });
 
+  it("manifest() has one home screen shortcut that opens Quick Log", () => {
+    expect(manifest().shortcuts).toEqual([
+      expect.objectContaining({
+        name: "Ghi lệnh",
+        short_name: "Ghi lệnh",
+        url: `${manifest().start_url}?log=1`,
+        icons: [expect.objectContaining({ src: "/icon-192.png" })],
+      }),
+    ]);
+  });
+
   it("public/icon-192.png and public/icon-512.png exist and are valid PNGs of expected dimensions", () => {
     const pngMagic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
     for (const [rel, expectedDim] of [

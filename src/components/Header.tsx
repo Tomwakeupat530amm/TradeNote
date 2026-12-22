@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Sparkles, Menu, X, PlusCircle, Eye, EyeOff, Calculator } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -17,6 +17,7 @@ import { useHardStopToast } from "@/hooks/useHardStopToast";
 import { useAccountStore } from "@/store/useAccountStore";
 import { useFormOverlayStore } from "@/store/useFormOverlayStore";
 import { shouldOpenQuickLog } from "@/lib/hotkeys";
+import { useQuickLogDeepLink } from "@/hooks/useQuickLogDeepLink";
 
 export function Header() {
   const t = useTranslations('Header');
@@ -30,6 +31,9 @@ export function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  // A state setter is stable, so the deep link effect does not re-run on render.
+  const openQuickLog = useCallback(() => setIsQuickLogOpen(true), []);
+  useQuickLogDeepLink("desktop", Boolean(user), openQuickLog);
   const privacyMode = Boolean(preferences?.privacyMode);
 
   const handleTogglePrivacy = () => {

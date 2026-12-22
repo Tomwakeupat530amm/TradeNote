@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { 
   LayoutDashboard, BookOpen, BarChart3, Plus, MoreHorizontal, X,
@@ -14,6 +14,7 @@ import { Link, usePathname } from "@/i18n/routing";
 import { useAuthStore } from "@/store/useAuthStore";
 import { QuickLogTradeModal } from "./QuickLogTradeModal";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { useQuickLogDeepLink } from "@/hooks/useQuickLogDeepLink";
 
 function MobileBottomNavInner() {
   const t = useTranslations("MobileNav");
@@ -23,6 +24,8 @@ function MobileBottomNavInner() {
 
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
+  const openQuickLog = useCallback(() => setIsQuickLogOpen(true), []);
+  useQuickLogDeepLink("phone", Boolean(user), openQuickLog);
 
   // Active state matching (distinguishes Analytics overview from ?tab=simulator)
   const isDashboard = pathname === "/";

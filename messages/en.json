@@ -1167,6 +1167,10 @@
     "costs_auto_net_hint": "Net PnL auto-calculated: {net} (Gross − Fee + Funding)",
     "costs_manual_hint": "Leave Gross PnL blank to enter Net PnL directly."
   },
+  "Manifest": {
+    "shortcut_log_name": "Log trade",
+    "shortcut_log_description": "Open the trade log form"
+  },
   "MobileNav": {
     "dashboard": "Dashboard",
     "journal": "Journal",
