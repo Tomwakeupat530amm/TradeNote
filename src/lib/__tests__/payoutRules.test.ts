@@ -110,3 +110,22 @@ describe("Vest", () => {
     expect(run(vest(70), days([2]))!.eligible).toBe(true);
   });
 });
+
+describe("broker match without the history before it", () => {
+  const acc = account("bulenox_master", {}, { brokerMatch: { at: "2026-02-28T00:00:00Z", balance: 57_000 } });
+  const tenDays = even(1000);
+
+  it("never says eligible and sets the flag", () => {
+    expect(run(acc, tenDays)).toMatchObject({ historyIncomplete: true, eligible: false, available: 0 });
+  });
+
+  it("clears after a payout recorded after the match", () => {
+    expect(run(acc, tenDays, [paid(1000, "2026-02-28T12:00:00Z")])!.historyIncomplete).toBe(false);
+    expect(run(acc, tenDays, [paid(1000)])!.historyIncomplete).toBe(true);
+  });
+
+  it("does not affect Vest", () => {
+    const vest = account("vest_funded", {}, { brokerMatch: acc.rules.brokerMatch });
+    expect(run(vest, tenDays)!.historyIncomplete).toBe(false);
+  });
+});

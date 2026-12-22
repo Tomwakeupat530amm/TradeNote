@@ -4,6 +4,7 @@ import { AlertTriangle, Check, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { computePayoutStatus, type PayoutCondition } from "@/lib/payoutRules";
+import { resolveBrokerMatch } from "@/lib/propRisk";
 import { useFormat } from "@/lib/useFormat";
 import type { Account } from "@/store/useAccountStore";
 import { usePayoutStore } from "@/store/usePayoutStore";
@@ -27,6 +28,7 @@ export function PayoutReadyCard({ account }: { account: Account }) {
   if (!status) return null;
 
   const money = (value: number) => fmt.money(value, { decimals: 0 });
+  const matchedAt = status.historyIncomplete ? resolveBrokerMatch(account)?.at : undefined;
 
   const missing: string[] = [];
   let missingProfit = 0;
@@ -62,12 +64,17 @@ export function PayoutReadyCard({ account }: { account: Account }) {
     <section data-testid="payout-ready" className="rounded-2xl border border-white/5 bg-white/[0.02] px-4 py-3">
       <h3 className="text-xs text-gray-400">{t("title")}</h3>
       <p className={`text-base font-semibold ${status.eligible ? "text-emerald-300" : "text-white"}`}>
-        {!status.eligible
+        {status.historyIncomplete
+          ? t("history_incomplete")
+          : !status.eligible
           ? t("not_ready", { items: missing.join(", ") })
           : status.receive === null
             ? t("ready_no_split", { amount: money(status.available) })
             : t("ready", { amount: money(status.available), receive: money(status.receive) })}
       </p>
+      {matchedAt && (
+        <p className="text-xs text-gray-400">{t("history_incomplete_detail", { date: fmt.date(matchedAt, tz) })}</p>
+      )}
       <ul className="mt-2 space-y-1 text-xs text-gray-400">
         {status.conditions.map((c) => {
           const Icon = c.ok ? Check : X;

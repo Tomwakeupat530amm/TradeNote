@@ -145,6 +145,20 @@ describe("computePortfolioCashflow", () => {
   });
 });
 
+describe("computePortfolioCashflow profit split", () => {
+  const received = (rules: Partial<Account["rules"]>) =>
+    computePortfolioCashflow([makeAccount({ rules: { trailingMaxDrawdown: 2000, ...rules } })], [makePayout({ amount: 1000 })]).totalPayouts;
+
+  it("counts the trader's share when the split is known", () => {
+    expect(received({ payoutProgram: "vest_funded", profitSplit: 80 })).toBe(800);
+    expect(received({ payoutProgram: "bulenox_master" })).toBe(900);
+  });
+
+  it("keeps the recorded amount when the split is unknown", () => {
+    expect(received({ payoutProgram: "vest_funded" })).toBe(1000);
+  });
+});
+
 describe("sumPayoutsByAccount", () => {
   it("groups positive payout totals by accountId", () => {
     const payouts: AccountPayout[] = [

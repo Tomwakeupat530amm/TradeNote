@@ -1,3 +1,4 @@
+import { payoutSplit } from "@/lib/payoutRules";
 import type { Account } from "@/store/useAccountStore";
 import type { AccountPayout } from "@/store/usePayoutStore";
 
@@ -35,8 +36,10 @@ export function computePortfolioCashflow(
   }
 
   let payoutsSum = 0;
+  // Recorded amounts are gross; money received is the trader's share (unknown split: as recorded).
+  const splits = new Map(accounts.map((a) => [a.id, payoutSplit(a)]));
   for (const p of payouts) {
-    payoutsSum += safeNonNegative(p.amount);
+    payoutsSum += (safeNonNegative(p.amount) * (splits.get(p.accountId) ?? 100)) / 100;
   }
 
   const totalSpent = Number(spentSum.toFixed(2));

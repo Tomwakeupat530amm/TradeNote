@@ -8,6 +8,7 @@ import type { Account } from "@/store/useAccountStore";
 import { usePayoutStore, PayoutValidationError } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useFormat } from "@/lib/useFormat";
+import { payoutSplit } from "@/lib/payoutRules";
 import { Button, Modal } from "@/components/ui";
 
 export interface AccountPayoutsModalProps {
@@ -37,6 +38,9 @@ export function AccountPayoutsModal({ open, onClose, account }: AccountPayoutsMo
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const split = payoutSplit(account);
+  const isBulenox = account.rules?.payoutProgram?.startsWith("bulenox") ?? false;
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,10 +138,15 @@ export function AccountPayoutsModal({ open, onClose, account }: AccountPayoutsMo
                 placeholder="1000"
                 className="block w-full rounded-md border-0 bg-white/5 px-3 py-1.5 text-sm text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-emerald-500 font-mono"
               />
+              {split !== null && Number(amount) > 0 && (
+                <p className="mt-1 text-xs text-gray-400">
+                  {t("you_receive", { amount: fmt.money((Number(amount) * split) / 100) })}
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="payout-date" className="block text-xs font-medium text-gray-300 mb-1">
-                {t("date_label")}
+                {t(isBulenox ? "date_label_paid" : "date_label")}
               </label>
               <input
                 id="payout-date"
@@ -145,8 +154,14 @@ export function AccountPayoutsModal({ open, onClose, account }: AccountPayoutsMo
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
+                aria-describedby={isBulenox ? "payout-date-hint" : undefined}
                 className="block w-full rounded-md border-0 bg-white/5 px-3 py-1.5 text-sm text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-emerald-500"
               />
+              {isBulenox && (
+                <p id="payout-date-hint" className="mt-1 text-xs text-gray-400">
+                  {t("date_hint_paid")}
+                </p>
+              )}
             </div>
           </div>
 

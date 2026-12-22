@@ -37,6 +37,13 @@ describe("PayoutReadyCard", () => {
     expect(screen.getByTestId("payout-inactive")).toBeTruthy();
   });
 
+  it("does not conclude after a broker match", () => {
+    const matched = { ...account, rules: { ...account.rules, brokerMatch: { at: "2026-02-28T00:00:00Z", balance: 57_000 } } };
+    render(<PayoutReadyCard account={matched} />);
+    expect(screen.getByTestId("payout-ready").textContent).toContain("PayoutReady.history_incomplete");
+    expect(screen.getByTestId("payout-row-bestDay")).toBeTruthy();
+  });
+
   it("renders nothing for an unknown size or before payouts load", () => {
     expect(render(<PayoutReadyCard account={{ ...account, initialBalance: 60_000 }} />).container).toBeEmptyDOMElement();
     usePayoutStore.setState({ allPayoutsLoaded: false });

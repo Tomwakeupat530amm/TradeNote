@@ -1,5 +1,5 @@
 import { computeConsistencyGuidance } from "@/lib/dashboardMath";
-import { accountResetOverride, computePropRiskSnapshot, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
+import { accountResetOverride, computePropRiskSnapshot, resolveBrokerMatch, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
 import { nowTradingDayKey, tradingDayKey } from "@/lib/tradingDay";
 import type { Account, PayoutProgram } from "@/store/useAccountStore";
 
@@ -49,6 +49,13 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 export const VEST_SPLITS = [70, 80, 90, 95] as const;
 export const INACTIVITY_WARN_DAYS = 5;
 
+/** Trader's share in percent of a gross payout; null when unknown. */
+export function payoutSplit(account: Account): number | null {
+  const program = account.rules?.payoutProgram;
+  if (!program) return null;
+  return program === "vest_funded" ? (account.rules.profitSplit ?? null) : BULENOX_SPLIT;
+}
+
 export type PayoutCondition =
   | { key: "days"; ok: boolean; have: number; need: number; missing: number; dayMin: number | null }
   | { key: "balance"; ok: boolean; missing: number }
@@ -64,6 +71,8 @@ export interface PayoutStatus {
   /** Trader's share of `available`; null when the split is unknown. */
   receive: number | null;
   conditions: PayoutCondition[];
+  /** A broker match newer than the last payout: cycle trades before it are not in the app. */
+  historyIncomplete: boolean;
   /** Bulenox Master only: calendar days without a trade, once it reaches the warning. */
   inactiveDays: number | null;
 }
@@ -147,7 +156,7 @@ export function computePayoutStatus(
   };
 
   let max: number;
-  let split: number | null = BULENOX_SPLIT;
+  const split = payoutSplit(account);
 
   if (program === "bulenox_master") {
     const reserve = MASTER.reserve[size];
@@ -189,13 +198,15 @@ export function computePayoutStatus(
       [min - profit, min - aboveThreshold],
     );
   } else {
-    split = account.rules.profitSplit ?? null;
     // Unknown split: check the $1 minimum against the lowest one Vest sells.
     const min = Math.ceil(100 / (split ?? VEST_SPLITS[0]));
     max = addAmounts(min, size + min, [profit], [min - profit]);
   }
 
-  const eligible = conditions.every((c) => c.ok);
+  // Vest has no best-day or day-count rule, so missing trades cannot fool it.
+  const match = resolveBrokerMatch(account);
+  const historyIncomplete = program !== "vest_funded" && match !== null && new Date(match.at).getTime() > since;
+  const eligible = !historyIncomplete && conditions.every((c) => c.ok);
   const available = eligible ? max : 0;
 
   let inactiveDays: number | null = null;
@@ -214,6 +225,7 @@ export function computePayoutStatus(
     available,
     receive: split === null ? null : (available * split) / 100,
     conditions,
+    historyIncomplete,
     inactiveDays,
   };
 }
