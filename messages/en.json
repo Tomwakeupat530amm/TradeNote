@@ -1422,5 +1422,16 @@
     "invalid_inputs": "Enter positive numbers (and Entry ≠ Stop Loss) to calculate.",
     "btn_apply": "Use Size ({size})",
     "btn_close": "Close"
+  },
+  "AccountsRisk": {
+    "title": "All accounts",
+    "daily_left": "Daily loss left",
+    "drawdown_left": "Drawdown left",
+    "today": "Today",
+    "limit_reached": "Limit reached",
+    "near_limit": "Near",
+    "error": "Couldn't load all accounts.",
+    "retry": "Retry",
+    "loading": "Loading accounts"
   }
 }

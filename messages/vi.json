@@ -1422,5 +1422,16 @@
     "invalid_inputs": "Nhập các giá trị dương (và Entry ≠ Stop Loss) để tính khối lượng.",
     "btn_apply": "Dùng khối lượng ({size})",
     "btn_close": "Đóng"
+  },
+  "AccountsRisk": {
+    "title": "Tất cả tài khoản",
+    "daily_left": "Lỗ ngày còn",
+    "drawdown_left": "Drawdown còn",
+    "today": "Hôm nay",
+    "limit_reached": "Đã chạm giới hạn",
+    "near_limit": "Sắp chạm",
+    "error": "Không tải được các tài khoản.",
+    "retry": "Thử lại",
+    "loading": "Đang tải tài khoản"
   }
 }
