@@ -2,17 +2,20 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, Copy, X } from "lucide-react";
+import { Upload, FileSpreadsheet, AlertTriangle, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal, Button } from "@/components/ui";
 import { useAccountStore } from "@/store/useAccountStore";
-import { isHistoryReady, useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
+import { useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
+import { useTradingDay } from "@/hooks/useTradingDay";
+import { buildPreviewRows } from "@/lib/csvImport/importPlan";
+import { ImportPreviewTable } from "@/components/import/ImportPreviewTable";
+import { useImportHistory } from "@/components/import/useImportHistory";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { useFormat } from "@/lib/useFormat";
 import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
 import { accountResetOverride } from "@/lib/propRisk";
-import { resolveZone } from "@/lib/tradingDay";
-import { useTradingDay } from "@/hooks/useTradingDay";
+import { fallbackTimeZone, resolveZone } from "@/lib/tradingDay";
 import { defaultSourceTimeZone, ImportSourceOptions, saveSourceTimeZone } from "@/components/ImportSourceOptions";
 import {
   CSV_ADAPTER_IDS,
@@ -29,15 +32,6 @@ export interface ImportTradesModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
-
-type PreviewRowStatus = "new" | "duplicate" | "locked";
-
-interface AnnotatedPreviewRow {
-  trade: NewTradeInput;
-  status: PreviewRowStatus;
-}
-
-const PREVIEW_LIMIT = 8;
 
 const GENERIC_FIELDS: Array<{ key: keyof GenericColumnMapping; labelKey: string }> = [
   { key: "date", labelKey: "col_date" },
@@ -59,9 +53,9 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   useFormOverlayRegistration("import-trades", isOpen);
 
   const { accounts, activeAccountId } = useAccountStore();
-  const { trades, importTrades } = useTradeStore();
-  const historyReady = useTradeStore((s) => isHistoryReady(s, activeAccountId));
-  const userTz = useTradingDay().tz;
+  const { importTrades } = useTradeStore();
+  const tradingDay = useTradingDay();
+  const userTz = tradingDay.tz;
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) ?? null,
@@ -86,8 +80,18 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const [zoneByAdapter, setZoneByAdapter] = useState<Partial<Record<CsvAdapterId, string>>>({});
   const [bulenoxFees, setBulenoxFees] = useState(true);
+  const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
+  const [session, setSession] = useState(0);
+
+  const toggleRestored = (key: string) =>
+    setRestored((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   const resetState = () => {
+    setRestored(new Set());
     setFileName(null);
     setRawText(null);
     setSelectedAdapter("auto");
@@ -112,6 +116,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       const parsedHeader = parseCsv(text);
       setFileName(file.name);
       setRawText(text);
+      setRestored(new Set());
+      setSession((n) => n + 1);
       setSelectedAdapter("auto");
       setColumnMapping(inferGenericMapping(parsedHeader.headers));
       setApplyDefaultRisk(false);
@@ -153,10 +159,17 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   );
   const sourceTimeZone = zoneByAdapter[fileAdapter] ?? defaultSourceTimeZone(fileAdapter);
   const isBulenox = /\bbulenox\b/i.test(`${activeAccount?.name ?? ""} ${activeAccount?.type ?? ""}`);
+  const targetIds = useMemo(
+    () => (rawText && activeAccount ? [activeAccount.id] : []),
+    [rawText, activeAccount],
+  );
+  const history = useImportHistory(targetIds, session);
   const existingExternalIds = useMemo(
     () =>
-      trades.flatMap((tr) => (tr.accountId === activeAccount?.id && tr.externalId ? [tr.externalId.trim()] : [])),
-    [trades, activeAccount],
+      history.existing.flatMap((tr) =>
+        tr.accountId === activeAccount?.id && tr.externalId ? [tr.externalId.trim()] : [],
+      ),
+    [history.existing, activeAccount],
   );
 
   const parsed = useMemo(() => {
@@ -187,43 +200,32 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     [parsed, activeAccount],
   );
 
-  const preview = useMemo(() => {
-    if (!parsed || !activeAccount) return null;
+  const rows = useMemo(() => {
+    if (!parsed || !activeAccount) return [];
+    return buildPreviewRows({
+      trades: parsed.trades,
+      accountId: activeAccount.id,
+      existing: history.existing,
+      accounts,
+      tz: tradingDay.tz ?? fallbackTimeZone(),
+    });
+  }, [parsed, activeAccount, history.existing, accounts, tradingDay.tz]);
 
-    const existingExternalIds = new Set<string>();
-    for (const tr of trades) {
-      if (tr.accountId !== activeAccount.id) continue;
-      if (tr.externalId && tr.externalId.trim() !== "") {
-        existingExternalIds.add(tr.externalId.trim());
-      }
-    }
-
-    const seenInFile = new Set<string>();
-    let readyCount = 0;
-    let duplicateCount = 0;
-    const rows: AnnotatedPreviewRow[] = [];
-
-    for (const item of parsed.trades) {
-      const ext = item.externalId?.trim() || null;
-      if (ext && (existingExternalIds.has(ext) || seenInFile.has(ext))) {
-        duplicateCount += 1;
-        rows.push({ trade: item, status: "duplicate" });
-        continue;
-      }
-      if (ext) seenInFile.add(ext);
-
-      readyCount += 1;
-      rows.push({ trade: item, status: "new" });
-    }
-
-    return { rows, readyCount, duplicateCount };
-  }, [parsed, activeAccount, trades]);
+  const readyCount = rows.filter(
+    (r) => r.status === "new" || (r.status === "manual" && restored.has(r.key)),
+  ).length;
+  const duplicateCount = rows.filter((r) => r.status === "duplicate").length;
+  const skippedManualCount = rows.filter((r) => r.status === "manual" && !restored.has(r.key)).length;
 
   const handleImport = async () => {
-    if (!activeAccount || !parsed || parsed.trades.length === 0) return;
+    if (!activeAccount || !parsed || history.status !== "ready" || readyCount === 0) return;
     setIsImporting(true);
     try {
-      const res = await importTrades(activeAccount.id, parsed.trades);
+      // Exact duplicates stay in the batch: the store skips and counts them.
+      const items: NewTradeInput[] = rows
+        .filter((r) => r.status !== "manual" || restored.has(r.key))
+        .map((r) => r.trade);
+      const res = await importTrades(activeAccount.id, items);
       if (res.errorCount > 0) {
         toast.warning(
           t("toast_partial_error", { inserted: res.insertedCount, errors: res.errorCount }),
@@ -256,9 +258,6 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   if (!activeAccount) return null;
 
   const activeAdapter: CsvAdapterId = parsed?.adapter ?? (selectedAdapter === "auto" ? "generic" : selectedAdapter);
-  const readyCount = preview?.readyCount ?? 0;
-  // Tradovate fill matching needs every stored trade of the account.
-  const waitingForHistory = parsed?.adapter === "tradovate" && !historyReady;
   const csvPlanLabel = accountMismatch
     ? accountMismatch.accountPlan ||
       (accountMismatch.detectedBalance != null
@@ -282,7 +281,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
           <Button
             variant="primary"
             onClick={handleImport}
-            disabled={isImporting || !parsed || readyCount === 0 || waitingForHistory}
+            disabled={isImporting || !parsed || history.status !== "ready" || readyCount === 0}
             data-testid="csv-import-submit"
           >
             {isImporting ? t("btn_importing") : t("btn_import", { count: readyCount })}
@@ -431,8 +430,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                 isBulenox && parsed?.missingFeeColumn
                   ? {
                       enabled: bulenoxFees,
-                      total: (preview?.rows ?? []).reduce(
-                        (sum, row) => sum + (row.status === "new" ? (row.trade.fee ?? 0) : 0),
+                      total: rows.reduce(
+                        (sum, row) => sum + (row.status === "new" || restored.has(row.key) ? (row.trade.fee ?? 0) : 0),
                         0,
                       ),
                       unknownSymbols: parsed.unknownFeeSymbols ?? [],
@@ -530,20 +529,43 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
               </div>
             )}
 
+            {history.status === "loading" && <p className="text-xs text-ink-muted">{t("history_loading")}</p>}
+            {history.status === "error" && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300"
+              >
+                <span>{t("history_error")}</span>
+                <Button variant="secondary" onClick={history.retry}>
+                  {t("history_retry")}
+                </Button>
+              </div>
+            )}
+            {skippedManualCount > 0 && history.status === "ready" && (
+              <div
+                role="alert"
+                data-testid="csv-manual-skipped"
+                className="flex items-start gap-2 rounded-lg border border-amber-500/60 bg-amber-500/15 p-3 text-sm font-semibold text-amber-300"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{t("manual_skipped", { count: skippedManualCount })}</span>
+              </div>
+            )}
+
             {/* Preview Counts & Totals */}
-            {parsed && preview && (
+            {parsed && (
               <>
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
                     <div className="text-xs text-ink-muted">{t("stat_ready")}</div>
                     <div className="mt-0.5 text-base font-bold text-emerald-400" data-testid="csv-stat-ready">
-                      {preview.readyCount}
+                      {readyCount}
                     </div>
                   </div>
                   <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
                     <div className="text-xs text-ink-muted">{t("stat_duplicates")}</div>
                     <div className="mt-0.5 text-base font-bold text-amber-400" data-testid="csv-stat-duplicates">
-                      {preview.duplicateCount}
+                      {duplicateCount}
                     </div>
                   </div>
                   <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
@@ -587,70 +609,11 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                       </div>
                     </div>
 
-                    {/* Preview Table */}
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-ink-muted">
-                        {t("preview_title", {
-                          shown: Math.min(PREVIEW_LIMIT, preview.rows.length),
-                          total: preview.rows.length,
-                        })}
-                      </p>
-                      <div className="overflow-x-auto rounded-lg border border-line">
-                        <table className="w-full text-left text-xs">
-                          <thead className="border-b border-line bg-surface-2/60 text-ink-muted">
-                            <tr>
-                              <th className="px-2.5 py-2 font-medium">{t("th_date")}</th>
-                              <th className="px-2.5 py-2 font-medium">{t("th_asset")}</th>
-                              <th className="px-2.5 py-2 font-medium">{t("th_side")}</th>
-                              <th className="px-2.5 py-2 font-medium text-right">{t("th_size")}</th>
-                              <th className="px-2.5 py-2 font-medium text-right">{t("th_net_pnl")}</th>
-                              <th className="px-2.5 py-2 font-medium text-right">{t("th_risk")}</th>
-                              <th className="px-2.5 py-2 font-medium text-right">{t("th_status")}</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-line">
-                            {preview.rows.slice(0, PREVIEW_LIMIT).map((row, idx) => (
-                              <tr key={`${row.trade.externalId ?? idx}-${idx}`} className="bg-surface-1">
-                                <td className="px-2.5 py-1.5 font-mono text-ink-muted whitespace-nowrap">
-                                  {(row.trade.date ?? "").slice(0, 16).replace("T", " ")}
-                                </td>
-                                <td className="px-2.5 py-1.5 font-semibold text-ink">{row.trade.asset}</td>
-                                <td className="px-2.5 py-1.5 text-ink-muted">{row.trade.side ?? "—"}</td>
-                                <td className="px-2.5 py-1.5 font-mono text-right text-ink">
-                                  {row.trade.lotSize}
-                                </td>
-                                <td
-                                  className={`px-2.5 py-1.5 font-mono text-right font-semibold ${
-                                    row.trade.pnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                                  }`}
-                                >
-                                  {fmt.money(row.trade.pnl, { sign: "always" })}
-                                </td>
-                                <td className="px-2.5 py-1.5 font-mono text-right text-ink-muted">
-                                  {row.trade.riskAmount != null
-                                    ? fmt.money(row.trade.riskAmount)
-                                    : t("unrated_risk")}
-                                </td>
-                                <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
-                                  {row.status === "new" && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">
-                                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                      {t("status_new")}
-                                    </span>
-                                  )}
-                                  {row.status === "duplicate" && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-400">
-                                      <Copy className="h-3 w-3" aria-hidden="true" />
-                                      {t("status_duplicate")}
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                    <ImportPreviewTable
+                      rows={rows}
+                      restored={restored}
+                      onToggle={toggleRestored}
+                    />
                   </>
                 ) : (
                   <div className="rounded-lg border border-line bg-surface-2/40 p-4 text-center text-xs text-ink-muted">
