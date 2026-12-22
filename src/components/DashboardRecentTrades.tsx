@@ -11,6 +11,7 @@ import { useFormat } from "@/lib/useFormat";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { EMPTY_VALUE } from "@/lib/format";
+import { UnratedMistakeTag } from "@/components/UnratedMistakeTag";
 import { TradeSlideOverDrawer } from "@/components/TradeSlideOverDrawer";
 
 const LazyQuickLogTradeModal = lazy(() =>
@@ -109,13 +110,14 @@ export function DashboardRecentTrades({ trades, viewUnit }: DashboardRecentTrade
               trade.pnl > 0 ? "text-emerald-400" : trade.pnl < 0 ? "text-rose-400" : "text-gray-300";
 
             return (
+              // the tag control sits beside the row button: buttons cannot be nested
+              <div key={trade.id}>
               <button
-                key={trade.id}
                 type="button"
                 onClick={() => setEditingTrade(trade)}
                 aria-label={t("edit_trade_aria", { asset: trade.asset || EMPTY_VALUE })}
                 data-testid={`recent-trade-row-${trade.id}`}
-                className="w-full py-3 px-3 -mx-3 first:pt-1 last:pb-1 rounded-xl hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-4 text-left cursor-pointer"
+                className="w-full py-3 px-3 -mx-3 rounded-xl hover:bg-white/[0.03] transition-colors flex items-center justify-between gap-4 text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
@@ -172,6 +174,10 @@ export function DashboardRecentTrades({ trades, viewUnit }: DashboardRecentTrade
                   )}
                 </div>
               </button>
+              <div className="pb-2 empty:hidden">
+                <UnratedMistakeTag trade={trade} />
+              </div>
+              </div>
             );
           })}
         </div>

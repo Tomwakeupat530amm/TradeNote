@@ -15,6 +15,7 @@ import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { detectSession, getSessionBadgeColor, TradingSession } from "@/lib/sessionUtils";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import TradeDetailsModal from "@/components/TradeDetailsModal";
+import { UnratedMistakeTag } from "@/components/UnratedMistakeTag";
 import { AutoMistakeBadges } from "@/components/AutoMistakeBadges";
 import { useAutoMistakes } from "@/hooks/useAutoMistakes";
 import { EmptyState } from "@/components/EmptyState";
@@ -1025,6 +1026,7 @@ function JournalContent() {
                                     {tTag(trade.mistake)}
                                   </span>
                                 )}
+                                <UnratedMistakeTag trade={trade} />
                                 <AutoMistakeBadges kinds={autoMistakes?.byTrade.get(trade.id)} />
                                 {trade.confluences?.slice(0, 2).map(c => (
                                   <span key={c} className="inline-flex items-center rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 text-[10px] font-medium text-indigo-300">

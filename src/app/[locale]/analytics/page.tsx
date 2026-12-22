@@ -1187,6 +1187,11 @@ function AnalyticsContent() {
                   )}
                 </ResponsiveContainer>
               </div>
+              {chartViewMode === "equity" && equityComparison.hasAnyMistake && executionMatrix.unratedCount > 0 && (
+                <p data-testid="equity-unrated-note" className="mt-2 text-xs text-gray-500">
+                  {t("equity_unrated_note", { count: executionMatrix.unratedCount })}
+                </p>
+              )}
             </motion.div>
 
             {/* Row 4: Performance by Session */}

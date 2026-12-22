@@ -623,7 +623,8 @@
     "matrix_mistake_loss_title": "Thua Do Phá Luật",
     "matrix_mistake_loss_desc": "Vi phạm kỷ luật làm rò rỉ vốn — ưu tiên vá trước tiên.",
     "matrix_share": "{percent}% lệnh đã gắn thẻ",
-    "matrix_unrated_note": "{count} lệnh chưa gắn thẻ (Unrated) được loại khỏi 4 ô ma trận.",
+    "matrix_unrated_note": "{count} lệnh chưa gắn, chưa tính vào đây.",
+    "equity_unrated_note": "{count} lệnh chưa gắn, đường này đang tính là không lỗi.",
     "matrix_breakeven_note": "{count} lệnh hòa vốn đã gắn thẻ không xếp vào nhóm Thắng/Thua.",
     "equity_actual_label": "Vốn Thực Tế",
     "equity_clean_label": "Nếu Không Mắc Lỗi",
@@ -1450,5 +1451,10 @@
     "badge_quickReentry": "Vào lại nhanh",
     "badge_riskUp": "Tăng rủi ro",
     "badge_bigLoss": "Lỗ quá tay"
+  },
+  "MistakeTagging": {
+    "group_label": "Lỗi",
+    "followed_rules": "Đúng luật",
+    "tag_btn": "Gắn lỗi"
   }
 }

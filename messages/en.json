@@ -623,7 +623,8 @@
     "matrix_mistake_loss_title": "Mistake Loss",
     "matrix_mistake_loss_desc": "Rule violation leaked capital — top priority to cut.",
     "matrix_share": "{percent}% of rated",
-    "matrix_unrated_note": "{count} untagged (Unrated) trades excluded from the 4 quadrants.",
+    "matrix_unrated_note": "{count} trades not tagged, not counted here.",
+    "equity_unrated_note": "{count} trades not tagged, this line counts them as no mistake.",
     "matrix_breakeven_note": "{count} rated break-even trades excluded from Win/Loss quadrants.",
     "equity_actual_label": "Actual Equity",
     "equity_clean_label": "Without Mistakes",
@@ -1450,5 +1451,10 @@
     "badge_quickReentry": "Fast re-entry",
     "badge_riskUp": "Risk up",
     "badge_bigLoss": "Big loss"
+  },
+  "MistakeTagging": {
+    "group_label": "Mistake",
+    "followed_rules": "Followed rules",
+    "tag_btn": "Tag mistake"
   }
 }

@@ -24,6 +24,8 @@ import { resolveQuickAssets } from "@/lib/quickAssets";
 import { sanitizeDraftScreenshot, writeDrawerDraft } from "@/lib/draftScreenshotHolder";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { PositionCalculatorModal } from "@/components/PositionCalculatorModal";
+import { MistakeChips } from "@/components/MistakeChips";
+import { UNRATED } from "@/lib/psychology";
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -69,6 +71,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     return suggestedRiskInput(activeAccount);
   });
   const [notes, setNotes] = useState("");
+  const [mistake, setMistake] = useState(UNRATED);
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [compressionRatio, setCompressionRatio] = useState<number | null>(null);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -215,7 +218,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
 
   const submitTrade = async (keepOpen: boolean) => {
     const built = buildNewTrade(
-      { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot },
+      { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot, mistake },
       activeAccount?.id,
     );
     if (!built.ok) {
@@ -233,6 +236,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       setPnl("0");
       setPnlSign("+");
       setNotes("");
+      setMistake(UNRATED);
       setScreenshot(null);
       setCompressionRatio(null);
 
@@ -598,6 +602,9 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   </div>
                 </div>
               </div>
+
+              {/* Optional 1-tap mistake tag; nothing selected = Unrated */}
+              <MistakeChips value={mistake} onSelect={setMistake} />
 
               {/* Notes & Screenshot Paste */}
               <div>
