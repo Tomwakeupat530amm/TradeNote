@@ -1628,6 +1628,10 @@
     "failed": "Something went wrong. Please try again.",
     "alert_warn": "Warning ({account}): {pct}% of daily loss used. Left: {left}",
     "alert_limit": "STOP ({account}): daily loss limit reached.",
-    "alert_streak": "{account}: {count} losing trades in a row. Take a break."
+    "alert_streak": "{account}: {count} losing trades in a row. Take a break.",
+    "bulenox_inactive": "Bulenox Master needs at least 1 trade a week. No trade logged:\n{lines}",
+    "bulenox_inactive_line": "• {account}: no trade logged for {days} days",
+    "bulenox_payout": "It's Friday: submit your payout request before 23:59 CT Friday (paid Wednesday).\n{lines}",
+    "bulenox_payout_line": "• {account}: request up to {gross} (you get {net})"
   }
 }

@@ -1,6 +1,6 @@
 import { computeConsistencyGuidance } from "@/lib/dashboardMath";
 import { accountResetOverride, computePropRiskSnapshot, resolveBrokerMatch, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
-import { nowTradingDayKey, tradingDayKey } from "@/lib/tradingDay";
+import { nowTradingDayKey, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
 import type { Account, PayoutProgram } from "@/store/useAccountStore";
 
 // Source: official rules read 2026-12-22 (bulenox-help-2026-12-22.txt, vest-claiming-profit.md).
@@ -48,6 +48,11 @@ const BULENOX_SPLIT = 90;
 const cents = (n: number) => Math.round(n * 100) / 100;
 export const VEST_SPLITS = [70, 80, 90, 95] as const;
 export const INACTIVITY_WARN_DAYS = 5;
+
+/** Calendar days between the trading day of `date` and today's. */
+export function tradingDaysSince(date: Date, tz: string, override: ResetOverride | null, now: Date): number {
+  return Math.round((Date.parse(nowTradingDayKey(tz, override, now)) - Date.parse(tradingDayKey(date, tz, override))) / 86_400_000);
+}
 
 /** Trader's share in percent of a gross payout; null when unknown. */
 export function payoutSplit(account: Account): number | null {
@@ -212,10 +217,7 @@ export function computePayoutStatus(
   let inactiveDays: number | null = null;
   if (program === "bulenox_master" && trades.length > 0) {
     const last = Math.max(...trades.map((t) => new Date(t.date).getTime()));
-    const gap = Math.round(
-      (Date.parse(nowTradingDayKey(tz, override, now)) - Date.parse(tradingDayKey(new Date(last), tz, override))) /
-        86_400_000,
-    );
+    const gap = tradingDaysSince(new Date(last), tz, override, now);
     if (gap >= INACTIVITY_WARN_DAYS) inactiveDays = gap;
   }
 

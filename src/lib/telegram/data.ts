@@ -42,10 +42,10 @@ export interface BotTrade {
 }
 
 /** Non-archived accounts of the user. */
-export async function listAccounts(userId: string): Promise<Account[]> {
+export async function listAccounts(userId: string): Promise<(Account & { createdAt?: string })[]> {
   const rows = check(
-    await adminDb().from("accounts").select("id, name, type, initial_balance, rules").eq("user_id", userId).order("name"),
-  ) as { id: string; name: string; type: string; initial_balance: number; rules: AccountRules | null }[] | null;
+    await adminDb().from("accounts").select("id, name, type, initial_balance, rules, created_at").eq("user_id", userId).order("name"),
+  ) as { id: string; name: string; type: string; initial_balance: number; rules: AccountRules | null; created_at?: string }[] | null;
   return (rows ?? [])
     .map((r) => ({
       id: r.id,
@@ -53,6 +53,7 @@ export async function listAccounts(userId: string): Promise<Account[]> {
       type: r.type,
       initialBalance: Number(r.initial_balance),
       rules: r.rules ?? ({ trailingMaxDrawdown: 0 } as AccountRules),
+      createdAt: r.created_at,
     }))
     .filter((a) => a.rules.archived !== true);
 }
@@ -86,7 +87,7 @@ export async function accountTrades(userId: string, accountId: string): Promise<
   throw new DbError("TRUNCATED");
 }
 
-async function accountPayouts(userId: string, accountId: string): Promise<PropRiskPayout[]> {
+export async function accountPayouts(userId: string, accountId: string): Promise<PropRiskPayout[]> {
   const res = await adminDb().from("account_payouts").select("id, amount, date").eq("user_id", userId).eq("account_id", accountId);
   if (res.error?.code === "42P01" || res.error?.code === "PGRST205") return []; // pre-patch 110
   const rows = check(res) as { id: string; amount: number; date: string }[] | null;

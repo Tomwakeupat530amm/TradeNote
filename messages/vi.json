@@ -1628,6 +1628,10 @@
     "failed": "Có lỗi, hãy thử lại.",
     "alert_warn": "Cảnh báo ({account}): đã dùng {pct}% mức lỗ ngày. Còn: {left}",
     "alert_limit": "DỪNG ({account}): đã chạm giới hạn lỗ trong ngày.",
-    "alert_streak": "{account}: thua {count} lệnh liên tiếp. Nghỉ một chút."
+    "alert_streak": "{account}: thua {count} lệnh liên tiếp. Nghỉ một chút.",
+    "bulenox_inactive": "Bulenox Master: cần ít nhất 1 lệnh mỗi tuần. Đang chưa ghi lệnh:\n{lines}",
+    "bulenox_inactive_line": "• {account}: {days} ngày chưa ghi lệnh",
+    "bulenox_payout": "Hôm nay thứ Sáu: gửi yêu cầu rút trước 23:59 CT thứ Sáu (trả thứ Tư).\n{lines}",
+    "bulenox_payout_line": "• {account}: rút tối đa {gross} (bạn nhận {net})"
   }
 }

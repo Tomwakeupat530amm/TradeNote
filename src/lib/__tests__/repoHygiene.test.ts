@@ -24,6 +24,7 @@ const CLEAN = [
   "AI_COACH_ALLOWED_EMAILS=you@example.com",
   "TELEGRAM_BOT_TOKEN=",
   "SUPABASE_SERVICE_ROLE_KEY=",
+  "CRON_SECRET=",
   "VERCEL_PROJECT_PRODUCTION_URL=",
 ].join("\n");
 
