@@ -71,4 +71,13 @@ describe("broker match", () => {
     acc.rules.trailingLockMode = "starting_balance_plus";
     expect(snap(acc)).toMatchObject({ breachLevel: 50_300, highWaterMark: 52_600, isTrailingLocked: true });
   });
+
+  it("does not let history dated before a typed threshold raise the peak", () => {
+    const imported = [trade(2600, "2026-03-03T15:00:00Z")];
+    for (const mode of ["Intraday", "End of Day"] as const) {
+      const acc = account({ at: AT, balance: 48_000, threshold: 47_500 }, mode);
+      acc.rules.trailingLockMode = "starting_balance_plus";
+      expect(snap(acc, imported)).toMatchObject({ breachLevel: 47_500, bufferRemaining: 500 });
+    }
+  });
 });

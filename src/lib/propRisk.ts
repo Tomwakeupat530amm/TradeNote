@@ -168,7 +168,17 @@ export function computeHighWaterMark(
     return highWaterMark;
   }
 
-  const events = chronologicalEvents(tradesOf(trades, account), payoutsOf(payouts, account), account);
+  let events = chronologicalEvents(tradesOf(trades, account), payoutsOf(payouts, account), account);
+  // A typed threshold already reflects the peak up to `at`, so the replay starts there: earlier
+  // (possibly partial) history must not raise it again.
+  let startBalance = account.initialBalance;
+  const match = resolveBrokerMatch(account);
+  if (match?.threshold !== undefined) {
+    const time = new Date(match.at).getTime();
+    // Equals the matched balance when one was typed.
+    startBalance = events.reduce((sum, ev) => (ev.time <= time ? sum + ev.delta : sum), startBalance);
+    events = [{ delta: 0, date: match.at, time }, ...events.filter((ev) => ev.time > time)];
+  }
 
   if (mode === "End of Day") {
     const ov = resolveOverride(account, override);
@@ -179,7 +189,7 @@ export function computeHighWaterMark(
     }
     const todayKey = nowTradingDayKey(tz, ov, now);
     const sortedDayKeys = Array.from(byDay.keys()).sort();
-    let runningEodBalance = account.initialBalance;
+    let runningEodBalance = startBalance;
     for (const dayKey of sortedDayKeys) {
       runningEodBalance += byDay.get(dayKey)!;
       // HWM ratchets only on closed trading days
@@ -188,7 +198,7 @@ export function computeHighWaterMark(
       }
     }
   } else {
-    let runningIntradayBalance = account.initialBalance;
+    let runningIntradayBalance = startBalance;
     for (const ev of events) {
       runningIntradayBalance += ev.delta;
       if (runningIntradayBalance > highWaterMark) {
