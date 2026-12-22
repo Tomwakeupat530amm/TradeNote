@@ -1070,6 +1070,7 @@
     "account_label": "Tài khoản",
     "asset_label": "Mã Tài Sản / Cặp Tiền",
     "pnl_label": "Lợi Nhuận Ròng",
+    "fill_r": "Điền {value}",
     "lot_size_label": "Khối Lượng (Hợp Đồng / Lot)",
     "notes_label": "Ghi Chú & Thao Tác",
     "notes_placeholder": "Lý do vào lệnh, hội tụ kỹ thuật, hoặc ghi chú thoát lệnh...",

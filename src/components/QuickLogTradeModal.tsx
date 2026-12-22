@@ -13,6 +13,7 @@ import { usePayoutStore } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useFormat } from "@/lib/useFormat";
 import { QuickLogExtraAccounts, type ExtraAmount } from "@/components/QuickLogExtraAccounts";
+import { QuickLogRChips } from "@/components/QuickLogRChips";
 import { 
   X, Zap, AlertTriangle,
   TrendingUp, TrendingDown, Save, Plus, Upload, Trash2,
@@ -671,6 +672,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                     ) : (
                       <span className="text-xs text-gray-500">{tRisk("noRiskSet")}</span>
                     )}
+                    <QuickLogRChips riskInput={riskAmount} onPick={(value, sign) => { setPnl(value); setPnlSign(sign); }} />
                   </div>
                 </div>
 
