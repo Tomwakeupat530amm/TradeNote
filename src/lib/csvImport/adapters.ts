@@ -50,6 +50,11 @@ export interface ParseAdapterOptions {
   applyBulenoxFees?: boolean;
   /** External IDs already stored for the account; used to match Tradovate fills. */
   existingExternalIds?: Iterable<string>;
+  /**
+   * Which source accounts share one count of identical rows without a broker ID. Default: each
+   * source account counts alone, so IDs do not depend on the order of accounts in the file.
+   */
+  idScope?: (sourceAccount: string) => string;
 }
 
 export interface CsvAccountHint {
@@ -75,12 +80,17 @@ export interface ImportAccountMismatch {
   accountName?: string;
 }
 
+/** `sourceAccount` = the file's account column. Import window only, never saved. */
+export type ImportedTrade = NewTradeInput & { sourceAccount?: string };
+
+const ACCOUNT_COLUMNS = ["Account", "Account Name", "AccountName", "Account ID"];
+
 export interface ParsedCsvImport {
   adapter: CsvAdapterId;
   detectedAdapter: CsvAdapterId;
   headers: string[];
   delimiter: CsvDelimiter;
-  trades: NewTradeInput[];
+  trades: ImportedTrade[];
   skippedRows: number;
   openFillsCount: number;
   openFillsSymbols: string[];
@@ -396,7 +406,7 @@ export function normalizeAssetSymbol(raw: string): string {
 }
 
 /** Dual 32-bit FNV-1a hash -> 16-char deterministic hex fingerprint (sync, works in Node & browser). */
-function fnv1aHex(input: string): string {
+export function fnv1aHex(input: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x050c5d1f;
   for (let i = 0; i < input.length; i++) {
@@ -414,14 +424,17 @@ export function buildExternalId(
   explicitId: string | null | undefined,
   fingerprintParts: readonly (string | number | null | undefined)[],
   occurrenceMap: Map<string, number>,
+  scope = "",
 ): string {
   const cleaned = explicitId?.trim();
   if (cleaned) {
     return `${prefix}:${cleaned}`;
   }
   const baseKey = fingerprintParts.map((p) => (p === null || p === undefined ? "" : String(p))).join("|");
-  const count = occurrenceMap.get(baseKey) ?? 0;
-  occurrenceMap.set(baseKey, count + 1);
+  // The scope only separates the counting; it is not part of the hash.
+  const countKey = scope ? `${scope}\u0000${baseKey}` : baseKey;
+  const count = occurrenceMap.get(countKey) ?? 0;
+  occurrenceMap.set(countKey, count + 1);
   return `${prefix}:${fnv1aHex(`${baseKey}#${count}`)}`;
 }
 
@@ -439,6 +452,12 @@ function resolveRisk(
   return null;
 }
 
+/** Rows with no source account have no scope: counted over the whole file. */
+function idScopeOf(options: ParseAdapterOptions, sourceAccount: string): string {
+  const name = sourceAccount.trim();
+  return options.idScope ? options.idScope(name) : name;
+}
+
 function finalizeTrade(params: {
   accountId: string;
   asset: string;
@@ -453,7 +472,8 @@ function finalizeTrade(params: {
   notes: string;
   externalId: string;
   precision?: 2 | 6;
-}): NewTradeInput {
+  sourceAccount?: string;
+}): ImportedTrade {
   const roundMoney = params.precision === 6 ? round6 : round2;
   const netPnl = roundMoney(params.pnl);
   const fee = roundMoney(Math.max(0, params.fee));
@@ -480,6 +500,7 @@ function finalizeTrade(params: {
     fee,
     funding,
     externalId: params.externalId,
+    ...(params.sourceAccount?.trim() ? { sourceAccount: params.sourceAccount.trim() } : {}),
   };
 }
 
@@ -647,11 +668,13 @@ function parseTopstepX(
       rawId,
       [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
       occ,
+      idScopeOf(options, pickCell(row, lookup, ACCOUNT_COLUMNS)),
     );
 
     trades.push(
       finalizeTrade({
         accountId: options.accountId,
+        sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS),
         asset,
         date: dateIso,
         side,
@@ -682,6 +705,7 @@ interface TradovateRow {
   riskAmount: number | null;
   notes: string;
   explicitId: string;
+  sourceAccount: string;
   /** Fill list of an already imported trade that holds both fills of this row. */
   storedFills?: string;
 }
@@ -720,11 +744,11 @@ function groupTradovateRows(rows: readonly TradovateRow[], existingIds: Iterable
     const storedId = [...(storedByFill.get(row.buyFillId) ?? [])].find((id) => sellIds?.has(id));
     if (storedId) {
       row.storedFills = storedId.slice(TRADOVATE_ID_PREFIX.length);
-      link(`stored|${storedId}`, i);
+      link(`${row.sourceAccount}|stored|${storedId}`, i);
       return;
     }
-    link(`${row.symbol}|B|${row.buyFillId}`, i);
-    link(`${row.symbol}|S|${row.sellFillId}`, i);
+    link(`${row.sourceAccount}|${row.symbol}|B|${row.buyFillId}`, i);
+    link(`${row.sourceAccount}|${row.symbol}|S|${row.sellFillId}`, i);
   });
 
   const groups = new Map<number, TradovateRow[]>();
@@ -797,6 +821,7 @@ function parseTradovate(
       ),
       notes: pickCell(row, lookup, ["Notes", "Comment", "duration"]),
       explicitId: pickCell(row, lookup, ["Order ID", "Id", "Fill ID"]),
+      sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS).trim(),
     });
   }
 
@@ -817,6 +842,7 @@ function parseTradovate(
 
     return finalizeTrade({
       accountId: options.accountId,
+      sourceAccount: last.sourceAccount,
       asset: last.symbol,
       date: last.time.iso,
       side: last.side,
@@ -832,6 +858,7 @@ function parseTradovate(
         explicitId,
         [last.time.key, last.symbol, last.side, lotSize, fingerprintPnl.toFixed(4)],
         occ,
+        idScopeOf(options, last.sourceAccount),
       ),
     });
   });
@@ -896,11 +923,13 @@ function parseRithmic(
       rawId,
       [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
       occ,
+      idScopeOf(options, pickCell(row, lookup, ACCOUNT_COLUMNS)),
     );
 
     trades.push(
       finalizeTrade({
         accountId: options.accountId,
+        sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS),
         asset,
         date: dateIso,
         side,
@@ -971,11 +1000,13 @@ function parseMt5(
       rawId,
       [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4), swap.toFixed(4)],
       occ,
+      idScopeOf(options, pickCell(row, lookup, ACCOUNT_COLUMNS)),
     );
 
     trades.push(
       finalizeTrade({
         accountId: options.accountId,
+        sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS),
         asset,
         date: dateIso,
         side,
@@ -1212,11 +1243,13 @@ function parseBetterVest(
         round6(funding).toFixed(6),
       ],
       occ,
+      idScopeOf(options, pickCell(row, lookup, ACCOUNT_COLUMNS)),
     );
 
     trades.push(
       finalizeTrade({
         accountId: options.accountId,
+        sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS),
         asset,
         date: dateIso,
         side,
@@ -1250,6 +1283,7 @@ interface VestFill {
   notes: string;
   dateIso: string;
   timestampMs: number;
+  sourceAccount: string;
 }
 
 interface OpenFifoLot {
@@ -1273,8 +1307,13 @@ function parseVestFills(
   const fills: VestFill[] = [];
   let skippedRows = 0;
 
+  const rowsPerAccount = new Map<string, number>();
+
   for (let idx = 0; idx < rows.length; idx++) {
     const row = rows[idx];
+    const sourceAccount = pickCell(row, lookup, ACCOUNT_COLUMNS).trim();
+    const accountRow = rowsPerAccount.get(sourceAccount) ?? 0;
+    rowsPerAccount.set(sourceAccount, accountRow + 1);
     const rawSymbol = pickCell(row, lookup, ["symbol", "market", "asset", "pair", "instrument"]);
     const dateIso = parseBrokerDate(
       pickCell(row, lookup, ["time", "timestamp", "createdAt", "executedAt", "date"]),
@@ -1297,7 +1336,7 @@ function parseVestFills(
     const explicitFillId = pickCell(row, lookup, ["fillId", "fill_id", "tradeId", "trade_id", "id", "orderId"]);
     const fillId =
       explicitFillId.trim() ||
-      fnv1aHex(`${symbol}|${side ?? "FUND"}|${qty}|${price}|${dateIso}|${idx}`);
+      fnv1aHex(`${symbol}|${side ?? "FUND"}|${qty}|${price}|${dateIso}|${sourceAccount ? accountRow : idx}`);
 
     const riskAmount = resolveRisk(
       pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
@@ -1319,6 +1358,7 @@ function parseVestFills(
       notes,
       dateIso,
       timestampMs: Date.parse(dateIso),
+      sourceAccount,
     });
   }
 
@@ -1329,10 +1369,12 @@ function parseVestFills(
   const trades: NewTradeInput[] = [];
 
   for (const fill of fills) {
-    let queue = openQueues.get(fill.symbol);
+    // One FIFO per account and symbol: a fill never closes another account's position.
+    const queueKey = `${fill.sourceAccount}\u0000${fill.symbol}`;
+    let queue = openQueues.get(queueKey);
     if (!queue) {
       queue = [];
-      openQueues.set(fill.symbol, queue);
+      openQueues.set(queueKey, queue);
     }
 
     // Standalone funding payment attaches to the front open lot of that symbol.
@@ -1421,6 +1463,7 @@ function parseVestFills(
       trades.push(
         finalizeTrade({
           accountId: options.accountId,
+          sourceAccount: fill.sourceAccount,
           asset: fill.symbol,
           date: fill.dateIso,
           side: closedSide,
@@ -1453,11 +1496,12 @@ function parseVestFills(
 
   let openFillsCount = 0;
   const openFillsSymbols: string[] = [];
-  for (const [symbol, queue] of openQueues.entries()) {
+  for (const [queueKey, queue] of openQueues.entries()) {
+    const symbol = queueKey.split("\u0000")[1];
     const activeLots = queue.filter((lot) => lot.remainingQty > EPS);
     if (activeLots.length > 0) {
       openFillsCount += activeLots.length;
-      openFillsSymbols.push(symbol);
+      if (!openFillsSymbols.includes(symbol)) openFillsSymbols.push(symbol);
     }
   }
 
@@ -1469,6 +1513,7 @@ function parseGeneric(
   rows: readonly Record<string, string>[],
   options: ParseAdapterOptions,
 ): { trades: NewTradeInput[]; skippedRows: number } {
+  const lookup = buildHeaderLookup(headers);
   const inferred = inferGenericMapping(headers);
   const mapping: Partial<GenericColumnMapping> = {
     ...inferred,
@@ -1532,11 +1577,13 @@ function parseGeneric(
         funding.toFixed(4),
       ],
       occ,
+      idScopeOf(options, pickCell(row, lookup, ACCOUNT_COLUMNS)),
     );
 
     trades.push(
       finalizeTrade({
         accountId: options.accountId,
+        sourceAccount: pickCell(row, lookup, ACCOUNT_COLUMNS),
         asset,
         date: dateIso,
         side,
@@ -1555,7 +1602,7 @@ function parseGeneric(
   return { trades, skippedRows };
 }
 
-function summarizeTotals(trades: readonly NewTradeInput[], precision: 2 | 6 = 2) {
+export function summarizeTotals(trades: readonly NewTradeInput[], precision: 2 | 6 = 2) {
   const roundMoney = precision === 6 ? round6 : round2;
   let grossPnl = 0;
   let fee = 0;
@@ -1589,7 +1636,7 @@ export function parseCsvImport(
   const adapter: CsvAdapterId =
     !options.adapter || options.adapter === "auto" ? detectedAdapter : options.adapter;
 
-  let trades: NewTradeInput[] = [];
+  let trades: ImportedTrade[] = [];
   let skippedRows = 0;
   let openFillsCount = 0;
   let openFillsSymbols: string[] = [];

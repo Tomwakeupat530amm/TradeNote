@@ -66,6 +66,7 @@ function upload(content: string) {
   fireEvent.change(screen.getByTestId("csv-file-input"), { target: { files: [file] } });
 }
 const submit = () => screen.getByTestId("csv-import-submit") as HTMLButtonElement;
+const select = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
 
 beforeAll(() => {
   vi.stubGlobal("localStorage", memoryStorage());
@@ -86,6 +87,82 @@ beforeEach(() => {
     isFullyLoaded: true,
     loadedAccountId: "acc-1",
     fetchTrades: vi.fn(async () => {}),
+  });
+});
+
+describe("import: several source accounts", () => {
+  const FIVE = ["APEX-1", "X-2", "X-3", "X-4", "X-5"];
+
+  it("imports two mapped accounts and leaves unselected / skipped ones out", async () => {
+    const importSpy = vi.fn(ok);
+    useTradeStore.setState({ importTrades: importSpy });
+    upload(ninja(FIVE));
+    await screen.findByTestId("csv-account-mapping");
+    expect(select("APEX-1").value).toBe("acc-1"); // name match
+    expect(select("X-2").value).toBe(""); // unselected imports nothing
+    fireEvent.change(select("X-2"), { target: { value: "acc-2" } });
+    fireEvent.change(select("X-3"), { target: { value: "skip" } });
+    await waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    await waitFor(() => expect(toastSpy.success).toHaveBeenCalledTimes(1));
+    expect(importSpy.mock.calls.map(([id, items]) => [id, items.length])).toEqual([
+      ["acc-1", 1],
+      ["acc-2", 1],
+    ]);
+    // the choice is remembered for next time, keyed by a hash of the name
+    expect(localStorage.getItem("tradenote.csvAccountMap")).not.toContain("X-2");
+  });
+
+  it("imports nothing when no account is selected", async () => {
+    upload(ninja(["X-1", "X-2"]));
+    await screen.findByTestId("csv-account-mapping");
+    expect(submit().disabled).toBe(true);
+  });
+
+  it("says which account failed and still imports the other", async () => {
+    const importSpy = vi.fn(async (id: string, items: NewTradeInput[]) => {
+      if (id === "acc-1") throw new Error("boom");
+      return ok(id, items);
+    });
+    useTradeStore.setState({ importTrades: importSpy });
+    upload(ninja(["APEX-1", "APEX-2"]));
+    await waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    await waitFor(() => expect(toastSpy.warning).toHaveBeenCalledTimes(1));
+    expect(toastSpy.warning).toHaveBeenCalledWith("CsvImport.toast_accounts_failed"); // mock t() drops values
+    expect(importSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks the import when another account's trades cannot be loaded", async () => {
+    db.error = { code: "500" };
+    upload(ninja(["APEX-1", "APEX-2"]));
+    await screen.findByText(/history_error|Không tải|Could not load/);
+    expect(submit().disabled).toBe(true);
+  });
+});
+
+describe("import: rules of each target account", () => {
+  it("adds Bulenox fees and skips stored Tradovate fills only for the account they belong to", async () => {
+    useAccountStore.setState({ accounts: [account("acc-1", "Bulenox-1"), account("acc-2", "APEX-2")] });
+    db.rows = [
+      { id: "s1", account_id: "acc-2", asset: "MES", pnl: 5, date: "2026-12-01T00:00:00Z", external_id: "tradovate:3-4" },
+    ];
+    const importSpy = vi.fn(ok);
+    useTradeStore.setState({ importTrades: importSpy });
+    upload(
+      [
+        "symbol,Account,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp",
+        "MNQZ6,Bulenox-1,1,2,1,1,2,$100.00,12/21/2026 10:00:00,12/21/2026 10:05:00",
+        "MNQZ6,APEX-2,3,4,1,1,2,$100.00,12/21/2026 10:00:00,12/21/2026 10:05:00",
+      ].join("\n"),
+    );
+    await waitFor(() => expect(screen.getByTestId("csv-stat-duplicates").textContent).toBe("1"));
+    fireEvent.click(submit());
+    await waitFor(() => expect(importSpy).toHaveBeenCalledTimes(2));
+    expect(importSpy.mock.calls.map(([id, items]) => [id, items[0].fee])).toEqual([
+      ["acc-1", 1.88],
+      ["acc-2", 0],
+    ]);
   });
 });
 
@@ -113,6 +190,7 @@ describe("import: trade already logged by hand", () => {
     useTradeStore.setState({ trades: [hand], importTrades: importSpy });
     upload(ninja(["APEX-1", "APEX-1"]));
     await screen.findByTestId("csv-manual-skipped");
+    expect(screen.queryByTestId("csv-account-mapping")).toBeNull();
     expect(screen.getByTestId("csv-stat-ready").textContent).toBe("1");
     fireEvent.click(screen.getByRole("button", { pressed: false }));
     expect(screen.getByTestId("csv-stat-ready").textContent).toBe("2");

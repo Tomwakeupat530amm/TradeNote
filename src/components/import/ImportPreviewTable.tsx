@@ -11,10 +11,11 @@ interface Props {
   rows: PreviewRow[];
   /** keys of "logged by hand?" rows the user brought back */
   restored: ReadonlySet<string>;
+  showAccount: boolean;
   onToggle: (key: string) => void;
 }
 
-export function ImportPreviewTable({ rows, restored, onToggle }: Props) {
+export function ImportPreviewTable({ rows, restored, showAccount, onToggle }: Props) {
   const t = useTranslations("CsvImport");
   const fmt = useFormat();
   // A skipped row can hide a real loss: every one is listed, first.
@@ -57,7 +58,12 @@ export function ImportPreviewTable({ rows, restored, onToggle }: Props) {
                                 <td className="px-2.5 py-1.5 font-mono text-ink-muted whitespace-nowrap">
                                   {(row.trade.date ?? "").slice(0, 16).replace("T", " ")}
                                 </td>
-                                <td className="px-2.5 py-1.5 font-semibold text-ink">{row.trade.asset}</td>
+                                <td className="px-2.5 py-1.5 font-semibold text-ink">
+                                  {row.trade.asset}
+                                  {showAccount && row.trade.sourceAccount && (
+                                    <span className="block font-normal text-ink-muted">{row.trade.sourceAccount}</span>
+                                  )}
+                                </td>
                                 <td className="px-2.5 py-1.5 text-ink-muted">{row.trade.side ?? "—"}</td>
                                 <td className="px-2.5 py-1.5 font-mono text-right text-ink">
                                   {row.trade.lotSize}
@@ -94,6 +100,9 @@ export function ImportPreviewTable({ rows, restored, onToggle }: Props) {
                                     >
                                       {back ? t("status_restored") : t("status_manual")}
                                     </button>
+                                  )}
+                                  {row.status === "excluded" && (
+                                    <span className="text-ink-muted">{t("account_skip")}</span>
                                   )}
                                   {row.status === "duplicate" && (
                                     <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-400">

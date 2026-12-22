@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { findLikelyManualDuplicates, rootSymbol, type ExistingTrade } from "@/lib/csvImport/duplicates";
+import { parseCsvImport } from "@/lib/csvImport";
 
 const row = { asset: "MNQH7", pnl: -405.64, grossPnl: -400, date: "2026-12-21T15:00:00.000Z", externalId: "rithmic:1" };
 const manual: ExistingTrade = { accountId: "a", asset: "MNQ", pnl: -400, date: "2026-12-21T14:00:00.000Z" };
@@ -38,5 +39,34 @@ describe("findLikelyManualDuplicates", () => {
       "EU50",
       "NAS100",
     ]);
+  });
+});
+
+describe("source account", () => {
+  it("keeps one FIFO per account for raw fills", () => {
+    const csv = [
+      "symbol,account,side,price,qty,fee,time,fillId",
+      "BTC-PERP,A,buy,100,1,0,2026-12-21T10:00:00Z,1",
+      "BTC-PERP,B,sell,110,1,0,2026-12-21T11:00:00Z,2",
+    ].join("\n");
+    const res = parseCsvImport(csv, { accountId: "x", adapter: "vest_fills" });
+    expect(res.trades).toEqual([]);
+    expect(res.openFillsCount).toBe(2);
+    expect(res.openFillsSymbols).toEqual(["BTC-PERP"]);
+  });
+});
+
+describe("IDs of rows without a broker ID", () => {
+  const line = (account: string) => `MNQ 03-27,${account},Long,1,2026-12-21 15:00:00,-400,0`;
+  const ids = (accounts: string[]) => {
+    const csv = ["Instrument,Account,Market pos.,Qty,Exit time,Profit,Commission", ...accounts.map(line)].join("\n");
+    return parseCsvImport(csv, { accountId: "x" })
+      .trades.map((t) => `${t.sourceAccount} ${t.externalId}`)
+      .sort();
+  };
+
+  it("do not change when the accounts are exported in another order", () => {
+    expect(ids(["A", "B", "B"])).toEqual(ids(["B", "B", "A"]));
+    expect(ids(["A", "B"])).toEqual(ids(["B", "A"]));
   });
 });

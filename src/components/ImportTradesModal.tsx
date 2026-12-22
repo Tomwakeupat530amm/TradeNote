@@ -1,16 +1,24 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Upload, FileSpreadsheet, AlertTriangle, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal, Button } from "@/components/ui";
-import { useAccountStore } from "@/store/useAccountStore";
-import { useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
+import { useAccountStore, type Account } from "@/store/useAccountStore";
+import { useTradeStore, type ImportTradesResult } from "@/store/useTradeStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
-import { buildPreviewRows } from "@/lib/csvImport/importPlan";
+import {
+  buildPreviewRows,
+  defaultTarget,
+  isMultiAccount,
+  rememberTarget,
+  summarizeSourceAccounts,
+} from "@/lib/csvImport/importPlan";
 import { ImportPreviewTable } from "@/components/import/ImportPreviewTable";
+import { SourceAccountMapping } from "@/components/import/SourceAccountMapping";
 import { useImportHistory } from "@/components/import/useImportHistory";
+import type { ExistingTrade } from "@/lib/csvImport/duplicates";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { useFormat } from "@/lib/useFormat";
 import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
@@ -24,6 +32,7 @@ import {
   inferGenericMapping,
   parseCsv,
   parseCsvImport,
+  summarizeTotals,
   type CsvAdapterId,
   type GenericColumnMapping,
 } from "@/lib/csvImport";
@@ -32,6 +41,9 @@ export interface ImportTradesModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const isBulenoxAccount = (account: Account | null) =>
+  /\bbulenox\b/i.test(`${account?.name ?? ""} ${account?.type ?? ""}`);
 
 const GENERIC_FIELDS: Array<{ key: keyof GenericColumnMapping; labelKey: string }> = [
   { key: "date", labelKey: "col_date" },
@@ -80,6 +92,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const [zoneByAdapter, setZoneByAdapter] = useState<Partial<Record<CsvAdapterId, string>>>({});
   const [bulenoxFees, setBulenoxFees] = useState(true);
+  /** Account choices made in this window; the rest come from `defaultTarget`. */
+  const [chosenTargets, setChosenTargets] = useState<Record<string, string>>({});
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
   const [session, setSession] = useState(0);
 
@@ -91,6 +105,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     });
 
   const resetState = () => {
+    setChosenTargets({});
     setRestored(new Set());
     setFileName(null);
     setRawText(null);
@@ -116,6 +131,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       const parsedHeader = parseCsv(text);
       setFileName(file.name);
       setRawText(text);
+      setChosenTargets({});
       setRestored(new Set());
       setSession((n) => n + 1);
       setSelectedAdapter("auto");
@@ -158,42 +174,72 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     [rawText, selectedAdapter],
   );
   const sourceTimeZone = zoneByAdapter[fileAdapter] ?? defaultSourceTimeZone(fileAdapter);
-  const isBulenox = /\bbulenox\b/i.test(`${activeAccount?.name ?? ""} ${activeAccount?.type ?? ""}`);
-  const targetIds = useMemo(
-    () => (rawText && activeAccount ? [activeAccount.id] : []),
-    [rawText, activeAccount],
-  );
-  const history = useImportHistory(targetIds, session);
-  const existingExternalIds = useMemo(
-    () =>
-      history.existing.flatMap((tr) =>
-        tr.accountId === activeAccount?.id && tr.externalId ? [tr.externalId.trim()] : [],
-      ),
-    [history.existing, activeAccount],
+  /** One parse with the rules of one target account (none = no fees, no stored IDs). */
+  const parseFor = useCallback(
+    (target: Account | null, existing: readonly ExistingTrade[], idScope?: (source: string) => string) => {
+      if (!rawText) return null;
+      return parseCsvImport(rawText, {
+        accountId: target?.id ?? "",
+        adapter: selectedAdapter,
+        fallbackRiskAmount: effectiveFallbackRisk,
+        columnMapping,
+        sourceTimeZone,
+        applyBulenoxFees: isBulenoxAccount(target) && bulenoxFees,
+        existingExternalIds: existing.flatMap((tr) =>
+          tr.accountId === target?.id && tr.externalId ? [tr.externalId.trim()] : [],
+        ),
+        idScope,
+      });
+    },
+    [rawText, selectedAdapter, effectiveFallbackRisk, columnMapping, sourceTimeZone, bulenoxFees],
   );
 
+  /** The file as read, before any target account: it tells which source accounts exist. */
+  const base = useMemo(() => (activeAccount ? parseFor(null, []) : null), [activeAccount, parseFor]);
+
+  const sourceNames = useMemo(() => summarizeSourceAccounts(base?.trades ?? []), [base]);
+  const multi = isMultiAccount(sourceNames);
+  const targets = useMemo(
+    () =>
+      Object.fromEntries(
+        sourceNames.map((s) => [s.name, chosenTargets[s.name] ?? defaultTarget(s.name, accounts)]),
+      ),
+    [sourceNames, chosenTargets, accounts],
+  );
+  const targetIds = useMemo(() => {
+    if (!base || base.trades.length === 0 || !activeAccount) return [];
+    if (!multi) return [activeAccount.id];
+    return accounts.filter((a) => Object.values(targets).includes(a.id)).map((a) => a.id);
+  }, [base, activeAccount, multi, accounts, targets]);
+  const history = useImportHistory(targetIds, session);
+
+  /** Each row parsed with the rules of the account it goes to. */
   const parsed = useMemo(() => {
-    if (!rawText || !activeAccount) return null;
-    return parseCsvImport(rawText, {
-      accountId: activeAccount.id,
-      adapter: selectedAdapter,
-      fallbackRiskAmount: effectiveFallbackRisk,
-      columnMapping,
-      sourceTimeZone,
-      applyBulenoxFees: isBulenox && bulenoxFees,
-      existingExternalIds,
-    });
-  }, [
-    rawText,
-    activeAccount,
-    selectedAdapter,
-    effectiveFallbackRisk,
-    columnMapping,
-    sourceTimeZone,
-    isBulenox,
-    bulenoxFees,
-    existingExternalIds,
-  ]);
+    if (!base || !activeAccount) return null;
+    // One source account: identical rows are counted over the whole file, as before.
+    if (!multi) return parseFor(activeAccount, history.existing, () => "");
+
+    const byTarget = new Map(
+      accounts
+        .filter((a) => targetIds.includes(a.id))
+        .map((a) => [
+          a.id,
+          // Sources that share a target share the count, so their equal rows get different IDs.
+          parseFor(a, history.existing, (source) => (targets[source] === a.id ? "target" : `source:${source}`))!,
+        ]),
+    );
+    const trades = sourceNames.flatMap(({ name }) =>
+      (byTarget.get(targets[name]) ?? base).trades.filter((t) => (t.sourceAccount ?? "") === name),
+    );
+    return {
+      ...base,
+      trades,
+      totals: summarizeTotals(trades, base.adapter === "better_vest" ? 6 : 2),
+      unknownFeeSymbols: [...new Set([...byTarget.values()].flatMap((p) => p.unknownFeeSymbols ?? []))],
+    };
+  }, [base, activeAccount, multi, accounts, targetIds, targets, sourceNames, history.existing, parseFor]);
+  const sources = useMemo(() => summarizeSourceAccounts(parsed?.trades ?? []), [parsed]);
+  const takesBulenoxFees = accounts.some((a) => targetIds.includes(a.id) && isBulenoxAccount(a));
 
   const accountMismatch = useMemo(
     () => (parsed?.accountHint && activeAccount ? detectImportAccountMismatch(parsed.accountHint, activeAccount) : null),
@@ -204,12 +250,16 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     if (!parsed || !activeAccount) return [];
     return buildPreviewRows({
       trades: parsed.trades,
-      accountId: activeAccount.id,
+      targetOf: (trade) => {
+        if (!multi) return activeAccount.id;
+        const target = targets[trade.sourceAccount ?? ""];
+        return targetIds.includes(target) ? target : null;
+      },
       existing: history.existing,
       accounts,
       tz: tradingDay.tz ?? fallbackTimeZone(),
     });
-  }, [parsed, activeAccount, history.existing, accounts, tradingDay.tz]);
+  }, [parsed, activeAccount, multi, targets, targetIds, history.existing, accounts, tradingDay.tz]);
 
   const readyCount = rows.filter(
     (r) => r.status === "new" || (r.status === "manual" && restored.has(r.key)),
@@ -221,14 +271,45 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     if (!activeAccount || !parsed || history.status !== "ready" || readyCount === 0) return;
     setIsImporting(true);
     try {
-      // Exact duplicates stay in the batch: the store skips and counts them.
-      const items: NewTradeInput[] = rows
-        .filter((r) => r.status !== "manual" || restored.has(r.key))
-        .map((r) => r.trade);
-      const res = await importTrades(activeAccount.id, items);
+      const res: ImportTradesResult = {
+        insertedCount: 0,
+        skippedDuplicateCount: 0,
+        skippedLockedCount: 0,
+        errorCount: 0,
+      };
+      const failed: string[] = [];
+      for (const accountId of targetIds) {
+        // Exact duplicates stay in the batch: the store skips and counts them.
+        const items = rows
+          .filter((r) => r.accountId === accountId && (r.status !== "manual" || restored.has(r.key)))
+          .map((r) => ({ ...r.trade, accountId }));
+        if (items.length === 0) continue;
+        let part: ImportTradesResult;
+        try {
+          part = await importTrades(accountId, items);
+        } catch (err) {
+          console.error("[csvImport] import failed:", err);
+          part = { insertedCount: 0, skippedDuplicateCount: 0, skippedLockedCount: 0, errorCount: items.length };
+        }
+        res.insertedCount += part.insertedCount;
+        res.skippedDuplicateCount += part.skippedDuplicateCount;
+        res.skippedLockedCount += part.skippedLockedCount;
+        res.errorCount += part.errorCount;
+        if (part.errorCount > 0) failed.push(accounts.find((a) => a.id === accountId)?.name ?? accountId);
+      }
+      // importTrades adds rows of other accounts to the store list; reload the active account.
+      if (targetIds.some((id) => id !== activeAccount.id)) {
+        void useTradeStore.getState().fetchTrades(activeAccount.id);
+      }
       if (res.errorCount > 0) {
         toast.warning(
-          t("toast_partial_error", { inserted: res.insertedCount, errors: res.errorCount }),
+          multi
+            ? t("toast_accounts_failed", {
+                accounts: failed.join(", "),
+                inserted: res.insertedCount,
+                errors: res.errorCount,
+              })
+            : t("toast_partial_error", { inserted: res.insertedCount, errors: res.errorCount }),
         );
       } else if (res.insertedCount === 0) {
         toast.info(
@@ -272,7 +353,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       onClose={handleClose}
       size="lg"
       title={t("title")}
-      description={t("description", { account: activeAccount.name })}
+      description={multi ? t("description_multi") : t("description", { account: activeAccount.name })}
       footer={
         <>
           <Button variant="secondary" onClick={handleClose} disabled={isImporting}>
@@ -427,7 +508,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                   : null
               }
               fees={
-                isBulenox && parsed?.missingFeeColumn
+                takesBulenoxFees && parsed?.missingFeeColumn
                   ? {
                       enabled: bulenoxFees,
                       total: rows.reduce(
@@ -482,7 +563,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
             </div>
 
             {/* Warnings: Account Mismatch, Vest Open Fills & Hard Stop */}
-            {accountMismatch && (
+            {accountMismatch && !multi && (
               <div
                 role="alert"
                 data-testid="import-account-mismatch-warning"
@@ -527,6 +608,18 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                   })}
                 </span>
               </div>
+            )}
+
+            {multi && (
+              <SourceAccountMapping
+                sources={sources}
+                accounts={accounts}
+                targets={targets}
+                onChange={(name, target) => {
+                  rememberTarget(name, target);
+                  setChosenTargets((prev) => ({ ...prev, [name]: target }));
+                }}
+              />
             )}
 
             {history.status === "loading" && <p className="text-xs text-ink-muted">{t("history_loading")}</p>}
@@ -612,6 +705,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                     <ImportPreviewTable
                       rows={rows}
                       restored={restored}
+                      showAccount={multi}
                       onToggle={toggleRestored}
                     />
                   </>
