@@ -1561,7 +1561,7 @@
     "linked": "Đã kết nối. Gửi lệnh theo mẫu: MNQ -120\nTài khoản: {account}\n/help",
     "not_linked": "Hãy kết nối chat này từ phần Cài đặt trong TradeNote.",
     "help": "Ghi lệnh: <mã> <số đô> [ghi chú]\nVí dụ: MNQ -120 vào vội\n/today: số liệu hôm nay\n/account: chọn tài khoản",
-    "format": "Chưa hiểu. Ví dụ: MNQ -120\n(số tiền ngay sau mã, ghi chú viết sau)",
+    "format": "Chưa hiểu. Ví dụ: MNQ -120\n(số tiền viết liền ngay sau mã, ví dụ 1200; ghi chú viết sau)",
     "saved": "Đã lưu {asset} {pnl}{r}\nSai thì bấm Xóa lệnh này rồi gửi lại.",
     "account": "Tài khoản: {account}",
     "today": "Hôm nay: {pnl}",

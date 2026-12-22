@@ -1561,7 +1561,7 @@
     "linked": "Connected. Send a trade like: MNQ -120\nAccount: {account}\n/help",
     "not_linked": "Connect this chat from Settings in TradeNote.",
     "help": "Log a trade: <asset> <dollars> [note]\nExample: MNQ -120 rushed entry\n/today: today's numbers\n/account: choose account",
-    "format": "Not understood. Example: MNQ -120\n(amount right after the symbol, note after it)",
+    "format": "Not understood. Example: MNQ -120\n(amount right after the symbol with no thousands separator, e.g. 1200; note after it)",
     "saved": "Saved {asset} {pnl}{r}\nWrong? Press Delete and send again.",
     "account": "Account: {account}",
     "today": "Today: {pnl}",
