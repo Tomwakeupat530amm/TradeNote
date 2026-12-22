@@ -22,6 +22,12 @@ describe("detectAutoMistakes", () => {
     expect(kinds(same, { maxDailyLoss: 500 }, "c")).not.toContain("afterLimit");
   });
 
+  it("afterLimit: stays for the rest of the day after a win brings the total back", () => {
+    const day = [trade("a", "09:00", -500), trade("w", "10:00", 900), trade("b", "11:00", 10)];
+    expect(kinds(day, { maxDailyLoss: 500 }, "w")).toContain("afterLimit");
+    expect(kinds(day, { maxDailyLoss: 500 })).toContain("afterLimit");
+  });
+
   it("overMaxTrades: trade N+1 only", () => {
     const day = [trade("a", "09:00", 1), trade("b", "10:00", 1)];
     expect(kinds(day, { maxTradesPerDay: 1 })).toEqual(["overMaxTrades"]);
