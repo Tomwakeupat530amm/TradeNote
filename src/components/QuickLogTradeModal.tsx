@@ -25,6 +25,7 @@ import { sanitizeDraftScreenshot, writeDrawerDraft } from "@/lib/draftScreenshot
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { PositionCalculatorModal } from "@/components/PositionCalculatorModal";
 import { MistakeChips } from "@/components/MistakeChips";
+import { WeeklyRule } from "@/components/WeeklyRule";
 import { UNRATED } from "@/lib/psychology";
 
 interface QuickLogTradeModalProps {
@@ -399,6 +400,7 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
 
             {/* Form Body */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
+              <WeeklyRule accountId={activeAccount?.id} compact />
               <HardStopBanner state={hardStop} />
               {!hardStop.locked && hardStop.tradeCountExceeded && hardStop.maxTradesPerDay !== null && (
                 <div

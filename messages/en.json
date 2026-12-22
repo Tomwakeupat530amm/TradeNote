@@ -1467,5 +1467,17 @@
     "hour_note": "Hours follow the time saved in the journal.",
     "tooltip": "{amount} · {winRate}% win · {count} trades",
     "net_pnl": "Net PnL"
+  },
+  "WeeklyRule": {
+    "label": "This week's rule",
+    "rule_afterLimit": "Hit the daily loss limit, stop for the day.",
+    "rule_overMaxTrades": "At most {max} trades a day.",
+    "rule_quickReentry": "After a losing trade, wait at least {minutes} minutes.",
+    "rule_riskUp": "Don't raise risk after a losing trade.",
+    "rule_bigLoss": "Cut the loss at 1R.",
+    "cost": "This mistake cost {amount} in the last 4 weeks",
+    "clean": "This week: not broken",
+    "broken": "This week: broken {count, plural, one {# time} other {# times}}",
+    "broken_short": "Broken {count, plural, one {# time} other {# times}}"
   }
 }

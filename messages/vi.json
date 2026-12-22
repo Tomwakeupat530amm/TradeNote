@@ -1467,5 +1467,17 @@
     "hour_note": "Giờ tính theo thời điểm lưu trong nhật ký.",
     "tooltip": "{amount} · thắng {winRate}% · {count} lệnh",
     "net_pnl": "Lãi/lỗ ròng"
+  },
+  "WeeklyRule": {
+    "label": "Luật tuần này",
+    "rule_afterLimit": "Chạm giới hạn lỗ ngày là nghỉ.",
+    "rule_overMaxTrades": "Tối đa {max} lệnh mỗi ngày.",
+    "rule_quickReentry": "Thua một lệnh thì chờ ít nhất {minutes} phút.",
+    "rule_riskUp": "Không tăng rủi ro sau lệnh thua.",
+    "rule_bigLoss": "Cắt lỗ ở 1R.",
+    "cost": "4 tuần qua lỗi này tốn {amount}",
+    "clean": "Tuần này: chưa vi phạm",
+    "broken": "Tuần này: vi phạm {count} lần",
+    "broken_short": "Vi phạm {count} lần"
   }
 }

@@ -37,6 +37,7 @@ import { useTradingDay } from "@/hooks/useTradingDay";
 import { useFormat } from "@/lib/useFormat";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 import { AccountsRiskOverview } from "@/components/AccountsRiskOverview";
+import { WeeklyRule } from "@/components/WeeklyRule";
 
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
@@ -302,6 +303,8 @@ export default function Dashboard() {
       </div>
 
       <AccountsRiskOverview />
+
+      <WeeklyRule accountId={activeAccount.id} />
 
       {/* Priority Row 1: Session Survival — Today Risk Panel + Drawdown Guard + Consistency Rule */}
       <motion.div
