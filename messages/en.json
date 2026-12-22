@@ -1599,6 +1599,8 @@
     "btn_delete_copy": "Delete: {account}",
     "copy_failed": "{account}: not saved. Press the button again.",
     "deleted": "Trade deleted.",
+    "deleted_still": "Trade deleted. Still on: {names}",
+    "other_accounts": "Other accounts: {names}",
     "delete_locked": "Locked: daily loss limit reached. This trade cannot be deleted today.",
     "not_found": "Not found.",
     "failed": "Something went wrong. Please try again.",

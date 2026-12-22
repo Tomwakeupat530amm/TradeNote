@@ -59,6 +59,8 @@ export function createFakeDb() {
       },
       eq: (k: string, v: unknown) => where((r) => r[k] === v),
       neq: (k: string, v: unknown) => where((r) => r[k] !== v),
+      // Prefix patterns only ("abc%").
+      like: (k: string, v: string) => where((r) => String(r[k] ?? "").startsWith(v.slice(0, -1))),
       gt: (k: string, v: string) => where((r) => String(r[k] ?? "") > v),
       range: (a: number, b: number) => {
         window = [a, b];

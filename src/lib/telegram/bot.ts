@@ -28,6 +28,19 @@ export interface TelegramUpdate {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** First word of the platform in "Platform - Status"; "Prop" is the app's blank platform. */
+function firmOf(a: Account): string {
+  const word = a.type.split(" - ")[0].trim().split(/\s+/)[0].toLowerCase();
+  if (word && word !== "prop") return word;
+  return /\bbulenox\b/i.test(`${a.name} ${a.type}`) ? "bulenox" : "";
+}
+
+/** The accounts a copy may write to: the other ones of the source account's firm. */
+function copyTargets(accounts: Account[], sourceId: string): Account[] {
+  const source = accounts.find((a) => a.id === sourceId);
+  return source ? accounts.filter((a) => a.id !== sourceId && firmOf(a) === firmOf(source)) : [];
+}
+
 export async function handleUpdate(update: TelegramUpdate): Promise<void> {
   if (update.callback_query) return handleCallback(update.callback_query);
   const msg = update.message;
@@ -160,16 +173,21 @@ async function logTrade(link: Link, locale: BotLocale, parsed: ParsedTrade, mess
   const r = saved.r_multiple === null ? "" : ` · ${formatR(Number(saved.r_multiple), { sign: "always" })}`;
   const head = botText(locale, "saved", { asset: saved.asset, pnl: formatMoney(Number(saved.pnl), { sign: "always" }), r });
   const buttons: Buttons = [[{ text: botText(locale, "btn_delete"), callback_data: `d:${saved.id}` }]];
+  const others = copyTargets(accounts, saved.account_id);
+  if (others.length > 0) buttons.push([{ text: botText(locale, "btn_copy", { n: others.length }), callback_data: `c:${saved.id}` }]);
   if (accounts.length > 1) {
-    const n = accounts.filter((a) => a.id !== saved.account_id).length;
-    buttons.push([{ text: botText(locale, "btn_copy", { n }), callback_data: `c:${saved.id}` }]);
     buttons.push([{ text: botText(locale, "btn_account"), callback_data: "m" }]);
   }
-  await sendMessage(link.chat_id, [head, ...(await summaryLines(link.user_id, account, locale))].join("\n"), buttons);
+  const lines = [head, ...(await summaryLines(link.user_id, account, locale))];
+  if (others.length > 0) {
+    const names = others.slice(0, 3).map((a) => a.name).join(", ") + (others.length > 3 ? "…" : "");
+    lines.push(botText(locale, "other_accounts", { names }));
+  }
+  await sendMessage(link.chat_id, lines.join("\n"), buttons);
   await alertSafely(link, account);
 }
 
-/** Copies a logged message to every other account. External id = original + account, so repeats add nothing. */
+/** Copies a logged message to the other accounts of the same firm. External id = original + account, so repeats add nothing. */
 async function copyTrade(link: Link, locale: BotLocale, tradeId: string, messageId: number | undefined, keyboard: Buttons): Promise<void> {
   const source = check(
     await adminDb().from("trades").select("account_id, asset, pnl, notes, date, external_id").eq("user_id", link.user_id).eq("id", tradeId).maybeSingle(),
@@ -183,7 +201,7 @@ async function copyTrade(link: Link, locale: BotLocale, tradeId: string, message
   const buttons: Buttons = [];
   const done: Account[] = [];
   let failed = false;
-  for (const account of (await listAccounts(link.user_id)).filter((a) => a.id !== source.account_id)) {
+  for (const account of copyTargets(await listAccounts(link.user_id), source.account_id)) {
     let saved: SavedTrade | null = null;
     try {
       saved = await saveTrade(link.user_id, `${source.external_id}:${account.id}`, account, parsed, new Date(source.date));
@@ -241,7 +259,8 @@ async function deleteTrade(link: Link, locale: BotLocale, tradeId: string): Prom
   const trade = check(
     await db.from("trades").select("id, account_id, date, external_id").eq("user_id", link.user_id).eq("id", tradeId).maybeSingle(),
   ) as { id: string; account_id: string; date: string; external_id: string | null } | null;
-  const account = trade && (await listAccounts(link.user_id)).find((a) => a.id === trade.account_id);
+  const accounts = trade ? await listAccounts(link.user_id) : [];
+  const account = trade && accounts.find((a) => a.id === trade.account_id);
   if (!trade || !account || !trade.external_id?.startsWith("tg:")) return sendMessage(link.chat_id, botText(locale, "not_found"));
 
   // The DB trigger lets service_role through, so THIS check is what enforces Hard Stop.
@@ -252,5 +271,17 @@ async function deleteTrade(link: Link, locale: BotLocale, tradeId: string): Prom
   if (!decision.allowed) return sendMessage(link.chat_id, botText(locale, "delete_locked"));
   // shortcut: a screenshot added later in the app is left to Settings > orphan cleanup.
   check(await db.from("trades").delete().eq("user_id", link.user_id).eq("id", trade.id));
-  await sendMessage(link.chat_id, botText(locale, "deleted"));
+  const copies = check(
+    await db.from("trades").select("id, account_id").eq("user_id", link.user_id).like("external_id", `${trade.external_id}:%`),
+  ) as { id: string; account_id: string }[] | null;
+  const left = (copies ?? []).flatMap((c) => {
+    const on = accounts.find((a) => a.id === c.account_id);
+    return on ? [{ id: c.id, name: on.name }] : [];
+  });
+  if (left.length === 0) return sendMessage(link.chat_id, botText(locale, "deleted"));
+  await sendMessage(
+    link.chat_id,
+    botText(locale, "deleted_still", { names: left.map((c) => c.name).join(", ") }),
+    left.map((c) => [{ text: botText(locale, "btn_delete_copy", { account: c.name }), callback_data: `d:${c.id}` }]),
+  );
 }

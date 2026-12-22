@@ -260,6 +260,45 @@ describe("copy to the other accounts", () => {
     expect(sent.some((s) => s.method === "editMessageReplyMarkup")).toBe(false);
   });
 
+  it("stays inside the source account's firm", async () => {
+    db.tables.accounts[0] = { ...db.tables.accounts[0], name: "B1", type: "Bulenox - Funded" };
+    db.tables.accounts.push(
+      { ...account(BETA, "Bulenox 2", {}), type: "Prop - Funded" },
+      { ...account(GAMMA, "Vesta", {}), type: "Vest - Funded" },
+    );
+    await deliver(message("MNQ -120", 100, 7));
+    expect(copyButton()!.text).toBe("Also log to the other 1");
+    expect(replies()[0]).toMatch(/\nOther accounts: Bulenox 2$/);
+    await pressCopy();
+    expect(trades().map((t) => t.account_id)).toEqual([ACCOUNT_A, BETA]);
+    expect(replies().join()).not.toContain("Vesta");
+  });
+
+  it("shows no button when no other account is of the same firm", async () => {
+    db.tables.accounts.push({ ...account(BETA, "Beta", {}), type: "Vest - Funded" });
+    await deliver(message("MNQ -120"));
+    expect(copyButton()).toBeUndefined();
+    expect(replies()[0]).not.toContain("Other accounts");
+  });
+
+  it("cuts the named accounts after three", async () => {
+    addAccounts();
+    db.tables.accounts.push(account("aaaaaaaa-0000-4000-8000-000000000005", "Delta", {}), account("aaaaaaaa-0000-4000-8000-000000000006", "Eta", {}));
+    await deliver(message("MNQ -120"));
+    expect(replies()[0]).toContain("Other accounts: Beta, Gamma, Delta…");
+  });
+
+  it("deleting the original lists the copies still there", async () => {
+    addAccounts();
+    await pressCopy();
+    const [original, ...copies] = trades().map((t) => t.id);
+    sent.length = 0;
+    await deliver(press(`d:${copies[0]}`));
+    await deliver(press(`d:${original}`));
+    expect(replies()).toEqual(["Trade deleted.", "Trade deleted. Still on: Gamma"]);
+    expect(keyboard()).toEqual([[{ text: "Delete: Gamma", callback_data: `d:${copies[1]}` }]]);
+  });
+
   it("runs the loss alerts for each account that got a copy", async () => {
     addAccounts();
     await pressCopy("MNQ -450");
