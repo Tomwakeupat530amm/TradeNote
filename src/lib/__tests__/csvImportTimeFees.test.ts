@@ -108,6 +108,8 @@ describe("Tradovate fills and fees", () => {
     expect(res.unknownFeeSymbols).toEqual(["ZZZH7"]);
     expect(res.missingFeeColumn).toBe(true);
     expect(bulenoxRoundTurnFee("M2KZ26")).toBe(1.88);
+    expect(bulenoxRoundTurnFee("HGH7")).toBe(6.28);
+    expect(bulenoxRoundTurnFee("SIH7")).toBe(6.28);
     expect(ids(parse(csv))).toEqual(ids(res));
   });
 
