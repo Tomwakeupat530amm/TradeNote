@@ -10,6 +10,7 @@ import {
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { avgR as statsAvgR, countUnratedForR, winRate as statsWinRate } from "@/lib/stats";
 import { UNRATED } from "@/lib/psychology";
+import { OVERSIZED_LOSS_R, QUICK_REENTRY_MINUTES } from "@/lib/autoMistakes";
 import { fallbackTimeZone, type ResetOverride } from "@/lib/tradingDay";
 
 export const ALLOWED_EXIT_REASONS = [
@@ -196,7 +197,7 @@ export function aggregateTradingHabits(
     const r = rMultiple(t.pnl, t.riskAmount);
     if (r === null) continue;
     if (t.pnl > 0 && r > 0 && r < 0.3) smallWinsCount += 1;
-    if (t.pnl < 0 && r < -1.2) oversizedLossesCount += 1;
+    if (t.pnl < 0 && r < OVERSIZED_LOSS_R) oversizedLossesCount += 1;
   }
 
   // 1. Session Breakdown
@@ -256,7 +257,7 @@ export function aggregateTradingHabits(
           revengeStreakLoss += Math.abs(currTrade.pnl);
         }
       }
-      if (timeDiffMinutes >= 0 && timeDiffMinutes <= 5) {
+      if (timeDiffMinutes >= 0 && timeDiffMinutes <= QUICK_REENTRY_MINUTES) {
         quickRevengeCount += 1;
         if (currTrade.pnl < 0) {
           quickRevengeLoss += Math.abs(currTrade.pnl);

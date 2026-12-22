@@ -1431,5 +1431,24 @@
     "error": "Không tải được các tài khoản.",
     "retry": "Thử lại",
     "loading": "Đang tải tài khoản"
+  },
+  "AutoMistakes": {
+    "title": "Lỗi app tự phát hiện",
+    "none": "Giai đoạn này app không thấy lỗi nào. Tốt lắm.",
+    "trades": "{count} lệnh",
+    "lost": "đã mất",
+    "lost_beyond_1r": "mất thêm ngoài 1R",
+    "still_won": "vẫn đang lãi",
+    "no_loss": "không mất tiền",
+    "name_afterLimit": "Vẫn vào lệnh sau khi chạm giới hạn lỗ ngày",
+    "name_overMaxTrades": "Vượt số lệnh tối đa trong ngày",
+    "name_quickReentry": "Vào lại rất nhanh sau lệnh thua",
+    "name_riskUp": "Tăng rủi ro ngay sau lệnh thua",
+    "name_bigLoss": "Lỗ quá 1.2R",
+    "badge_afterLimit": "Sau giới hạn",
+    "badge_overMaxTrades": "Quá số lệnh",
+    "badge_quickReentry": "Vào lại nhanh",
+    "badge_riskUp": "Tăng rủi ro",
+    "badge_bigLoss": "Lỗ quá tay"
   }
 }

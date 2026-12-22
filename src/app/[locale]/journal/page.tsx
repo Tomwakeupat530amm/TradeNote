@@ -15,6 +15,8 @@ import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { detectSession, getSessionBadgeColor, TradingSession } from "@/lib/sessionUtils";
 import { getAssetBadgeStyle } from "@/lib/assetColors";
 import TradeDetailsModal from "@/components/TradeDetailsModal";
+import { AutoMistakeBadges } from "@/components/AutoMistakeBadges";
+import { useAutoMistakes } from "@/hooks/useAutoMistakes";
 import { EmptyState } from "@/components/EmptyState";
 import { JournalCalendarView } from "@/components/JournalCalendarView";
 import { TradeSlideOverDrawer } from "@/components/TradeSlideOverDrawer";
@@ -75,6 +77,7 @@ function JournalContent() {
   const tHardStop = useTranslations("HardStop");
   const hardStop = useHardStop();
   const tradingDay = useTradingDay();
+  const autoMistakes = useAutoMistakes(activeAccountId);
 
   const searchParams = useSearchParams();
   const tRisk = useTranslations("Risk");
@@ -1022,6 +1025,7 @@ function JournalContent() {
                                     {tTag(trade.mistake)}
                                   </span>
                                 )}
+                                <AutoMistakeBadges kinds={autoMistakes?.byTrade.get(trade.id)} />
                                 {trade.confluences?.slice(0, 2).map(c => (
                                   <span key={c} className="inline-flex items-center rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 text-[10px] font-medium text-indigo-300">
                                     {tTag(c)}

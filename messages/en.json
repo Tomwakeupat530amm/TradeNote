@@ -1431,5 +1431,24 @@
     "error": "Couldn't load all accounts.",
     "retry": "Retry",
     "loading": "Loading accounts"
+  },
+  "AutoMistakes": {
+    "title": "Mistakes the app found",
+    "none": "No automatic mistakes in this period. Nice work.",
+    "trades": "{count, plural, one {# trade} other {# trades}}",
+    "lost": "lost",
+    "lost_beyond_1r": "lost beyond 1R",
+    "still_won": "still profitable",
+    "no_loss": "no money lost",
+    "name_afterLimit": "Traded after the daily loss limit",
+    "name_overMaxTrades": "Over your max trades per day",
+    "name_quickReentry": "Re-entered very fast after a loss",
+    "name_riskUp": "Raised risk right after a loss",
+    "name_bigLoss": "Loss bigger than 1.2R",
+    "badge_afterLimit": "After limit",
+    "badge_overMaxTrades": "Too many trades",
+    "badge_quickReentry": "Fast re-entry",
+    "badge_riskUp": "Risk up",
+    "badge_bigLoss": "Big loss"
   }
 }

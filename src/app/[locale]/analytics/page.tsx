@@ -55,6 +55,7 @@ import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
 import { TradesLoadBanner } from "@/components/TradesLoadBanner";
 import { useTradingDay } from "@/hooks/useTradingDay";
+import { AutoMistakesCard } from "@/components/analytics/AutoMistakesCard";
 import { accountResetOverride } from "@/lib/propRisk";
 
 const containerVariants: Variants = {
@@ -969,6 +970,10 @@ function AnalyticsContent() {
                 )}
               </div>
             )}
+          </motion.div>
+
+          <motion.div variants={itemVariants}>
+            <AutoMistakesCard accountId={activeAccountId} trades={accountTrades} />
           </motion.div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

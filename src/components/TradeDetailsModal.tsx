@@ -9,6 +9,8 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { TradeViewDetails } from "./TradeViewDetails";
+import { AutoMistakeBadges } from "./AutoMistakeBadges";
+import { useAutoMistakes } from "@/hooks/useAutoMistakes";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 
 interface TradeDetailsModalProps {
@@ -41,6 +43,8 @@ export default function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: Tr
   const tHardStop = useTranslations("HardStop");
   const hardStop = useHardStop(trade?.accountId ?? null);
   const deleteLocked = hardStop.isLockedDay(trade?.date);
+
+  const autoMistakes = useAutoMistakes(trade?.accountId);
 
   const [prevTrade, setPrevTrade] = useState<Trade | null>(null);
 
@@ -121,6 +125,9 @@ export default function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: Tr
               <p className="text-xs text-gray-400 mt-1">
                 {t("logged_on")} {format(new Date(trade.date), "PPP p")}
               </p>
+              <div className="flex flex-wrap gap-1 mt-2 empty:hidden">
+                <AutoMistakeBadges kinds={autoMistakes?.byTrade.get(trade.id)} />
+              </div>
             </div>
             <button
               onClick={onClose}
