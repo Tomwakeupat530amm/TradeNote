@@ -248,7 +248,12 @@ export function computePropRiskSnapshot(
 
   // The broker's threshold only ever tightens: it also counts open profit, which the app never sees.
   const matchedThreshold = resolveBrokerMatch(account)?.threshold;
+  let matchedPeak: number | undefined;
   if (matchedThreshold !== undefined && matchedThreshold > breachLevel) {
+    // The peak that implies this threshold, capped at the lock floor like the lock rule.
+    const lockFloor = account.initialBalance + resolveTrailingLockOffset(account);
+    const capped = resolveTrailingLockMode(account) === "none" ? matchedThreshold : Math.min(matchedThreshold, lockFloor);
+    matchedPeak = capped + maxDrawdownLimit;
     breachLevel = matchedThreshold;
     isTrailingLocked =
       resolveTrailingLockMode(account) !== "none" &&
@@ -274,7 +279,7 @@ export function computePropRiskSnapshot(
     tradingPnL,
     totalPayouts,
     currentBalance,
-    highWaterMark,
+    highWaterMark: matchedPeak ?? highWaterMark,
     currentDrawdown,
     breachLevel,
     bufferRemaining,

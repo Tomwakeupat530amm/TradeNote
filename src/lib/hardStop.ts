@@ -14,7 +14,7 @@
 import type { AccountRules } from "@/store/useAccountStore";
 import type { Trade } from "@/store/useTradeStore";
 import { accountResetOverride } from "@/lib/propRisk";
-import { fallbackTimeZone, isValidTimeZone, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
+import { fallbackTimeZone, isValidTimeZone, nextResetInstant, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
 
 export type HardStopState = "ok" | "warn" | "breach";
 export type HardStopStatus = "off" | "ok" | "warn" | "locked";
@@ -47,6 +47,9 @@ export interface HardStopEvaluation {
   pct: number;
   isFallback: boolean;
   lockedUntilDayKey: string | null;
+  /** The moment the lock ends (next reset), and the user's zone to show it in; null when not locked. */
+  unlocksAt: Date | null;
+  userTz: string;
   /** Number of trades closed on the current trading day for this account. */
   tradesTodayCount: number;
   /** Configured daily trade cap (`rules.maxTradesPerDay`), or null if unset/non-positive. */
@@ -237,6 +240,8 @@ export function evaluateHardStop(input: EvaluateHardStopInput): HardStopEvaluati
     pct,
     isFallback: day.isFallback,
     lockedUntilDayKey: locked ? nextDayKey(day.dayKey) : null,
+    unlocksAt: locked ? nextResetInstant(input.now ?? new Date(), day.zone, day.override) : null,
+    userTz: day.zone,
     tradesTodayCount,
     maxTradesPerDay,
     tradeCountExceeded,

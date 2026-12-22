@@ -59,4 +59,16 @@ describe("broker match", () => {
   it("ignores the threshold on a Static account", () => {
     expect(snap(account(MATCH, "Static"))).toMatchObject({ currentBalance: 50_200, breachLevel: 47_500 });
   });
+
+  it("reports the peak that implies the matched threshold, until the computed one wins", () => {
+    expect(snap(account(MATCH))).toMatchObject({ highWaterMark: 51_500, breachLevel: 49_000 });
+    const big = [...BEFORE, trade(2000, "2026-03-11T15:00:00Z")];
+    expect(snap(account(MATCH), big)).toMatchObject({ highWaterMark: 52_200, breachLevel: 49_700 });
+  });
+
+  it("caps the matched peak at the trailing lock floor", () => {
+    const acc = account({ ...MATCH, threshold: 50_300 });
+    acc.rules.trailingLockMode = "starting_balance_plus";
+    expect(snap(acc)).toMatchObject({ breachLevel: 50_300, highWaterMark: 52_600, isTrailingLocked: true });
+  });
 });

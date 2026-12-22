@@ -107,7 +107,7 @@ describe("hardstop-banner-no-close", () => {
   it("renders the lock with loss/limit and has NO close or dismiss control", async () => {
     const { HardStopBanner } = await import("@/components/HardStopBanner");
     render(
-      <HardStopBanner state={{ locked: true, lossToday: 150, limit: 100, lockedUntilDayKey: "2026-10-06", isFallback: false }} />,
+      <HardStopBanner state={{ locked: true, lossToday: 150, limit: 100, unlocksAt: new Date("2026-10-06T00:00:00Z"), userTz: "UTC", isFallback: false }} />,
     );
     const banner = screen.getByTestId("hard-stop-banner");
     expect(banner).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("hardstop-banner-no-close", () => {
   it("renders nothing when not locked", async () => {
     const { HardStopBanner } = await import("@/components/HardStopBanner");
     const { container } = render(
-      <HardStopBanner state={{ locked: false, lossToday: 0, limit: 100, lockedUntilDayKey: null, isFallback: false }} />,
+      <HardStopBanner state={{ locked: false, lossToday: 0, limit: 100, unlocksAt: null, userTz: "UTC", isFallback: false }} />,
     );
     expect(container.innerHTML).toBe("");
   });

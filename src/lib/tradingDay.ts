@@ -115,6 +115,26 @@ export function nowTradingDayKey(tz: string, resetOverride?: ResetOverride | nul
   return tradingDayKey(now, tz, resetOverride);
 }
 
+/** The first minute after `now` that belongs to the next trading day (the next reset instant). */
+export function nextResetInstant(now: Instant, userTz: string, resetOverride?: ResetOverride | null): Date {
+  const MINUTE = 60_000;
+  const keyAt = (minute: number) => tradingDayKey(minute * MINUTE, userTz, resetOverride);
+  let before = Math.floor(toDate(now).getTime() / MINUTE);
+  const current = keyAt(before);
+  // Hourly steps find the first change, then bisect it. Asking the key itself keeps DST right.
+  let after = before + 60;
+  while (keyAt(after) === current) {
+    before = after;
+    after += 60;
+  }
+  while (after - before > 1) {
+    const mid = Math.floor((before + after) / 2);
+    if (keyAt(mid) === current) before = mid;
+    else after = mid;
+  }
+  return new Date(after * MINUTE);
+}
+
 /** Documented fallback when preferences failed to load: the runtime zone (flagged), else UTC. */
 export function fallbackTimeZone(): string {
   let runtime: string | undefined;
