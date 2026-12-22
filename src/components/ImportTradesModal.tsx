@@ -6,7 +6,7 @@ import { Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, Copy, X } from "l
 import { toast } from "sonner";
 import { Modal, Button } from "@/components/ui";
 import { useAccountStore } from "@/store/useAccountStore";
-import { useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
+import { isHistoryReady, useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { useFormat } from "@/lib/useFormat";
 import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
@@ -60,6 +60,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, importTrades } = useTradeStore();
+  const historyReady = useTradeStore((s) => isHistoryReady(s, activeAccountId));
   const userTz = useTradingDay().tz;
 
   const activeAccount = useMemo(
@@ -84,6 +85,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   const [customRiskInput, setCustomRiskInput] = useState("");
 
   const [zoneByAdapter, setZoneByAdapter] = useState<Partial<Record<CsvAdapterId, string>>>({});
+  const [bulenoxFees, setBulenoxFees] = useState(true);
 
   const resetState = () => {
     setFileName(null);
@@ -91,6 +93,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     setSelectedAdapter("auto");
     setColumnMapping({});
     setZoneByAdapter({});
+    setBulenoxFees(true);
     setApplyDefaultRisk(false);
     setCustomRiskInput("");
     setIsDragging(false);
@@ -149,6 +152,13 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     [rawText, selectedAdapter],
   );
   const sourceTimeZone = zoneByAdapter[fileAdapter] ?? defaultSourceTimeZone(fileAdapter);
+  const isBulenox = /\bbulenox\b/i.test(`${activeAccount?.name ?? ""} ${activeAccount?.type ?? ""}`);
+  const existingExternalIds = useMemo(
+    () =>
+      trades.flatMap((tr) => (tr.accountId === activeAccount?.id && tr.externalId ? [tr.externalId.trim()] : [])),
+    [trades, activeAccount],
+  );
+
   const parsed = useMemo(() => {
     if (!rawText || !activeAccount) return null;
     return parseCsvImport(rawText, {
@@ -157,6 +167,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       fallbackRiskAmount: effectiveFallbackRisk,
       columnMapping,
       sourceTimeZone,
+      applyBulenoxFees: isBulenox && bulenoxFees,
+      existingExternalIds,
     });
   }, [
     rawText,
@@ -165,6 +177,9 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     effectiveFallbackRisk,
     columnMapping,
     sourceTimeZone,
+    isBulenox,
+    bulenoxFees,
+    existingExternalIds,
   ]);
 
   const accountMismatch = useMemo(
@@ -242,6 +257,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const activeAdapter: CsvAdapterId = parsed?.adapter ?? (selectedAdapter === "auto" ? "generic" : selectedAdapter);
   const readyCount = preview?.readyCount ?? 0;
+  // Tradovate fill matching needs every stored trade of the account.
+  const waitingForHistory = parsed?.adapter === "tradovate" && !historyReady;
   const csvPlanLabel = accountMismatch
     ? accountMismatch.accountPlan ||
       (accountMismatch.detectedBalance != null
@@ -265,7 +282,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
           <Button
             variant="primary"
             onClick={handleImport}
-            disabled={isImporting || !parsed || readyCount === 0}
+            disabled={isImporting || !parsed || readyCount === 0 || waitingForHistory}
             data-testid="csv-import-submit"
           >
             {isImporting ? t("btn_importing") : t("btn_import", { count: readyCount })}
@@ -407,6 +424,19 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                         saveSourceTimeZone(fileAdapter, zone);
                         setZoneByAdapter((prev) => ({ ...prev, [fileAdapter]: zone }));
                       },
+                    }
+                  : null
+              }
+              fees={
+                isBulenox && parsed?.missingFeeColumn
+                  ? {
+                      enabled: bulenoxFees,
+                      total: (preview?.rows ?? []).reduce(
+                        (sum, row) => sum + (row.status === "new" ? (row.trade.fee ?? 0) : 0),
+                        0,
+                      ),
+                      unknownSymbols: parsed.unknownFeeSymbols ?? [],
+                      onToggle: setBulenoxFees,
                     }
                   : null
               }

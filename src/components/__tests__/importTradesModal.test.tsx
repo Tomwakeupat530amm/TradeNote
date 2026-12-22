@@ -341,7 +341,8 @@ describe("ImportTradesModal", () => {
     expect(screen.queryByTestId("import-account-mismatch-warning")).toBeNull();
   });
 
-  it("offers the file time zone for a zone-less Tradovate file", async () => {
+  it("offers the file time zone and Bulenox fees for a zone-less Tradovate file", async () => {
+    useAccountStore.setState({ accounts: [{ ...ACC, name: "Bulenox 50K" }] });
     render(<ImportTradesModal isOpen onClose={vi.fn()} />);
     const csv = [
       "symbol,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp",
@@ -353,5 +354,6 @@ describe("ImportTradesModal", () => {
     fireEvent.change(zone, { target: { value: "Asia/Bangkok" } });
     expect(screen.getByTestId("csv-source-tz-preview")).toHaveTextContent("source_tz_first_trade");
     expect(localStorage.getItem("csv_source_tz:tradovate")).toBe("Asia/Bangkok");
+    expect((screen.getByTestId("csv-bulenox-fees") as HTMLInputElement).checked).toBe(true);
   });
 });

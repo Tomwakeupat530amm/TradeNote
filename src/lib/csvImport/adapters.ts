@@ -2,6 +2,7 @@ import { detectSession } from "@/lib/sessionUtils";
 import { UNRATED } from "@/lib/psychology";
 import { computeNetPnlFromCosts, resultOfPnl } from "@/lib/tradeForm";
 import type { NewTradeInput, TradeSide } from "@/store/useTradeStore";
+import { bulenoxRoundTurnFee } from "./bulenoxFees";
 import { parseCsv, type CsvDelimiter } from "./csvParser";
 
 export type CsvAdapterId =
@@ -45,6 +46,10 @@ export interface ParseAdapterOptions {
   columnMapping?: Partial<GenericColumnMapping>;
   /** IANA zone of times written without an offset. Omitted = read them as UTC. */
   sourceTimeZone?: string;
+  /** Tradovate files without a fee column: add Bulenox round-turn fees. */
+  applyBulenoxFees?: boolean;
+  /** External IDs already stored for the account; used to match Tradovate fills. */
+  existingExternalIds?: Iterable<string>;
 }
 
 export interface CsvAccountHint {
@@ -88,6 +93,9 @@ export interface ParsedCsvImport {
   accountHint?: CsvAccountHint;
   /** Time of the first trade whose file time has no zone; absent when every time is zoned. */
   zonelessSample?: string;
+  /** Tradovate only: the file has no fee column, so the Bulenox table may fill it. */
+  missingFeeColumn?: boolean;
+  unknownFeeSymbols?: string[];
 }
 
 function round2(n: number): number {
@@ -662,14 +670,84 @@ function parseTopstepX(
   return { trades, skippedRows };
 }
 
+interface TradovateRow {
+  symbol: string;
+  buyFillId: string;
+  sellFillId: string;
+  time: BrokerTime;
+  side: TradeSide | null;
+  lotSize: number;
+  rawPnl: number;
+  fee: number;
+  riskAmount: number | null;
+  notes: string;
+  explicitId: string;
+  /** Fill list of an already imported trade that holds both fills of this row. */
+  storedFills?: string;
+}
+
+const TRADOVATE_ID_PREFIX = "tradovate:";
+
+/**
+ * One trade per position: rows of a symbol that share a buy or sell fill are joined.
+ * The ID lists the fill IDs (`tradovate:111-222-333`), so a later file that covers more fills of
+ * the same position is matched against it: rows whose two fills are both in a stored trade keep
+ * that trade's ID (duplicate), and only the rest form a new trade. Nothing is counted twice.
+ */
+function groupTradovateRows(rows: readonly TradovateRow[], existingIds: Iterable<string>): TradovateRow[][] {
+  const storedByFill = new Map<string, Set<string>>();
+  for (const id of existingIds) {
+    if (!id.startsWith(TRADOVATE_ID_PREFIX)) continue;
+    for (const fill of id.slice(TRADOVATE_ID_PREFIX.length).split("-")) {
+      const ids = storedByFill.get(fill) ?? new Set<string>();
+      storedByFill.set(fill, ids.add(id));
+    }
+  }
+
+  // Union-find over row indexes.
+  const parent = rows.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const owner = new Map<string, number>();
+  const link = (key: string, i: number) => {
+    const first = owner.get(key);
+    if (first === undefined) owner.set(key, i);
+    else parent[find(i)] = find(first);
+  };
+
+  rows.forEach((row, i) => {
+    if (!row.buyFillId || !row.sellFillId) return;
+    const sellIds = storedByFill.get(row.sellFillId);
+    const storedId = [...(storedByFill.get(row.buyFillId) ?? [])].find((id) => sellIds?.has(id));
+    if (storedId) {
+      row.storedFills = storedId.slice(TRADOVATE_ID_PREFIX.length);
+      link(`stored|${storedId}`, i);
+      return;
+    }
+    link(`${row.symbol}|B|${row.buyFillId}`, i);
+    link(`${row.symbol}|S|${row.sellFillId}`, i);
+  });
+
+  const groups = new Map<number, TradovateRow[]>();
+  rows.forEach((row, i) => {
+    const root = find(i);
+    const group = groups.get(root);
+    if (group) group.push(row);
+    else groups.set(root, [row]);
+  });
+  return [...groups.values()];
+}
+
 function parseTradovate(
   headers: readonly string[],
   rows: readonly Record<string, string>[],
   options: ParseAdapterOptions,
-): { trades: NewTradeInput[]; skippedRows: number } {
+): { trades: NewTradeInput[]; skippedRows: number; missingFeeColumn: boolean; unknownFeeSymbols: string[] } {
   const lookup = buildHeaderLookup(headers);
   const occ = new Map<string, number>();
-  const trades: NewTradeInput[] = [];
+  const parsedRows: TradovateRow[] = [];
+  const unknownFeeSymbols = new Set<string>();
+  const missingFeeColumn = !["commission", "fees", "fee"].some((h) => lookup.has(h));
+  const useFeeTable = missingFeeColumn && options.applyBulenoxFees === true;
   let skippedRows = 0;
 
   for (const row of rows) {
@@ -680,67 +758,85 @@ function parseTradovate(
     const rawPnl = parseBrokerNumber(pickCell(row, lookup, ["pnl", "Profit/Loss", "P&L", "Net PnL"]));
 
     let time = read(["Timestamp", "Date", "Time"]);
-    let inferredSide: TradeSide | null = parseBrokerSide(pickCell(row, lookup, ["B/S", "Side", "Type"]));
+    let side: TradeSide | null = parseBrokerSide(pickCell(row, lookup, ["B/S", "Side", "Type"]));
 
     if (bought && sold) {
       const bMs = Date.parse(bought.iso);
       const sMs = Date.parse(sold.iso);
       time = sMs >= bMs ? sold : bought;
-      if (!inferredSide) {
-        inferredSide = bMs <= sMs ? "Long" : "Short";
-      }
+      if (!side) side = bMs <= sMs ? "Long" : "Short";
     } else if (!time) {
       time = sold ?? bought;
     }
-    const dateIso = time?.iso;
 
-    if (!asset || !time || !dateIso || rawPnl === null) {
+    if (!asset || !time || rawPnl === null) {
       skippedRows += 1;
       continue;
     }
 
-    const fee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["commission", "fees", "fee"])) ?? 0);
-    const grossPnl = fee > 0 ? rawPnl : null;
-    const netPnl = fee > 0 ? computeNetPnlFromCosts(rawPnl, fee, 0) : rawPnl;
     const lotSize = parseBrokerNumber(pickCell(row, lookup, ["qty", "Filled Qty", "Quantity", "Size"])) ?? 1;
-    const buyFillId = pickCell(row, lookup, ["buyFillId"]);
-    const sellFillId = pickCell(row, lookup, ["sellFillId"]);
-    const explicitId =
-      buyFillId && sellFillId
-        ? `${buyFillId}-${sellFillId}`
-        : pickCell(row, lookup, ["Order ID", "Id", "Fill ID"]);
+    let fee = Math.abs(parseBrokerNumber(pickCell(row, lookup, ["commission", "fees", "fee"])) ?? 0);
+    if (useFeeTable) {
+      const rate = bulenoxRoundTurnFee(asset);
+      if (rate === null) unknownFeeSymbols.add(normalizeAssetSymbol(asset));
+      else fee = rate * lotSize;
+    }
 
-    const riskAmount = resolveRisk(
-      pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
-      options.fallbackRiskAmount,
-    );
-    const notes = pickCell(row, lookup, ["Notes", "Comment", "duration"]);
-    const externalId = buildExternalId(
-      "tradovate",
-      explicitId,
-      [time.key, normalizeAssetSymbol(asset), inferredSide, lotSize, netPnl.toFixed(4)],
-      occ,
-    );
-
-    trades.push(
-      finalizeTrade({
-        accountId: options.accountId,
-        asset,
-        date: dateIso,
-        side: inferredSide,
-        lotSize,
-        pnl: netPnl,
-        grossPnl,
-        fee,
-        funding: 0,
-        riskAmount,
-        notes,
-        externalId,
-      }),
-    );
+    parsedRows.push({
+      symbol: normalizeAssetSymbol(asset),
+      buyFillId: pickCell(row, lookup, ["buyFillId"]).trim(),
+      sellFillId: pickCell(row, lookup, ["sellFillId"]).trim(),
+      time,
+      side,
+      lotSize,
+      rawPnl,
+      fee,
+      riskAmount: resolveRisk(
+        pickCell(row, lookup, ["Risk", "RiskAmount", "Risk ($)"]),
+        options.fallbackRiskAmount,
+      ),
+      notes: pickCell(row, lookup, ["Notes", "Comment", "duration"]),
+      explicitId: pickCell(row, lookup, ["Order ID", "Id", "Fill ID"]),
+    });
   }
 
-  return { trades, skippedRows };
+  const trades = groupTradovateRows(parsedRows, options.existingExternalIds ?? []).map((group) => {
+    // The last exit gives the trade its time, side, notes and risk.
+    const last = group.reduce((a, b) => (Date.parse(b.time.iso) >= Date.parse(a.time.iso) ? b : a));
+    const sum = (pick: (r: TradovateRow) => number) => group.reduce((total, r) => total + pick(r), 0);
+    const rawPnl = round2(sum((r) => r.rawPnl));
+    const fee = round2(sum((r) => r.fee));
+    const lotSize = sum((r) => r.lotSize);
+    const netPnl = fee > 0 ? computeNetPnlFromCosts(rawPnl, fee, 0) : rawPnl;
+
+    const fillIds = group.flatMap((r) => (r.buyFillId && r.sellFillId ? [r.buyFillId, r.sellFillId] : []));
+    const explicitId =
+      last.storedFills ?? (fillIds.length > 0 ? [...new Set(fillIds)].sort().join("-") : last.explicitId);
+    // Table fees stay out of the fingerprint, so the fee switch cannot create duplicates.
+    const fingerprintPnl = useFeeTable ? rawPnl : netPnl;
+
+    return finalizeTrade({
+      accountId: options.accountId,
+      asset: last.symbol,
+      date: last.time.iso,
+      side: last.side,
+      lotSize,
+      pnl: netPnl,
+      grossPnl: fee > 0 ? rawPnl : null,
+      fee,
+      funding: 0,
+      riskAmount: last.riskAmount,
+      notes: last.notes,
+      externalId: buildExternalId(
+        "tradovate",
+        explicitId,
+        [last.time.key, last.symbol, last.side, lotSize, fingerprintPnl.toFixed(4)],
+        occ,
+      ),
+    });
+  });
+
+  return { trades, skippedRows, missingFeeColumn, unknownFeeSymbols: [...unknownFeeSymbols] };
 }
 
 function parseRithmic(
@@ -1498,6 +1594,8 @@ export function parseCsvImport(
   let openFillsCount = 0;
   let openFillsSymbols: string[] = [];
   let accountHint: CsvAccountHint | undefined;
+  let missingFeeColumn = false;
+  let unknownFeeSymbols: string[] = [];
   zonelessInstants.clear();
 
   switch (adapter) {
@@ -1511,6 +1609,8 @@ export function parseCsvImport(
       const res = parseTradovate(parsed.headers, parsed.rows, options);
       trades = res.trades;
       skippedRows = res.skippedRows;
+      missingFeeColumn = res.missingFeeColumn;
+      unknownFeeSymbols = res.unknownFeeSymbols;
       break;
     }
     case "rithmic": {
@@ -1562,5 +1662,6 @@ export function parseCsvImport(
     totals: summarizeTotals(trades, adapter === "better_vest" ? 6 : 2),
     ...(accountHint ? { accountHint } : {}),
     ...(zonelessSample ? { zonelessSample } : {}),
+    ...(missingFeeColumn ? { missingFeeColumn, unknownFeeSymbols } : {}),
   };
 }
