@@ -43,6 +43,8 @@ export interface ParseAdapterOptions {
   fallbackRiskAmount?: number | null;
   /** Column mapping used when adapter === "generic". */
   columnMapping?: Partial<GenericColumnMapping>;
+  /** IANA zone of times written without an offset. Omitted = read them as UTC. */
+  sourceTimeZone?: string;
 }
 
 export interface CsvAccountHint {
@@ -84,6 +86,8 @@ export interface ParsedCsvImport {
     netPnl: number;
   };
   accountHint?: CsvAccountHint;
+  /** Time of the first trade whose file time has no zone; absent when every time is zoned. */
+  zonelessSample?: string;
 }
 
 function round2(n: number): number {
@@ -343,6 +347,29 @@ export function parseDateInTimeZone(raw: string | undefined, timeZone: string): 
   }
 }
 
+const ZONELESS_TIME =
+  /^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?|\d{4}\.\d{2}\.\d{2}[ T]\d{2}:\d{2}(?::\d{2})?|\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM))?)$/i;
+
+interface BrokerTime {
+  iso: string;
+  /** Fingerprint part: the raw text for zone-less times, so the chosen zone never changes the ID. */
+  key: string;
+}
+
+/** Instants read from zone-less text during the current `parseCsvImport` run (it is synchronous). */
+const zonelessInstants = new Set<string>();
+
+function readTime(raw: string, timeZone?: string): BrokerTime | null {
+  const text = raw.trim();
+  let iso = parseBrokerDate(text);
+  if (!iso) return null;
+  const zoneless = ZONELESS_TIME.test(text);
+  // parseBrokerDate read the wall clock as UTC; re-read that same wall clock in the file's zone.
+  if (zoneless && timeZone) iso = parseDateInTimeZone(iso.slice(0, -1), timeZone) ?? iso;
+  if (zoneless) zonelessInstants.add(iso);
+  return { iso, key: zoneless ? text : iso };
+}
+
 export function parseBrokerSide(raw: string | undefined): TradeSide | null {
   if (!raw) return null;
   const s = raw.trim().toLowerCase();
@@ -570,13 +597,15 @@ function parseTopstepX(
 
   for (const row of rows) {
     const asset = pickCell(row, lookup, ["ContractName", "Symbol", "Contract"]);
-    const dateIso = parseBrokerDate(
+    const time = readTime(
       pickCell(row, lookup, ["ExitedAt", "EnteredAt", "TradeDay", "Date"]),
+      options.sourceTimeZone,
     );
+    const dateIso = time?.iso;
     const rawPnl = parseBrokerNumber(pickCell(row, lookup, ["PnL", "GrossPnL", "Profit"]));
     const explicitNet = parseBrokerNumber(pickCell(row, lookup, ["NetPnL", "Net PnL", "NetProfit"]));
 
-    if (!asset || !dateIso || (rawPnl === null && explicitNet === null)) {
+    if (!asset || !time || !dateIso || (rawPnl === null && explicitNet === null)) {
       skippedRows += 1;
       continue;
     }
@@ -608,7 +637,7 @@ function parseTopstepX(
     const externalId = buildExternalId(
       "topstepx",
       rawId,
-      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
+      [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
       occ,
     );
 
@@ -645,26 +674,27 @@ function parseTradovate(
 
   for (const row of rows) {
     const asset = pickCell(row, lookup, ["symbol", "Contract", "Product", "Instrument"]);
-    const boughtIso = parseBrokerDate(pickCell(row, lookup, ["boughtTimestamp", "Buy Time", "Open Time"]));
-    const soldIso = parseBrokerDate(pickCell(row, lookup, ["soldTimestamp", "Sell Time", "Close Time"]));
-    const fallbackIso = parseBrokerDate(pickCell(row, lookup, ["Timestamp", "Date", "Time"]));
+    const read = (names: readonly string[]) => readTime(pickCell(row, lookup, names), options.sourceTimeZone);
+    const bought = read(["boughtTimestamp", "Buy Time", "Open Time"]);
+    const sold = read(["soldTimestamp", "Sell Time", "Close Time"]);
     const rawPnl = parseBrokerNumber(pickCell(row, lookup, ["pnl", "Profit/Loss", "P&L", "Net PnL"]));
 
-    let dateIso: string | null = fallbackIso;
+    let time = read(["Timestamp", "Date", "Time"]);
     let inferredSide: TradeSide | null = parseBrokerSide(pickCell(row, lookup, ["B/S", "Side", "Type"]));
 
-    if (boughtIso && soldIso) {
-      const bMs = Date.parse(boughtIso);
-      const sMs = Date.parse(soldIso);
-      dateIso = sMs >= bMs ? soldIso : boughtIso;
+    if (bought && sold) {
+      const bMs = Date.parse(bought.iso);
+      const sMs = Date.parse(sold.iso);
+      time = sMs >= bMs ? sold : bought;
       if (!inferredSide) {
         inferredSide = bMs <= sMs ? "Long" : "Short";
       }
-    } else if (!dateIso) {
-      dateIso = soldIso ?? boughtIso;
+    } else if (!time) {
+      time = sold ?? bought;
     }
+    const dateIso = time?.iso;
 
-    if (!asset || !dateIso || rawPnl === null) {
+    if (!asset || !time || !dateIso || rawPnl === null) {
       skippedRows += 1;
       continue;
     }
@@ -688,7 +718,7 @@ function parseTradovate(
     const externalId = buildExternalId(
       "tradovate",
       explicitId,
-      [dateIso, normalizeAssetSymbol(asset), inferredSide, lotSize, netPnl.toFixed(4)],
+      [time.key, normalizeAssetSymbol(asset), inferredSide, lotSize, netPnl.toFixed(4)],
       occ,
     );
 
@@ -725,15 +755,17 @@ function parseRithmic(
 
   for (const row of rows) {
     const asset = pickCell(row, lookup, ["Instrument", "Symbol", "Contract"]);
-    const dateIso = parseBrokerDate(
+    const time = readTime(
       pickCell(row, lookup, ["Exit time", "Close Time", "Time", "Entry time", "Date"]),
+      options.sourceTimeZone,
     );
+    const dateIso = time?.iso;
     const grossRaw = parseBrokerNumber(pickCell(row, lookup, ["Gross Profit", "Gross P&L", "Gross PnL"]));
     const netOrProfit = parseBrokerNumber(
       pickCell(row, lookup, ["Net Profit", "Profit", "Realized P&L", "Closed P&L", "PnL"]),
     );
 
-    if (!asset || !dateIso || (grossRaw === null && netOrProfit === null)) {
+    if (!asset || !time || !dateIso || (grossRaw === null && netOrProfit === null)) {
       skippedRows += 1;
       continue;
     }
@@ -766,7 +798,7 @@ function parseRithmic(
     const externalId = buildExternalId(
       "rithmic",
       rawId,
-      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
+      [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4)],
       occ,
     );
 
@@ -812,12 +844,14 @@ function parseMt5(
 
     const asset = pickCell(row, lookup, ["Symbol", "Item", "Asset"]);
     // MT5 Position history often has duplicate "Time" headers: first = open time, second ("Time.1") = close time.
-    const dateIso = parseBrokerDate(
+    const time = readTime(
       pickCell(row, lookup, ["Close Time", "Time.1", "Time", "Open Time", "Date"]),
+      options.sourceTimeZone,
     );
+    const dateIso = time?.iso;
     const grossProfit = parseBrokerNumber(pickCell(row, lookup, ["Profit", "Gross Profit", "PnL"]));
 
-    if (!asset || !dateIso || grossProfit === null) {
+    if (!asset || !time || !dateIso || grossProfit === null) {
       skippedRows += 1;
       continue;
     }
@@ -839,7 +873,7 @@ function parseMt5(
     const externalId = buildExternalId(
       "mt5",
       rawId,
-      [dateIso, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4), swap.toFixed(4)],
+      [time.key, normalizeAssetSymbol(asset), side, lotSize, netPnl.toFixed(4), totalFee.toFixed(4), swap.toFixed(4)],
       occ,
     );
 
@@ -1353,13 +1387,17 @@ function parseGeneric(
     return row[col] ?? "";
   };
 
+  // A column that says UTC/GMT is already zoned: never shift it.
+  const timeZone = /utc|gmt/i.test(mapping.date ?? "") ? undefined : options.sourceTimeZone;
+
   for (const row of rows) {
     const asset = readCol(row, mapping.asset);
-    const dateIso = parseBrokerDate(readCol(row, mapping.date));
+    const time = readTime(readCol(row, mapping.date), timeZone);
+    const dateIso = time?.iso;
     const netVal = parseBrokerNumber(readCol(row, mapping.netPnl));
     const grossVal = parseBrokerNumber(readCol(row, mapping.grossPnl));
 
-    if (!asset || !dateIso || (netVal === null && grossVal === null)) {
+    if (!asset || !time || !dateIso || (netVal === null && grossVal === null)) {
       skippedRows += 1;
       continue;
     }
@@ -1389,7 +1427,7 @@ function parseGeneric(
       "csv",
       rawId,
       [
-        dateIso,
+        time.key,
         normalizeAssetSymbol(asset),
         side,
         lotSize,
@@ -1460,6 +1498,7 @@ export function parseCsvImport(
   let openFillsCount = 0;
   let openFillsSymbols: string[] = [];
   let accountHint: CsvAccountHint | undefined;
+  zonelessInstants.clear();
 
   switch (adapter) {
     case "topstepx": {
@@ -1509,6 +1548,8 @@ export function parseCsvImport(
     }
   }
 
+  const zonelessSample = trades.find((t) => zonelessInstants.has(t.date as string))?.date;
+
   return {
     adapter,
     detectedAdapter,
@@ -1520,5 +1561,6 @@ export function parseCsvImport(
     openFillsSymbols,
     totals: summarizeTotals(trades, adapter === "better_vest" ? 6 : 2),
     ...(accountHint ? { accountHint } : {}),
+    ...(zonelessSample ? { zonelessSample } : {}),
   };
 }

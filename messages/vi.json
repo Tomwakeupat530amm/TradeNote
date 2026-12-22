@@ -1391,6 +1391,8 @@
     "col_risk": "Rủi ro ($)",
     "col_notes": "Ghi chú",
     "col_external_id": "Mã lệnh (External ID)",
+    "source_tz_label": "Giờ trong file:",
+    "source_tz_first_trade": "Lệnh đầu: {time} ({zone})",
     "risk_unrated_notice": "Các lệnh không có cột Risk trong CSV sẽ mặc định để Unrated (null) để không làm sai lệch thống kê R-multiple.",
     "apply_default_risk_label": "Áp dụng Risk ($) mặc định cho các lệnh chưa có Risk trong lô này",
     "use_account_1r": "Dùng 1R tài khoản ({amount})",

@@ -1391,6 +1391,8 @@
     "col_risk": "Risk ($)",
     "col_notes": "Notes",
     "col_external_id": "External ID",
+    "source_tz_label": "Times in file:",
+    "source_tz_first_trade": "First trade: {time} ({zone})",
     "risk_unrated_notice": "Trades without a Risk column in CSV default to Unrated (null) so R-multiple statistics stay accurate.",
     "apply_default_risk_label": "Apply default Risk ($) to trades without Risk in this CSV",
     "use_account_1r": "Use Account 1R ({amount})",

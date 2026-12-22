@@ -340,4 +340,18 @@ describe("ImportTradesModal", () => {
     });
     expect(screen.queryByTestId("import-account-mismatch-warning")).toBeNull();
   });
+
+  it("offers the file time zone for a zone-less Tradovate file", async () => {
+    render(<ImportTradesModal isOpen onClose={vi.fn()} />);
+    const csv = [
+      "symbol,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp",
+      "MNQZ6,1,2,50,1,2,$100.00,10/15/2026 21:00:00,10/15/2026 21:50:00",
+    ].join("\n");
+    fireEvent.change(screen.getByTestId("csv-file-input"), { target: { files: [makeCsvFile("tv.csv", csv)] } });
+
+    const zone = await screen.findByTestId("csv-source-tz");
+    fireEvent.change(zone, { target: { value: "Asia/Bangkok" } });
+    expect(screen.getByTestId("csv-source-tz-preview")).toHaveTextContent("source_tz_first_trade");
+    expect(localStorage.getItem("csv_source_tz:tradovate")).toBe("Asia/Bangkok");
+  });
 });

@@ -10,8 +10,13 @@ import { useTradeStore, type NewTradeInput } from "@/store/useTradeStore";
 import { useFormOverlayRegistration } from "@/store/useFormOverlayStore";
 import { useFormat } from "@/lib/useFormat";
 import { resolveRisk, suggestedRiskInput } from "@/lib/risk";
+import { accountResetOverride } from "@/lib/propRisk";
+import { resolveZone } from "@/lib/tradingDay";
+import { useTradingDay } from "@/hooks/useTradingDay";
+import { defaultSourceTimeZone, ImportSourceOptions, saveSourceTimeZone } from "@/components/ImportSourceOptions";
 import {
   CSV_ADAPTER_IDS,
+  detectCsvAdapter,
   detectImportAccountMismatch,
   inferGenericMapping,
   parseCsv,
@@ -55,6 +60,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
 
   const { accounts, activeAccountId } = useAccountStore();
   const { trades, importTrades } = useTradeStore();
+  const userTz = useTradingDay().tz;
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) ?? null,
@@ -77,11 +83,14 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   const [applyDefaultRisk, setApplyDefaultRisk] = useState(false);
   const [customRiskInput, setCustomRiskInput] = useState("");
 
+  const [zoneByAdapter, setZoneByAdapter] = useState<Partial<Record<CsvAdapterId, string>>>({});
+
   const resetState = () => {
     setFileName(null);
     setRawText(null);
     setSelectedAdapter("auto");
     setColumnMapping({});
+    setZoneByAdapter({});
     setApplyDefaultRisk(false);
     setCustomRiskInput("");
     setIsDragging(false);
@@ -135,6 +144,11 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [applyDefaultRisk, customRiskInput]);
 
+  const fileAdapter = useMemo<CsvAdapterId>(
+    () => (selectedAdapter !== "auto" ? selectedAdapter : detectCsvAdapter(rawText ? parseCsv(rawText).headers : [])),
+    [rawText, selectedAdapter],
+  );
+  const sourceTimeZone = zoneByAdapter[fileAdapter] ?? defaultSourceTimeZone(fileAdapter);
   const parsed = useMemo(() => {
     if (!rawText || !activeAccount) return null;
     return parseCsvImport(rawText, {
@@ -142,8 +156,16 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
       adapter: selectedAdapter,
       fallbackRiskAmount: effectiveFallbackRisk,
       columnMapping,
+      sourceTimeZone,
     });
-  }, [rawText, activeAccount, selectedAdapter, effectiveFallbackRisk, columnMapping]);
+  }, [
+    rawText,
+    activeAccount,
+    selectedAdapter,
+    effectiveFallbackRisk,
+    columnMapping,
+    sourceTimeZone,
+  ]);
 
   const accountMismatch = useMemo(
     () => (parsed?.accountHint && activeAccount ? detectImportAccountMismatch(parsed.accountHint, activeAccount) : null),
@@ -373,6 +395,22 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
                 </div>
               </div>
             )}
+
+            <ImportSourceOptions
+              time={
+                parsed?.zonelessSample
+                  ? {
+                      zone: sourceTimeZone,
+                      sessionZone: resolveZone(accountResetOverride(activeAccount)?.resetTz, userTz),
+                      sample: parsed.zonelessSample,
+                      onZoneChange: (zone) => {
+                        saveSourceTimeZone(fileAdapter, zone);
+                        setZoneByAdapter((prev) => ({ ...prev, [fileAdapter]: zone }));
+                      },
+                    }
+                  : null
+              }
+            />
 
             {/* Risk Handling (Unrated by default; unchecked opt-in checkbox) */}
             <div className="rounded-lg border border-line bg-surface-2/40 p-3 space-y-2">
