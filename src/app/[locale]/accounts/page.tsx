@@ -5,7 +5,7 @@ import { getActiveAccounts, isAccountArchived, useAccountStore, Account, type Pa
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { fetchRiskTrades } from "@/hooks/useAccountsRisk";
-import { Archive, ArchiveRestore, ChevronDown, PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, PlusCircle, Save, ShieldAlert, ShieldCheck, Lock, Dice5, RotateCcw } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import { computePortfolioCashflow, sumPayoutsByAccount } from "@/lib/propCashflow";
@@ -20,6 +20,8 @@ import {
 } from "@/lib/propRisk";
 import { VEST_SPLITS } from "@/lib/payoutRules";
 import { nextAccountName } from '@/lib/accountName';
+import { canResetAccount } from "@/lib/bulenoxReset";
+import BulenoxResetModal from "@/components/BulenoxResetModal";
 import { buildBrokerMatch } from "@/lib/brokerMatch";
 import { BULENOX_SCALING, FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
 import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
@@ -43,6 +45,7 @@ export default function AccountsPage() {
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Account | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingReset, setPendingReset] = useState<Account | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [togglingArchiveId, setTogglingArchiveId] = useState<string | null>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
@@ -588,6 +591,17 @@ export default function AccountsPage() {
                 <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {t("archive")}
               </button>
+              {canResetAccount(account) && (
+                <button
+                  type="button"
+                  data-testid={`reset-account-${account.id}`}
+                  onClick={() => setPendingReset(account)}
+                  className="inline-flex items-center gap-1 rounded-md bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/20"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t("reset.button")}
+                </button>
+              )}
             </>
           )}
           <button
@@ -1289,6 +1303,8 @@ export default function AccountsPage() {
           )}
         </section>
       )}
+
+      {pendingReset && <BulenoxResetModal account={pendingReset} onClose={() => setPendingReset(null)} />}
 
       <Modal
         open={pendingDelete !== null}

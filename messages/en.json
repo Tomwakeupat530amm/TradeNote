@@ -512,6 +512,15 @@
     "purchase_cost_placeholder": "0 (optional)",
     "purchase_cost_hint": "Optional total fee paid to buy or reset this account.",
     "purchase_cost_invalid": "Purchase / reset cost must be 0 or greater.",
+    "reset": {
+      "button": "Reset",
+      "title": "Reset {name}?",
+      "body": "The old account and its trades are archived, not deleted. A new account with the same rules and starting balance is created, and the reset fee is added to your prop costs.",
+      "fee_label": "Reset fee ($)",
+      "confirm": "Reset account",
+      "done_toast": "Account reset. Now using {name}.",
+      "archive_failed": "The new account was created, but {name} could not be archived. Archive it by hand."
+    },
     "card_cashflow_label": "Cost / Payouts",
     "archive": "Archive",
     "restore": "Restore",

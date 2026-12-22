@@ -512,6 +512,15 @@
     "purchase_cost_placeholder": "0 (tuỳ chọn)",
     "purchase_cost_hint": "Tuỳ chọn: tổng chi phí đã trả để mua hoặc reset tài khoản này.",
     "purchase_cost_invalid": "Chi phí mua/reset phải lớn hơn hoặc bằng 0.",
+    "reset": {
+      "button": "Reset",
+      "title": "Reset {name}?",
+      "body": "Tài khoản cũ và các lệnh được lưu trữ, không bị xoá. Một tài khoản mới cùng luật và vốn ban đầu sẽ được tạo, và phí reset được cộng vào chi phí quỹ.",
+      "fee_label": "Phí reset ($)",
+      "confirm": "Reset tài khoản",
+      "done_toast": "Đã reset. Đang dùng {name}.",
+      "archive_failed": "Đã tạo tài khoản mới nhưng chưa lưu trữ được {name}. Hãy tự lưu trữ tài khoản này."
+    },
     "card_cashflow_label": "Chi phí / Payout",
     "archive": "Lưu trữ",
     "restore": "Khôi phục",
