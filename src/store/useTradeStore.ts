@@ -5,7 +5,8 @@ import { useAccountStore } from './useAccountStore';
 import { usePreferenceStore } from './usePreferenceStore';
 import { compressScreenshot } from '@/lib/imageCompressor';
 import { SCREENSHOT_BUCKET, buildScreenshotPath } from '@/lib/screenshotStorage';
-import { rMultiple as computeRMultiple } from '@/lib/risk';
+import { storedRMultiple, toTradeInsertRow } from '@/lib/tradeRow';
+import { notifyTelegramAlert } from '@/lib/telegram/notify';
 import { assertMutationAllowed, effectiveLimit, HardStopError, type HardStopTrade } from '@/lib/hardStop';
 import { serverHardStopHint, toServerHardStopError } from '@/lib/hardStopServerError';
 import { defaultQueueStore, enqueueOrphanPaths, removeOrQueueStorageObjects } from '@/lib/orphanScreenshots';
@@ -112,12 +113,6 @@ function toSaveTradeError(error: { code?: string | null; message?: string | null
 /** The ONE mapper for the estimated flag: COALESCE(risk_is_estimated, false). */
 export function toRiskIsEstimated(value: unknown): boolean {
   return value === true;
-}
-
-/** Stored R-multiple, rounded to 2 decimals like legacy rows; null when unrated. */
-function storedRMultiple(pnl: number, risk: number | null): number | null {
-  const r = computeRMultiple(pnl, risk);
-  return r === null ? null : Number(r.toFixed(2));
 }
 
 /** DB row -> side & cost fields of a Trade (patch 111; safe on pre-111 DB rows). */
@@ -443,37 +438,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       finalScreenshotPath = filename;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const insertPayload: any = {
-      user_id: user.id,
-      account_id: trade.accountId,
-      asset: trade.asset,
-      lot_size: trade.lotSize,
-      pnl: trade.pnl,
-      result: trade.result,
-      setup: trade.setup,
-      confluences: trade.confluences,
-      emotion: trade.emotion,
-      mistake: trade.mistake,
-      notes: trade.notes,
-      screenshot_path: finalScreenshotPath
-    };
-
-    // P3: explicit nulls (never undefined / never a 500 fallback); new rows are never "estimated".
-    const riskAmount = trade.riskAmount != null && trade.riskAmount > 0 ? trade.riskAmount : null;
-    insertPayload.risk_amount = riskAmount ?? null;
-    insertPayload.r_multiple = storedRMultiple(trade.pnl, riskAmount);
-    insertPayload.risk_is_estimated = false;
-    if (trade.session !== undefined) insertPayload.session = trade.session;
-    if (trade.checklistResults !== undefined) insertPayload.checklist_results = trade.checklistResults;
-    if (trade.date) insertPayload.date = trade.date;
-    // Patch 111 optional columns: only send when non-default so pre-111 DBs work on first try for normal logs.
-    if (trade.side === 'Long' || trade.side === 'Short') insertPayload.side = trade.side;
-    if (trade.grossPnl != null) insertPayload.gross_pnl = trade.grossPnl;
-    if (trade.fee != null && trade.fee !== 0) insertPayload.fee = trade.fee;
-    if (trade.funding != null && trade.funding !== 0) insertPayload.funding = trade.funding;
-    const normalizedExternalId = normalizeExternalId(trade.externalId);
-    if (normalizedExternalId) insertPayload.external_id = normalizedExternalId;
+    const insertPayload = toTradeInsertRow(trade, user.id, finalScreenshotPath);
 
     // Single insert for core columns; fallback strips ONLY patch-111/112 columns if DB has not applied those patches yet.
     let currentPayload: Record<string, unknown> = insertPayload;
@@ -539,6 +504,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
       set(state => ({
         trades: [newTrade, ...state.trades.filter(t => t.id !== newTrade.id)]
       }));
+      void notifyTelegramAlert(newTrade.accountId);
     }
   },
 
@@ -726,6 +692,7 @@ export const useTradeStore = create<TradeState>((set, get) => ({
         );
         return { trades: merged };
       });
+      void notifyTelegramAlert(accountId);
     }
 
     return {

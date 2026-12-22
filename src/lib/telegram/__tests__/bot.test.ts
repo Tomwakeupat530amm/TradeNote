@@ -1,0 +1,209 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { POST as webhook } from "@/app/api/telegram/webhook/route";
+import { GET as status, POST as connect } from "@/app/api/telegram/connect/route";
+import { POST as alert } from "@/app/api/telegram/alert/route";
+import { POST as disconnect } from "@/app/api/telegram/disconnect/route";
+import { pickAlerts } from "@/lib/telegram/alerts";
+import { sha256Hex, webhookSecret } from "@/lib/telegram/server";
+import { buildNewTrade } from "@/lib/tradeForm";
+import { toTradeInsertRow } from "@/lib/tradeRow";
+import { createFakeDb } from "./fakeDb";
+
+let db = createFakeDb();
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    from: (table: string) => db.from(table),
+    auth: { getUser: async (jwt: string) => ({ data: { user: jwt === "jwt-a" ? { id: "user-a" } : null }, error: null }) },
+  }),
+}));
+
+const sent: { method: string; body: Record<string, unknown> }[] = [];
+const ACCOUNT_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const ACCOUNT_A2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const ACCOUNT_B = "bbbbbbbb-0000-4000-8000-000000000001";
+const NOW = new Date("2026-03-10T15:00:00Z");
+const rules = { trailingMaxDrawdown: 2000, maxDailyLoss: 500, maxDailyLossType: "$", enableHardStop: true };
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  new NextRequest(`http://localhost/api/telegram/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+const deliver = (update: unknown, secret: string = webhookSecret("tok")) =>
+  webhook(post("webhook", update, { "x-telegram-bot-api-secret-token": secret }));
+let messageId = 0;
+const message = (text: string, chat = 100, id = ++messageId) => ({
+  message: { message_id: id, date: NOW.getTime() / 1000, chat: { id: chat, type: "private" }, from: {}, text },
+});
+const press = (data: string, chat = 100) => ({
+  callback_query: { id: "q", from: {}, data, message: { chat: { id: chat, type: "private" } } },
+});
+const replies = () => sent.filter((s) => s.method === "sendMessage").map((s) => String(s.body.text));
+const trades = () => db.tables.trades ?? [];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  db = createFakeDb();
+  sent.length = 0;
+  vi.stubEnv("TELEGRAM_BOT_TOKEN", "tok");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://supabase.test");
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "app.test");
+  vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+    sent.push({ method: url.split("/").pop()!, body: JSON.parse(init.body) });
+    return Response.json({ result: { username: "testbot" } });
+  });
+  db.tables.accounts = [
+    { id: ACCOUNT_A, user_id: "user-a", name: "Apex", type: "Funded", initial_balance: 50000, rules },
+    { id: ACCOUNT_B, user_id: "user-b", name: "Other", type: "Funded", initial_balance: 50000, rules },
+  ];
+  db.tables.telegram_links = [
+    { user_id: "user-a", chat_id: 100, account_id: ACCOUNT_A, alert_keys: {}, linked_at: NOW.toISOString(), locale: "en" },
+  ];
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("webhook guard", () => {
+  it.each([["wrong", "nope"], ["missing", ""]])("%s secret -> 401, no DB call", async (_n, secret) => {
+    const res = await deliver(message("MNQ -120"), secret);
+    expect(res.status).toBe(401);
+    expect(db.calls).toEqual([]);
+  });
+
+  it("missing env -> fixed error on every route", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    for (const res of [
+      await deliver(message("MNQ -1")),
+      await status(new NextRequest("http://localhost/api/telegram/connect")),
+      await connect(post("connect", {})),
+      await disconnect(post("disconnect", {})),
+      await alert(post("alert", {})),
+    ]) {
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "NOT_CONFIGURED" });
+    }
+    expect(db.calls).toEqual([]);
+  });
+
+  it("ignores groups, bots, edited and forwarded messages", async () => {
+    const base = message("MNQ -120").message;
+    for (const patch of [{ chat: { id: 100, type: "group" } }, { from: { is_bot: true } }, { edit_date: 1 }, { forward_date: 1 }]) {
+      expect((await deliver({ message: { ...base, ...patch } })).status).toBe(200);
+    }
+    expect(db.calls).toEqual([]);
+  });
+
+  it("unlinked chat only hears about Settings", async () => {
+    await deliver(message("MNQ -120", 999));
+    expect(replies()).toEqual([expect.stringContaining("Cài đặt")]);
+    expect(trades()).toEqual([]);
+  });
+});
+
+describe("linking", () => {
+  const code = "c".repeat(32);
+  const pending = (expires: string) =>
+    db.tables.telegram_links.push({ user_id: "user-b", code_hash: sha256Hex(code), code_expires_at: expires, locale: "vi", alert_keys: {} });
+  const linkOfB = () => db.tables.telegram_links.find((l) => l.user_id === "user-b")!;
+
+  it("expired code links nothing", async () => {
+    pending("2026-03-10T14:59:00Z");
+    await deliver(message(`/start ${code}`, 200));
+    expect(linkOfB().chat_id).toBeUndefined();
+  });
+
+  it("a code works once", async () => {
+    pending("2026-03-10T15:09:00Z");
+    await deliver(message(`/start ${code}`, 200));
+    expect(linkOfB().chat_id).toBe(200);
+    await deliver(message(`/start ${code}`, 300));
+    expect(linkOfB().chat_id).toBe(200);
+    expect(replies()[1]).toContain("Cài đặt");
+  });
+
+  it("connect stores only the hash and registers the webhook", async () => {
+    const res = await connect(post("connect", { accountId: ACCOUNT_B }, { authorization: "Bearer jwt-a" }));
+    const { url } = await res.json();
+    const sentCode = new URL(url).searchParams.get("start")!;
+    const link = db.tables.telegram_links[0];
+    expect(link.code_hash).toBe(sha256Hex(sentCode));
+    expect(link.account_id).toBe(ACCOUNT_A); // another user's account id is ignored
+    expect(sent.find((s) => s.method === "setWebhook")!.body.url).toBe("https://app.test/api/telegram/webhook");
+  });
+});
+
+describe("trades", () => {
+  it("stores the same row Quick Log would, once per update", async () => {
+    const update = message("mnq -120 rushed", 100, 7);
+    await deliver(update);
+    await deliver(update);
+    expect(trades()).toHaveLength(1);
+    const built = buildNewTrade(
+      { asset: "mnq", lotSize: "1", pnl: "120", pnlSign: "-", riskAmount: "100", notes: "rushed" },
+      ACCOUNT_A,
+      NOW,
+    );
+    if (!built.ok) throw new Error(built.error);
+    const expected = toTradeInsertRow({ ...built.value, externalId: "tg:100:7" }, "user-a", null);
+    expect(trades()[0]).toEqual({ id: expect.any(String), ...expected });
+    expect(replies()).toHaveLength(2);
+    expect(replies()[1]).toBe(replies()[0]);
+    expect(replies()[0]).toContain("Daily loss left: $380.00");
+  });
+
+  it("refuses another user's account and trade", async () => {
+    db.tables.trades = [{ id: ACCOUNT_B, user_id: "user-b", account_id: ACCOUNT_B, date: NOW.toISOString(), external_id: "tg:5:5" }];
+    await deliver(press(`a:${ACCOUNT_B}`));
+    await deliver(press(`d:${ACCOUNT_B}`));
+    expect(db.tables.telegram_links[0].account_id).toBe(ACCOUNT_A);
+    expect(trades()).toHaveLength(1);
+    expect(replies()).toEqual(["Not found.", "Not found."]);
+  });
+
+  it("switches the target between own accounts", async () => {
+    db.tables.accounts.push({ id: ACCOUNT_A2, user_id: "user-a", name: "Beta", type: "Funded", initial_balance: 1000, rules });
+    await deliver(press(`a:${ACCOUNT_A2}`));
+    expect(db.tables.telegram_links[0].account_id).toBe(ACCOUNT_A2);
+  });
+
+  it("deletes its own trade, but not on a locked day", async () => {
+    await deliver(message("MNQ -100"));
+    await deliver(press(`d:${trades()[0].id}`));
+    expect(trades()).toEqual([]);
+    await deliver(message("MNQ -600"));
+    sent.length = 0;
+    await deliver(press(`d:${trades()[0].id}`));
+    expect(trades()).toHaveLength(1);
+    expect(replies()).toEqual([expect.stringContaining("Locked")]);
+  });
+});
+
+describe("alerts", () => {
+  const trade = (id: string, pnl: number) => ({ id, accountId: ACCOUNT_A, pnl, date: NOW.toISOString() });
+
+  it("sends each kind once, and the streak again only for a new streak", () => {
+    let state = { day: "d" };
+    const step = (list: number[], level: "ok" | "warn" | "breach") => {
+      const res = pickAlerts(list.map((p, i) => trade(String(i), p)), level, state);
+      state = res.next;
+      return res.kinds;
+    };
+    expect(step([-1], "ok")).toEqual([]);
+    expect(step([-1, -1], "warn")).toEqual(["warn", "streak"]);
+    expect(step([-1, -1, -1], "warn")).toEqual([]);
+    expect(step([-1, -1, -1, 5, -1, -1], "breach")).toEqual(["limit", "streak"]);
+    expect(step([-1, -1, -1, 5, -1, -1], "warn")).toEqual([]);
+  });
+
+  it("the app endpoint alerts once for an own account only", async () => {
+    db.tables.trades = [{ id: "t1", user_id: "user-a", account_id: ACCOUNT_A, pnl: -450, date: NOW.toISOString() }];
+    const call = (accountId: string) => alert(post("alert", { accountId }, { authorization: "Bearer jwt-a" }));
+    expect((await call(ACCOUNT_B)).status).toBe(400);
+    await call(ACCOUNT_A);
+    await call(ACCOUNT_A);
+    expect(replies()).toEqual([expect.stringContaining("90% of daily loss used")]);
+  });
+});

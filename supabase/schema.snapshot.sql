@@ -419,6 +419,32 @@ REVOKE ALL ON FUNCTION public.consume_ai_quota(integer, integer) FROM PUBLIC, an
 GRANT EXECUTE ON FUNCTION public.consume_ai_quota(integer, integer) TO authenticated;
 
 -- ====================================================================
+-- TELEGRAM LINKS (patch 116). Đặt SAU khối GRANT ở trên để REVOKE có hiệu lực trên bản cài mới.
+-- ====================================================================
+CREATE TABLE IF NOT EXISTS public.telegram_links (
+    user_id         uuid        PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    chat_id         bigint      UNIQUE,
+    code_hash       text,
+    code_expires_at timestamptz,
+    account_id      uuid,
+    alert_keys      jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    linked_at       timestamptz,
+    locale          text        NOT NULL DEFAULT 'vi',
+    CONSTRAINT telegram_links_account_user_fk FOREIGN KEY (account_id, user_id)
+        REFERENCES public.accounts (id, user_id) ON DELETE SET NULL (account_id)
+);
+
+ALTER TABLE public.telegram_links ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own telegram link" ON public.telegram_links;
+CREATE POLICY "Users can view their own telegram link" ON public.telegram_links
+    FOR SELECT TO authenticated USING (auth.uid() = user_id);
+
+REVOKE ALL ON public.telegram_links FROM anon, authenticated;
+GRANT SELECT (user_id, account_id, linked_at) ON public.telegram_links TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.telegram_links TO service_role;
+
+-- ====================================================================
 -- HARD STOP SERVER (patches 050-053, Phase 05).
 -- Đặt SAU khối GRANT ở trên để REVOKE ALL ON FUNCTION tường minh có hiệu lực trên bản cài mới.
 -- Mọi hàm: SET search_path = '' + REVOKE ALL FROM PUBLIC, anon, authenticated (không gọi được qua /rpc).

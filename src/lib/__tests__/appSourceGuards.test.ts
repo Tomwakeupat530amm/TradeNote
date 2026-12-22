@@ -41,20 +41,21 @@ it("E21(i): useSignedUrl batches via createSignedUrls with in-memory cache only 
 });
 
 it("53a: supabase-js is imported only at the allowed sites", () => {
-  const allowed = ['src/lib/supabase.ts', 'src/app/api/ai-coach/route.ts', 'src/store/useAuthStore.ts'];
+  const allowed = ['src/lib/supabase.ts', 'src/app/api/ai-coach/route.ts', 'src/store/useAuthStore.ts', 'src/lib/telegram/server.ts'];
   const hits = s53Src.filter((f) => /from\s+['"]@supabase\/supabase-js['"]/.test(s40Read(f)));
   for (const f of hits) assert.ok(allowed.includes(f), `unexpected supabase-js import in ${f}`);
   const auth = s40Read('src/store/useAuthStore.ts').match(/import\s*\{([^}]*)\}\s*from\s*['"]@supabase\/supabase-js['"]/);
   assert.ok(auth && auth[1].trim() === 'User', 'useAuthStore imports only User');
 });
 
-it("53b: createClient( only in supabase.ts and the AI route", () => {
+it("53b: createClient( only in supabase.ts, the AI route and the Telegram server module", () => {
   const hits = s53Src.filter((f) => s40Read(f).includes('createClient('));
-  assert.deepStrictEqual(hits.sort(), ['src/app/api/ai-coach/route.ts', 'src/lib/supabase.ts']);
+  assert.deepStrictEqual(hits.sort(), ['src/app/api/ai-coach/route.ts', 'src/lib/supabase.ts', 'src/lib/telegram/server.ts']);
 });
 
 it("fetch( call sites are allow-listed; /api/ai-coach only from AICoachModal", () => {
-  const allowed = ["src/app/api/ai-coach/route.ts", "src/components/AICoachModal.tsx", "src/lib/imageCompressor.ts"];
+  const allowed = ["src/app/api/ai-coach/route.ts", "src/components/AICoachModal.tsx", "src/lib/imageCompressor.ts",
+    "src/components/TelegramCard.tsx", "src/lib/telegram/notify.ts", "src/lib/telegram/server.ts"];
   const sites = s53Src.filter((f) => /(?<![\w.])fetch\(/.test(read(f)));
   assert.deepStrictEqual(sites.filter((f) => !allowed.includes(f)), []);
   assert.deepStrictEqual(s53Src.filter((f) => read(f).includes('fetch("/api/ai-coach"')), ["src/components/AICoachModal.tsx"]);
@@ -62,5 +63,5 @@ it("fetch( call sites are allow-listed; /api/ai-coach only from AICoachModal", (
 
 it("NEXT_PUBLIC_SUPABASE is read only by lib/supabase.ts and the AI route", () => {
   const hits = s53Src.filter((f) => read(f).includes("NEXT_PUBLIC_SUPABASE"));
-  assert.deepStrictEqual(hits.sort(), ["src/app/api/ai-coach/route.ts", "src/lib/supabase.ts"]);
+  assert.deepStrictEqual(hits.sort(), ["src/app/api/ai-coach/route.ts", "src/lib/supabase.ts", "src/lib/telegram/server.ts"]);
 });

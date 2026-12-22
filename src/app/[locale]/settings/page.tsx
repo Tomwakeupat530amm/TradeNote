@@ -14,6 +14,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useTranslations } from "next-intl";
 import OrphanCleanupCard from "@/components/OrphanCleanupCard";
+import TelegramCard from "@/components/TelegramCard";
 import TimezoneSuggestionBanner from "@/components/TimezoneSuggestionBanner";
 import {
   buildFullBackupPayload,
@@ -792,6 +793,8 @@ export default function SettingsPage() {
               </button>
             </div>
           </section>
+
+          <TelegramCard />
 
           {/* P6: orphan screenshot cleanup (dry-run scan; delete only after an irreversible-action confirm) */}
           <OrphanCleanupCard />

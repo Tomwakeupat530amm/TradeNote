@@ -141,6 +141,19 @@
         "UPDATE"
       ]
     },
+    "telegram_links": {
+      "anon": [],
+      "authenticated": [],
+      "service_role": [
+        "DELETE",
+        "INSERT",
+        "REFERENCES",
+        "SELECT",
+        "TRIGGER",
+        "TRUNCATE",
+        "UPDATE"
+      ]
+    },
     "ai_coach_usage": {
       "anon": [],
       "authenticated": [],

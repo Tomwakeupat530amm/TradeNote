@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, waitFor, cleanup } from "@testing-library/react";
+
+vi.setConfig({ testTimeout: 30_000 });
+vi.mock("next-intl", async () => ({ ...(await import("@/test-utils/componentMocks")).nextIntlMock(), useLocale: () => "en" }));
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: { access_token: "jwt" } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+  },
+}));
+
+import TelegramCard from "@/components/TelegramCard";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("TelegramCard", () => {
+  it("shows nothing when the server says not configured", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ error: "NOT_CONFIGURED" }, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<TelegramCard />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("offers connect when configured and unlinked", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ linked: false, accountId: null }));
+    render(<TelegramCard />);
+    expect(await screen.findByRole("button")).toBeTruthy();
+  });
+});

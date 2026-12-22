@@ -1479,5 +1479,38 @@
     "clean": "Tuần này: chưa vi phạm",
     "broken": "Tuần này: vi phạm {count} lần",
     "broken_short": "Vi phạm {count} lần"
+  },
+  "Telegram": {
+    "title": "Telegram",
+    "desc": "Ghi lệnh bằng tin nhắn và nhận cảnh báo lỗ trong ngày.",
+    "connect": "Kết nối Telegram",
+    "connected": "Đã kết nối. Tài khoản đang ghi: {account}",
+    "no_account": "chưa có",
+    "disconnect": "Ngắt kết nối",
+    "error": "Không kết nối được với Telegram, hãy thử lại.",
+    "hint": "Bấm Start trong Telegram rồi quay lại đây."
+  },
+  "TelegramBot": {
+    "linked": "Đã kết nối. Gửi lệnh theo mẫu: MNQ -120\nTài khoản: {account}\n/help",
+    "not_linked": "Hãy kết nối chat này từ phần Cài đặt trong TradeNote.",
+    "help": "Ghi lệnh: <mã> <số đô> [ghi chú]\nVí dụ: MNQ -120 vào vội\n/today: số liệu hôm nay\n/account: chọn tài khoản",
+    "format": "Chưa hiểu. Ví dụ: MNQ -120",
+    "saved": "Đã lưu {asset} {pnl}{r}",
+    "account": "Tài khoản: {account}",
+    "today": "Hôm nay: {pnl}",
+    "daily_left": "Còn được lỗ trong ngày: {left}",
+    "drawdown_left": "Còn cách mức drawdown: {left}",
+    "no_account": "Hãy tạo tài khoản trong TradeNote trước.",
+    "choose": "Chọn tài khoản cho các lệnh sau:",
+    "chosen": "Đang dùng: {account}",
+    "btn_delete": "Xóa lệnh này",
+    "btn_account": "Đổi tài khoản",
+    "deleted": "Đã xóa lệnh.",
+    "delete_locked": "Đang khóa: đã chạm giới hạn lỗ ngày, hôm nay không xóa được lệnh này.",
+    "not_found": "Không tìm thấy.",
+    "failed": "Có lỗi, hãy thử lại.",
+    "alert_warn": "Cảnh báo ({account}): đã dùng {pct}% mức lỗ ngày. Còn: {left}",
+    "alert_limit": "DỪNG ({account}): đã chạm giới hạn lỗ trong ngày.",
+    "alert_streak": "{account}: thua {count} lệnh liên tiếp. Nghỉ một chút."
   }
 }

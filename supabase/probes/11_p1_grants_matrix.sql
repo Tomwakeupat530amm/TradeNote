@@ -26,7 +26,7 @@
 WITH tbl AS (
   SELECT unnest(ARRAY['accounts', 'daily_reviews', 'notifications', 'periodic_reviews',
                       'playbooks', 'trades', 'user_preferences', 'schema_migrations',
-                      'ai_coach_usage']) AS t
+                      'ai_coach_usage', 'telegram_links']) AS t
 ),
 rl AS (
   SELECT unnest(ARRAY['anon', 'authenticated', 'service_role']) AS r

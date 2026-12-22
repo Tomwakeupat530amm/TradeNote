@@ -155,6 +155,10 @@ CẢNH BÁO: chạy lại patch 051/052/053 (DROP TRIGGER IF EXISTS + CREATE TRI
 
 Sao lưu nằm trong schema `backup_v2` (không thêm schema này vào "Exposed schemas" của API). Chạy lại patch không làm gì. Lùi: `100_v2_drop_removed_features.down.sql` (khôi phục dòng và 4 bảng, không khôi phục ảnh). `backup_v2` giữ dữ liệu của mọi người (kể cả người sau này xoá tài khoản): khi chắc không cần lùi nữa, chạy `DROP SCHEMA backup_v2 CASCADE;`. `schema.snapshot.sql`, probe, harness RLS và grants matrix vẫn mô tả DB trước patch 100; cập nhật sau khi áp.
 
+## Patch 116: `telegram_links` (bot Telegram)
+
+Bảng liên kết chat Telegram. Chỉ server (`service_role`) ghi; `authenticated` chỉ SELECT `user_id, account_id, linked_at` của dòng mình (quyền theo cột nên ma trận quyền mức bảng ghi `[]`). Chưa áp thì thẻ Telegram trong Cài đặt tự ẩn. Lùi: xoá webhook của bot, `116_telegram_links.down.sql`, rồi `delete from public.schema_migrations where version = '116';`.
+
 ## Project TEST (cho harness 2 user)
 
 1. Tạo một Supabase project MỚI (không phải production).

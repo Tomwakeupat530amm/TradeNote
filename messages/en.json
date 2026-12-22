@@ -1479,5 +1479,38 @@
     "clean": "This week: not broken",
     "broken": "This week: broken {count, plural, one {# time} other {# times}}",
     "broken_short": "Broken {count, plural, one {# time} other {# times}}"
+  },
+  "Telegram": {
+    "title": "Telegram",
+    "desc": "Log trades by message and get daily loss alerts.",
+    "connect": "Connect Telegram",
+    "connected": "Connected. Target account: {account}",
+    "no_account": "none",
+    "disconnect": "Disconnect",
+    "error": "Could not reach Telegram. Please try again.",
+    "hint": "Press Start in Telegram, then come back here."
+  },
+  "TelegramBot": {
+    "linked": "Connected. Send a trade like: MNQ -120\nAccount: {account}\n/help",
+    "not_linked": "Connect this chat from Settings in TradeNote.",
+    "help": "Log a trade: <asset> <dollars> [note]\nExample: MNQ -120 rushed entry\n/today: today's numbers\n/account: choose account",
+    "format": "Not understood. Example: MNQ -120",
+    "saved": "Saved {asset} {pnl}{r}",
+    "account": "Account: {account}",
+    "today": "Today: {pnl}",
+    "daily_left": "Daily loss left: {left}",
+    "drawdown_left": "Drawdown left: {left}",
+    "no_account": "Create an account in TradeNote first.",
+    "choose": "Choose the account for your next trades:",
+    "chosen": "Now using: {account}",
+    "btn_delete": "Delete this trade",
+    "btn_account": "Change account",
+    "deleted": "Trade deleted.",
+    "delete_locked": "Locked: daily loss limit reached. This trade cannot be deleted today.",
+    "not_found": "Not found.",
+    "failed": "Something went wrong. Please try again.",
+    "alert_warn": "Warning ({account}): {pct}% of daily loss used. Left: {left}",
+    "alert_limit": "STOP ({account}): daily loss limit reached.",
+    "alert_streak": "{account}: {count} losing trades in a row. Take a break."
   }
 }

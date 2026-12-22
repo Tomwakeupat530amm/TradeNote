@@ -22,6 +22,9 @@ const CLEAN = [
   "OPENROUTER_API_KEY=<key>",
   "OPENROUTER_MODEL=",
   "AI_COACH_ALLOWED_EMAILS=you@example.com",
+  "TELEGRAM_BOT_TOKEN=",
+  "SUPABASE_SERVICE_ROLE_KEY=",
+  "VERCEL_PROJECT_PRODUCTION_URL=",
 ].join("\n");
 
 describe("repo_hygiene_check secret detection", () => {

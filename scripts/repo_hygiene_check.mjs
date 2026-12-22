@@ -37,6 +37,9 @@ export const APP_ENV_VARS = [
   'OPENROUTER_API_KEY',
   'OPENROUTER_MODEL',
   'AI_COACH_ALLOWED_EMAILS',
+  'TELEGRAM_BOT_TOKEN',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'VERCEL_PROJECT_PRODUCTION_URL',
 ];
 
 const PLACEHOLDER_RE = /^(?:<[^>]*>|your[-_a-z0-9.]*|.*example.*|changeme.*|xxx+|placeholder.*|\.\.\.)$/i;
