@@ -1081,7 +1081,13 @@
     "side_short": "Short",
     "side_none": "—",
     "open_calculator": "Position Size Calculator",
-    "save_and_continue_btn": "Save & Add Another"
+    "save_and_continue_btn": "Save & Add Another",
+    "also_log_to": "Also log to",
+    "extra_pnl_label": "Amount for {name}",
+    "extra_sign_label": "Win or loss for {name}",
+    "multi_logged": "{asset} logged to {count} accounts.",
+    "multi_failed": "Not saved for {accounts}. {detail}",
+    "multi_retry_note": "Already saved: {accounts}. Press Save to write only the rest."
   },
   "SlideOverDrawer": {
     "title_new": "Log Detailed Trade",

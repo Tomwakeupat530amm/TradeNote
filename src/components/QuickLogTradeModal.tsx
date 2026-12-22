@@ -8,6 +8,7 @@ import { HardStopBanner } from "@/components/HardStopBanner";
 import { getActiveAccounts, useAccountStore } from "@/store/useAccountStore";
 import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRisk } from "@/lib/risk";
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
+import { QuickLogExtraAccounts, type ExtraAmount } from "@/components/QuickLogExtraAccounts";
 import { 
   X, Zap, AlertTriangle,
   TrendingUp, TrendingDown, Save, Plus, Upload, Trash2,
@@ -82,6 +83,39 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pnlInputRef = useRef<HTMLInputElement>(null);
 
+  // Extra accounts for this trade. Not stored: closing the form clears them.
+  const [extraIds, setExtraIds] = useState<string[]>([]);
+  const [extraAmounts, setExtraAmounts] = useState<Record<string, ExtraAmount>>({});
+  /** Accounts already written by a save that partly failed; Save again skips them. */
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const inFlightRef = useRef(false);
+  const formSessionRef = useRef(0);
+  const otherAccounts = getActiveAccounts(accounts).filter((a) => a.id !== activeAccount?.id);
+  const selectedExtras = otherAccounts.filter((a) => extraIds.includes(a.id));
+
+  // Reset trade-specific fields (asset, side, lotSize, riskAmount stay for rapid sequential entry).
+  const resetTradeFields = () => {
+    setPnl("0");
+    setPnlSign("+");
+    setNotes("");
+    setMistake(UNRATED);
+    setScreenshot(null);
+    setCompressionRatio(null);
+    setExtraAmounts({});
+    setSavedIds([]);
+  };
+
+  if (!isOpen && (extraIds.length > 0 || savedIds.length > 0)) {
+    // A half-saved trade must not stay in the form: saving it again would duplicate the saved part.
+    if (savedIds.length > 0) resetTradeFields();
+    setExtraIds([]);
+    setExtraAmounts({});
+  }
+
+  useEffect(() => {
+    if (!isOpen) formSessionRef.current += 1;
+  }, [isOpen]);
+
   // Auto-focus PnL input when modal opens for instant typing
   useEffect(() => {
     if (isOpen) {
@@ -99,6 +133,9 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     setRiskAmount(suggestedRiskInput(activeAccount));
     setRiskBadInput(false);
     setAsset(defaultAsset);
+    setExtraIds([]);
+    setExtraAmounts({});
+    setSavedIds([]);
   }
 
   // Esc key to close
@@ -217,50 +254,86 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     toast.error(t(keys[error]));
   };
 
+  const saveErrorText = (err: unknown) => {
+    if (err instanceof HardStopError) return tHardStop("lockedSubmit");
+    if (err instanceof SaveTradeError) return tTrade("saveError.failed", { detail: err.detail });
+    return c("error");
+  };
+
   const submitTrade = async (keepOpen: boolean) => {
-    const built = buildNewTrade(
-      { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot, mistake },
-      activeAccount?.id,
-    );
+    if (inFlightRef.current) return;
+    const values = { asset, side, lotSize, pnl, pnlSign, riskAmount, riskBadInput, notes: notes.trim(), screenshot, mistake };
+    const now = new Date();
+    const built = buildNewTrade(values, activeAccount?.id, now);
     if (!built.ok) {
       showFormError(built.error);
       return;
     }
+    const targets = [{ id: built.value.accountId, name: activeAccount?.name ?? "", input: built.value }];
+    for (const account of selectedExtras) {
+      const own = extraAmounts[account.id];
+      // Risk comes from each account's own settings; a typed risk belongs to the main account only.
+      const extra = buildNewTrade(
+        { ...values, pnl: own?.pnl || pnl, pnlSign: own?.sign ?? pnlSign, riskAmount: suggestedRiskInput(account), riskBadInput: false },
+        account.id,
+        now,
+      );
+      if (!extra.ok) {
+        showFormError(extra.error);
+        return;
+      }
+      targets.push({ id: account.id, name: account.name, input: extra.value });
+    }
 
+    const session = formSessionRef.current;
+    const multi = targets.length > 1 || savedIds.length > 0;
+    const saved = [...savedIds];
+    const failed: string[] = [];
+    let failure: unknown;
+    inFlightRef.current = true;
     setIsSubmitting(true);
     try {
-      await addTrade(built.value);
-
-      toast.success(t("trade_logged_success", { asset: built.value.asset, pnl: built.value.pnl }));
-
-      // Reset trade-specific fields (keep asset, side, lotSize, riskAmount intact for rapid sequential entry)
-      setPnl("0");
-      setPnlSign("+");
-      setNotes("");
-      setMistake(UNRATED);
-      setScreenshot(null);
-      setCompressionRatio(null);
-
-      if (keepOpen) {
-        pnlInputRef.current?.focus();
-        setTimeout(() => {
-          pnlInputRef.current?.focus();
-          pnlInputRef.current?.select();
-        }, 0);
-      } else {
-        onClose();
-      }
-    } catch (err) {
-      // Save failed: keep the modal open with every entered value (no reset here).
-      if (err instanceof HardStopError) {
-        toast.error(tHardStop("lockedSubmit"));
-      } else if (err instanceof SaveTradeError) {
-        toast.error(tTrade("saveError.failed", { detail: err.detail }));
-      } else {
-        toast.error(c("error"));
+      // One after another; a failure does not stop the remaining accounts.
+      for (const target of targets) {
+        if (saved.includes(target.id)) continue;
+        try {
+          await addTrade(target.input);
+          saved.push(target.id);
+        } catch (err) {
+          failed.push(target.name);
+          failure ??= err;
+        }
       }
     } finally {
+      inFlightRef.current = false;
       setIsSubmitting(false);
+    }
+
+    if (failed.length > 0) {
+      // Save failed: keep the modal open with every entered value (no reset here).
+      toast.error(
+        multi ? t("multi_failed", { accounts: failed.join(", "), detail: saveErrorText(failure) }) : saveErrorText(failure),
+      );
+      if (session === formSessionRef.current) setSavedIds(saved);
+      else if (saved.length > 0) resetTradeFields();
+      return;
+    }
+
+    toast.success(
+      multi
+        ? t("multi_logged", { asset: built.value.asset, count: saved.length })
+        : t("trade_logged_success", { asset: built.value.asset, pnl: built.value.pnl }),
+    );
+    resetTradeFields();
+
+    if (keepOpen) {
+      pnlInputRef.current?.focus();
+      setTimeout(() => {
+        pnlInputRef.current?.focus();
+        pnlInputRef.current?.select();
+      }, 0);
+    } else {
+      onClose();
     }
   };
 
@@ -605,6 +678,26 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                 </div>
               </div>
 
+              {otherAccounts.length > 0 && (
+                <QuickLogExtraAccounts
+                  accounts={otherAccounts}
+                  selectedIds={extraIds}
+                  savedIds={savedIds}
+                  amounts={extraAmounts}
+                  mainPnl={pnl}
+                  mainSign={pnlSign}
+                  onToggle={(id) => setExtraIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
+                  onAmountChange={(id, patch) => setExtraAmounts((all) => ({ ...all, [id]: { ...all[id], ...patch } }))}
+                />
+              )}
+              {savedIds.length > 0 && (
+                <p role="status" className="text-xs text-amber-300" data-testid="quicklog-partial-note">
+                  {t("multi_retry_note", {
+                    accounts: accounts.filter((a) => savedIds.includes(a.id)).map((a) => a.name).join(", "),
+                  })}
+                </p>
+              )}
+
               {/* Optional 1-tap mistake tag; nothing selected = Unrated */}
               <MistakeChips value={mistake} onSelect={setMistake} />
 
@@ -700,7 +793,8 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   <button
                     type="button"
                     onClick={handleSwitchToDetailed}
-                    className="text-xs text-emerald-400/90 hover:text-emerald-300 hover:underline flex items-center gap-1 px-2 py-1.5 transition-colors font-medium cursor-pointer"
+                    disabled={savedIds.length > 0}
+                    className="disabled:opacity-50 text-xs text-emerald-400/90 hover:text-emerald-300 hover:underline flex items-center gap-1 px-2 py-1.5 transition-colors font-medium cursor-pointer"
                   >
                     <span>{t("open_detailed_drawer")}</span>
                   </button>

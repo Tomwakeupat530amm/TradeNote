@@ -1081,7 +1081,13 @@
     "side_short": "Short",
     "side_none": "—",
     "open_calculator": "Mở Máy tính Khối lượng",
-    "save_and_continue_btn": "Lưu & ghi tiếp"
+    "save_and_continue_btn": "Lưu & ghi tiếp",
+    "also_log_to": "Ghi thêm vào",
+    "extra_pnl_label": "Số tiền của {name}",
+    "extra_sign_label": "Lãi hay lỗ của {name}",
+    "multi_logged": "Đã ghi lệnh {asset} vào {count} tài khoản.",
+    "multi_failed": "Chưa lưu được cho {accounts}. {detail}",
+    "multi_retry_note": "Đã lưu: {accounts}. Bấm Lưu để ghi nốt phần còn lại."
   },
   "SlideOverDrawer": {
     "title_new": "Ghi Lệnh Chi Tiết",
