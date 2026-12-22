@@ -368,7 +368,7 @@
   "Accounts": {
     "brokerMatch": {
       "title": "Khớp với sàn",
-      "hint": "Không bắt buộc. Nhập đúng số sàn đang hiển thị. Xoá cả hai ô để bỏ khớp.",
+      "hint": "Không bắt buộc. Nhập đúng số sàn đang hiển thị. Xoá cả hai ô để bỏ khớp. Ghi hết lệnh đã đóng hôm nay trước khi khớp; lệnh ghi sau sẽ được cộng thêm vào số dư này.",
       "balance": "Số dư hiện tại ($)",
       "threshold": "Ngưỡng drawdown hiện tại ($)",
       "positive": "Số dư và ngưỡng phải lớn hơn 0.",

@@ -368,7 +368,7 @@
   "Accounts": {
     "brokerMatch": {
       "title": "Match broker",
-      "hint": "Optional. Type the numbers exactly as your broker platform shows them now. Clear both to remove.",
+      "hint": "Optional. Type the numbers exactly as your broker platform shows them now. Clear both to remove. Log today's closed trades before matching; trades logged afterwards are added on top of this balance.",
       "balance": "Current balance ($)",
       "threshold": "Current drawdown threshold ($)",
       "positive": "Balance and threshold must be above 0.",

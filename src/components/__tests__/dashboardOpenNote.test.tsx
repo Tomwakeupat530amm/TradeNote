@@ -59,4 +59,15 @@ describe("open trades note", () => {
     render(<Dashboard />);
     expect(screen.getAllByText("$52,345.00").length).toBeGreaterThan(0);
   });
+
+  it("measures target progress from the matched balance, not the logged sum", () => {
+    const brokerMatch = { at: "2026-03-10T12:00:00Z", balance: 48_500 };
+    const account = { id: "a", name: "Mine", type: "Topstep - Challenge", initialBalance: 50_000, rules: { profitTarget: 3000, trailingMaxDrawdown: 2000, brokerMatch } };
+    useTradeStore.setState({ trades: [{ id: "t", accountId: "a", pnl: 3000, result: "Win", date: "2026-03-11T12:00:00Z", confluences: [] } as never] });
+    useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
+    render(<Dashboard />);
+    expect(screen.getByTestId("target-remaining").textContent).toContain("$1,500");
+    expect(screen.getByText(/50\.0%/)).toBeDefined();
+    expect(screen.queryByText("Dashboard.target_passed")).toBeNull();
+  });
 });

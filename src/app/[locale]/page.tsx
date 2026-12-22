@@ -118,10 +118,19 @@ export default function Dashboard() {
   const totalPayouts = accountPayouts.reduce((acc, p) => acc + p.amount, 0);
   const riskDetails = calculateAccount1RRisk(activeAccount);
   const oneR = riskDetails.riskDollar;
-  const targetProgress = computeTargetProgress(activeAccount, totalPnL, totalPayouts, oneR);
+  const riskTz = tradingDay.tz;
+  const propRisk = riskTz
+    ? computePropRiskSnapshot(accountTrades, activeAccount, { tz: riskTz, payouts: accountPayouts })
+    : null;
+  // The snapshot knows a matched broker balance; the plain sum only covers the moment before preferences load.
+  const currentBalance = propRisk?.currentBalance ?? activeAccount.initialBalance + totalPnL - totalPayouts;
+  // Target progress and growth follow that balance, so they agree with the Balance card.
+  // Without a snapshot this equals totalPnL.
+  const balancePnL = currentBalance - activeAccount.initialBalance + totalPayouts;
+  const targetProgress = computeTargetProgress(activeAccount, balancePnL, totalPayouts, oneR);
   const isPersonalAccount = targetProgress.isPersonal;
   const capitalGrowthPercent = activeAccount.initialBalance > 0
-    ? ((totalPnL / activeAccount.initialBalance) * 100)
+    ? ((balancePnL / activeAccount.initialBalance) * 100)
     : 0;
 
   // R-Multiple (P3): only rated trades (risk set) count; one formula from @/lib/risk + @/lib/stats.
@@ -144,12 +153,6 @@ export default function Dashboard() {
   // Prop risk (P3): HWM / trailing drawdown / live bullets / consistency from @/lib/propRisk,
   // keyed by the user-tz trading day. Not computed before preferences have loaded.
   const maxDrawdownLimit = activeAccount.rules.trailingMaxDrawdown;
-  const riskTz = tradingDay.tz;
-  const propRisk = riskTz
-    ? computePropRiskSnapshot(accountTrades, activeAccount, { tz: riskTz, payouts: accountPayouts })
-    : null;
-  // The snapshot knows a matched broker balance; the plain sum only covers the moment before preferences load.
-  const currentBalance = propRisk?.currentBalance ?? activeAccount.initialBalance + totalPnL - totalPayouts;
   const consistency = riskTz
     ? computeConsistency(accountTrades, activeAccount, riskTz, undefined, accountPayouts)
     : null;
