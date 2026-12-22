@@ -51,4 +51,12 @@ describe("open trades note", () => {
     expect(screen.getByTestId("drawdown-match-note")).toBeDefined();
     expect(screen.getByTestId("drawdown-open-note")).toBeDefined();
   });
+
+  it("shows the matched balance on the Balance card", () => {
+    const account = { id: "a", name: "Mine", type: "Topstep - Challenge", initialBalance: 50_000, rules: { trailingMaxDrawdown: 2000, brokerMatch: { at: "2026-03-10T12:00:00Z", balance: 52_345 } } };
+    useTradeStore.setState({ trades: [] });
+    useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
+    render(<Dashboard />);
+    expect(screen.getAllByText("$52,345.00").length).toBeGreaterThan(0);
+  });
 });

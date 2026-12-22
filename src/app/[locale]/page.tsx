@@ -116,7 +116,6 @@ export default function Dashboard() {
 
   const totalPnL = accountTrades.reduce((acc, trade) => acc + trade.pnl, 0);
   const totalPayouts = accountPayouts.reduce((acc, p) => acc + p.amount, 0);
-  const currentBalance = activeAccount.initialBalance + totalPnL - totalPayouts;
   const riskDetails = calculateAccount1RRisk(activeAccount);
   const oneR = riskDetails.riskDollar;
   const targetProgress = computeTargetProgress(activeAccount, totalPnL, totalPayouts, oneR);
@@ -149,6 +148,8 @@ export default function Dashboard() {
   const propRisk = riskTz
     ? computePropRiskSnapshot(accountTrades, activeAccount, { tz: riskTz, payouts: accountPayouts })
     : null;
+  // The snapshot knows a matched broker balance; the plain sum only covers the moment before preferences load.
+  const currentBalance = propRisk?.currentBalance ?? activeAccount.initialBalance + totalPnL - totalPayouts;
   const consistency = riskTz
     ? computeConsistency(accountTrades, activeAccount, riskTz, undefined, accountPayouts)
     : null;

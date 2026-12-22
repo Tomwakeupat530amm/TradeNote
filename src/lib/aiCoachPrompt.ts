@@ -1,7 +1,7 @@
 import type { Account } from "@/store/useAccountStore";
 import type { Trade } from "@/store/useTradeStore";
 import type { AccountCoachContext, AggregatedTradingHabits } from "@/lib/aiCoachAggregator";
-import { accountResetOverride, computePropRiskSnapshot, type PropRiskPayout } from "@/lib/propRisk";
+import { accountResetOverride, computePropRiskSnapshot, resolveBrokerMatch, type PropRiskPayout } from "@/lib/propRisk";
 import { hasConfiguredAccountRisk, isRatedForR, rMultiple } from "@/lib/risk";
 import { calculateAccount1RRisk } from "@/lib/riskEngine";
 import { fallbackTimeZone } from "@/lib/tradingDay";
@@ -58,7 +58,9 @@ export function buildAccountCoachContext(
     );
     const tradingPnl = accountTrades.reduce((sum, t) => sum + t.pnl, 0);
     const totalPayouts = accountPayouts.reduce((sum, p) => sum + p.amount, 0);
-    currentBalance = account.initialBalance + tradingPnl - totalPayouts;
+    currentBalance = resolveBrokerMatch(account)
+      ? computePropRiskSnapshot(trades, account, { tz: effectiveTz, override, payouts }).currentBalance
+      : account.initialBalance + tradingPnl - totalPayouts;
   }
 
   const accountRisk1R = hasConfiguredAccountRisk(account) ? calculateAccount1RRisk(account).riskDollar : undefined;
