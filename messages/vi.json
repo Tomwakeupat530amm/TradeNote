@@ -362,6 +362,13 @@
     "bulk_delete_failed": "Xóa hàng loạt thất bại."
   },
   "Accounts": {
+    "template_note_link": "Quy định chính thức",
+    "template_note": {
+      "vest_1step": "Vest cho chọn drawdown 6%, 7% hoặc 8%. Mẫu dùng 6%: hãy nhập mức của bạn.",
+      "bulenox_master_eod": "Giới hạn lỗ ngày được bỏ khi drawdown khoá ở vốn ban đầu + $100.",
+      "bulenox_fasttrack": "Tỷ lệ nhất quán: 20% cho lần rút 1, 25% cho lần 2, 30% từ lần 3.",
+      "bulenox_momentum": "Muốn rút cần đạt nhất quán 35% và đủ 5 ngày lãi đạt chuẩn."
+    },
     "delete_confirm_title": "Xóa tài khoản này?",
     "delete_confirm_body": "Tài khoản “{name}”, toàn bộ lệnh và ảnh chụp của các lệnh đó sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
     "delete_confirm_action": "Xóa tài khoản",
@@ -974,6 +981,8 @@
     "Forced_Trade": "Gượng ép giao dịch"
   },
   "Cockpit": {
+    "contracts_today": "Hôm nay tối đa {max} mini ({micro} micro).",
+    "contracts_next": "Lãi thêm {need} để lên {max}.",
     "hard_stop_breached_title": "⛔ ĐÃ CHẠM MỨC HARD STOP HÔM NAY (MAX DAILY LOSS)",
     "hard_stop_breached_desc": "Bạn đã chạm hạn mức lỗ tối đa ${limit} hôm nay. Hãy đóng biểu đồ và dừng giao dịch ngay lập tức để bảo vệ tài khoản quỹ của bạn!",
     "warning_loss_title": "⚠️ CẢNH BÁO RỦI RO NGÀY: ĐÃ DÙNG {percent}% HẠN MỨC",
@@ -1379,6 +1388,7 @@
     "toast_partial_error": "Đã nhập {inserted} lệnh, {errors} lệnh lưu thất bại."
   },
   "PositionCalculator": {
+    "warn_scaling_limit": "{contracts} hợp đồng vượt mức tối đa hôm nay ({max}).",
     "title": "Máy tính Khối lượng & Đòn bẩy",
     "description": "Tính nhanh khối lượng vào lệnh an toàn theo 1R và vùng đệm drawdown còn lại của tài khoản.",
     "account_context": "Tài khoản",

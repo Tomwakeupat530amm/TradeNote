@@ -362,6 +362,13 @@
     "bulk_delete_failed": "Failed to delete selected trades."
   },
   "Accounts": {
+    "template_note_link": "Official rules",
+    "template_note": {
+      "vest_1step": "Vest lets you pick 6%, 7% or 8% drawdown. This uses 6%: enter yours.",
+      "bulenox_master_eod": "The daily loss limit is removed once the drawdown locks at start + $100.",
+      "bulenox_fasttrack": "Consistency is 20% for payout 1, 25% for payout 2, 30% after.",
+      "bulenox_momentum": "Payouts need 35% consistency and 5 qualifying days."
+    },
     "delete_confirm_title": "Delete this account?",
     "delete_confirm_body": "Account “{name}”, all of its trades and their screenshots will be permanently deleted. This cannot be undone.",
     "delete_confirm_action": "Delete account",
@@ -974,6 +981,8 @@
     "Forced_Trade": "Forced Trade"
   },
   "Cockpit": {
+    "contracts_today": "Today at most {max} mini ({micro} micro).",
+    "contracts_next": "Make {need} more to reach {max}.",
     "hard_stop_breached_title": "⛔ HARD STOP BREACHED TODAY (MAX DAILY LOSS)",
     "hard_stop_breached_desc": "You reached the maximum loss limit of ${limit} today. Close charts and stop trading immediately to protect your account!",
     "warning_loss_title": "⚠️ DAILY RISK WARNING: {percent}% OF LIMIT USED",
@@ -1379,6 +1388,7 @@
     "toast_partial_error": "Imported {inserted} trades, {errors} failed to save."
   },
   "PositionCalculator": {
+    "warn_scaling_limit": "{contracts} contracts is above today's scaling limit ({max}).",
     "title": "Position Size & Leverage Calculator",
     "description": "Compute safe size before entry with live account 1R and drawdown buffer checks.",
     "account_context": "Account",

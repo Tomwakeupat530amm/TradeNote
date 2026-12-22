@@ -14,7 +14,7 @@ import {
   type DrawdownMode,
   type TrailingLockMode,
 } from "@/lib/propRisk";
-import { FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
+import { BULENOX_SCALING, FIRM_TEMPLATES, getFirmTemplate, type FirmTemplateId } from "@/lib/firmTemplates";
 import { formatQuickAssetsInput, parseQuickAssetsInput } from "@/lib/quickAssets";
 import { useFormat } from "@/lib/useFormat";
 import { isValidTimeZone } from "@/lib/tradingDay";
@@ -91,6 +91,10 @@ export default function AccountsPage() {
   const [enableHardStop, setEnableHardStop] = useState(false);
   const [dailyLossAlertThreshold, setDailyLossAlertThreshold] = useState("80");
 
+  // Set by a template or the edited account; the tiers follow the balance on save.
+  const [hasScaling, setHasScaling] = useState(false);
+  const templateInfo = getFirmTemplate(selectedTemplate);
+
   const handleApplyTemplate = (templateId: FirmTemplateId) => {
     setSelectedTemplate(templateId);
     if (templateId === "custom") return;
@@ -103,8 +107,10 @@ export default function AccountsPage() {
     setStatus(tpl.status);
     setInitialBalance(String(tpl.initialBalance));
     if (!editingAccountId || purchaseCost.trim() === "") {
-      setPurchaseCost(tpl.simulator?.evalFee ? String(tpl.simulator.evalFee) : "");
+      const fee = tpl.simulator?.evalFee ?? tpl.fee;
+      setPurchaseCost(fee ? String(fee) : "");
     }
+    setHasScaling(Boolean(tpl.rules.scaling));
     setProfitTarget(String(tpl.rules.profitTarget ?? 0));
     setMaxPositions(String(tpl.rules.maxPositions ?? 10));
     setMaxTradesPerDay(tpl.rules.maxTradesPerDay !== undefined ? String(tpl.rules.maxTradesPerDay) : "");
@@ -152,6 +158,7 @@ export default function AccountsPage() {
     setRiskBase("drawdown");
     setEnableHardStop(false);
     setDailyLossAlertThreshold("80");
+    setHasScaling(false);
     setEditingAccountId(null);
     setIsAdding(true);
   };
@@ -237,6 +244,8 @@ export default function AccountsPage() {
     setEnableHardStop(rules.enableHardStop ?? false);
     setDailyLossAlertThreshold((rules.dailyLossAlertThreshold ?? 80).toString());
     
+    setHasScaling(Boolean(rules.scaling));
+    
     setEditingAccountId(account.id);
     setIsAdding(true);
   };
@@ -304,6 +313,9 @@ export default function AccountsPage() {
         enableHardStop,
         dailyLossAlertThreshold: Number(dailyLossAlertThreshold) || 80,
         ...(editingAccount?.rules?.archived ? { archived: true } : {}),
+        ...(hasScaling && BULENOX_SCALING[Number(initialBalance)]
+          ? { scaling: [...BULENOX_SCALING[Number(initialBalance)]] }
+          : {}),
       },
     };
 
@@ -644,6 +656,14 @@ export default function AccountsPage() {
               </select>
             </div>
             <p className="mt-1.5 text-xs text-gray-400">{t('template_hint')}</p>
+            {templateInfo?.note && (
+              <p data-testid="template-note" className="mt-1 text-xs text-amber-300">
+                {t(`template_note.${templateInfo.note}`)}{" "}
+                <a href={templateInfo.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                  {t('template_note_link')}
+                </a>
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
             <div className="sm:col-span-2">

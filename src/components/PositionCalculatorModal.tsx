@@ -23,6 +23,7 @@ import {
   type CalculatorMode,
   type PerpsMarketCategory,
 } from "@/lib/positionCalculator";
+import { contractLimit } from "@/lib/firmTemplates";
 
 export interface PositionCalculatorModalProps {
   isOpen: boolean;
@@ -64,17 +65,23 @@ export function PositionCalculatorModal({
     [activeAccount],
   );
 
-  const bufferRemaining = useMemo<number | null>(() => {
-    if (!activeAccount || !(activeAccount.rules?.trailingMaxDrawdown > 0)) return null;
+  const snapshot = useMemo(() => {
+    if (!activeAccount) return null;
     const prefTz = preferences?.timezone ?? null;
     const tz = isValidTimeZone(prefTz) ? (prefTz as string) : fallbackTimeZone();
-    const snap = computePropRiskSnapshot(trades, activeAccount, {
+    return computePropRiskSnapshot(trades, activeAccount, {
       tz,
       override: accountResetOverride(activeAccount),
       payouts,
     });
-    return snap.bufferRemaining;
   }, [activeAccount, trades, payouts, preferences?.timezone]);
+
+  const bufferRemaining =
+    snapshot && activeAccount && activeAccount.rules?.trailingMaxDrawdown > 0 ? snapshot.bufferRemaining : null;
+  const scalingLimit =
+    snapshot && activeAccount
+      ? (contractLimit(activeAccount.rules?.scaling, snapshot.currentBalance - activeAccount.initialBalance)?.max ?? null)
+      : null;
 
   const maxPositions = useMemo<number | null>(() => {
     const raw = activeAccount?.rules?.maxPositions;
@@ -108,6 +115,10 @@ export function PositionCalculatorModal({
   const [stopPointsInput, setStopPointsInput] = useState("20");
   const [dollarPerPointInput, setDollarPerPointInput] = useState("2");
 
+  // Scaling tables count minis; one mini is ten micros. A custom $/point is treated as a mini.
+  const isMicro = ["MNQ", "MES", "MGC", "MCL"].includes(futuresPresetId);
+  const contractCap = scalingLimit !== null ? scalingLimit * (isMicro ? 10 : 1) : maxPositions;
+
   // Forex inputs
   const [forexPresetId, setForexPresetId] = useState<string>("EURUSD");
   const [stopPipsInput, setStopPipsInput] = useState("20");
@@ -134,10 +145,10 @@ export function PositionCalculatorModal({
         riskDollar,
         stopPoints: parseNum(stopPointsInput),
         dollarPerPoint: parseNum(dollarPerPointInput),
-        maxPositions,
+        maxPositions: contractCap,
         bufferRemaining,
       }),
-    [riskDollar, stopPointsInput, dollarPerPointInput, maxPositions, bufferRemaining],
+    [riskDollar, stopPointsInput, dollarPerPointInput, contractCap, bufferRemaining],
   );
 
   const forexResult = useMemo(
@@ -237,10 +248,10 @@ export function PositionCalculatorModal({
                   </strong>
                 </span>
               )}
-              {mode === "futures" && maxPositions !== null && (
+              {mode === "futures" && contractCap !== null && (
                 <span className="text-ink-muted">
                   {t("max_positions_label")}:{" "}
-                  <strong className="font-mono text-ink">{maxPositions}</strong>
+                  <strong className="font-mono text-ink">{contractCap}</strong>
                 </span>
               )}
             </div>
@@ -554,7 +565,7 @@ export function PositionCalculatorModal({
               </div>
             )}
 
-            {futuresResult.maxPositionsExceededWarning && maxPositions !== null && (
+            {futuresResult.maxPositionsExceededWarning && contractCap !== null && (
               <div
                 role="alert"
                 data-testid="calc-max-positions-warning"
@@ -562,9 +573,9 @@ export function PositionCalculatorModal({
               >
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  {t("warn_max_positions", {
+                  {t(scalingLimit !== null ? "warn_scaling_limit" : "warn_max_positions", {
                     contracts: futuresResult.contracts,
-                    max: maxPositions,
+                    max: contractCap,
                   })}
                 </span>
               </div>

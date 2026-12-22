@@ -36,21 +36,21 @@ describe("firmTemplates", () => {
     expect(vest5k.status).toBe("Challenge");
     expect(vest5k.initialBalance).toBe(5000);
     expect(vest5k.rules.drawdownMode).toBe("Static");
-    expect(vest5k.rules.trailingMaxDrawdown).toBe(500);
+    expect(vest5k.rules.trailingMaxDrawdown).toBe(300);
     expect(vest5k.rules.trailingLockMode).toBe("none");
     expect(vest5k.rules.profitTarget).toBe(500);
     expect(vest5k.rules.maxPositions).toBe(10);
     expect(vest5k.rules.maxDailyLoss).toBeUndefined();
     expect(vest5k.rules.consistencyPercent).toBe(0);
     expect(vest5k.rules.consistencyResetOnPayout).toBe(false);
-    expect(vest5k.rules.resetTime).toBe("20:00");
+    expect(vest5k.rules.resetTime).toBe("18:00");
     expect(vest5k.rules.resetTz).toBe("America/New_York");
     expect(vest5k.rules.quickAssets).toEqual(["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"]);
     expect(vest5k.simulator).toEqual({
       payoutTarget: 500,
       payoutSize: 500,
       minDays: 5,
-      evalFee: 49,
+      evalFee: 90,
     });
 
     // vest_1step_5k appears immediately before vest_1step_25k
@@ -63,7 +63,7 @@ describe("firmTemplates", () => {
       expect(tpl.rules.drawdownMode).toBe("Static");
       expect(tpl.rules.maxDailyLoss).toBeUndefined();
       expect(tpl.rules.consistencyPercent).toBe(0);
-      expect(tpl.rules.resetTime).toBe("20:00");
+      expect(tpl.rules.resetTime).toBe("18:00");
       expect(tpl.rules.resetTz).toBe("America/New_York");
     }
   });
@@ -81,12 +81,12 @@ describe("firmTemplates", () => {
     expect(preset5k).toMatchObject({
       b: 5000,
       te: 500,
-      dd: 500,
+      dd: 300,
       dt: "static",
       ec: 0,
       lockFloorAtStart: false,
       lockOffset: 0,
-      evalFee: 49,
+      evalFee: 90,
       dailyStop: 0,
       payoutRule: {
         standard: { tp: 500, ps: 500, fc: 0, md: 5 },
@@ -111,20 +111,18 @@ describe("firmTemplates", () => {
     }
   });
 
-  it("Bulenox Opt1/Opt2 and Apex EOD/Intraday use starting_balance_plus lock (+100) and consistencyResetOnPayout", () => {
+  it("Bulenox Opt1/Opt2 and Apex EOD/Intraday Apex lock at +100; Bulenox Qualification has no lock and no consistency rule", () => {
     const opt1 = getFirmTemplate("bulenox_opt1_50k")!;
     expect(opt1.rules.drawdownMode).toBe("Intraday");
     expect(opt1.rules.maxDailyLoss).toBeUndefined();
-    expect(opt1.rules.trailingLockMode).toBe("starting_balance_plus");
-    expect(opt1.rules.trailingLockOffset).toBe(100);
-    expect(opt1.rules.consistencyResetOnPayout).toBe(true);
+    expect(opt1.rules.trailingLockMode).toBe("none");
+    expect(opt1.rules.consistencyPercent).toBe(0);
 
     const opt2 = getFirmTemplate("bulenox_opt2_50k")!;
     expect(opt2.rules.drawdownMode).toBe("End of Day");
     expect(opt2.rules.maxDailyLoss).toBeGreaterThan(0);
-    expect(opt2.rules.trailingLockMode).toBe("starting_balance_plus");
-    expect(opt2.rules.trailingLockOffset).toBe(100);
-    expect(opt2.rules.consistencyResetOnPayout).toBe(true);
+    expect(opt2.rules.trailingLockMode).toBe("none");
+    expect(opt2.rules.consistencyPercent).toBe(0);
 
     const apexEod = getFirmTemplate("apex_50k_eod")!;
     expect(apexEod.rules.drawdownMode).toBe("End of Day");

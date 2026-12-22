@@ -1,14 +1,20 @@
-import type { AccountRules } from "@/store/useAccountStore";
+import type { AccountRules, ScalingTier } from "@/store/useAccountStore";
 
 export type FirmTemplateId =
   | "custom"
   | "vest_1step_5k"
   | "vest_1step_25k"
+  | "vest_1step_10k"
+  | "vest_instant_5k"
   | "vest_instant_25k"
   | "topstep_50k"
   | "topstep_100k"
   | "bulenox_opt1_50k"
   | "bulenox_opt2_50k"
+  | "bulenox_master_opt1_50k"
+  | "bulenox_master_opt2_50k"
+  | "bulenox_fasttrack_opt1_50k"
+  | "bulenox_momentum_opt1_50k"
   | "apex_50k_eod"
   | "apex_50k_intraday"
   | "ftmo_100k"
@@ -23,6 +29,8 @@ export interface FirmSimulatorDefaults {
   consistencyPayoutTarget?: number;
   consistencyPayoutSize?: number;
   consistencyMinDays?: number;
+  /** Payout consistency rule when it differs from the account's own rules (e.g. applies to Master payouts only). */
+  consistencyPercent?: number;
 }
 
 export interface FirmTemplate {
@@ -34,7 +42,77 @@ export interface FirmTemplate {
   initialBalance: number;
   rules: AccountRules;
   simulator?: FirmSimulatorDefaults;
+  /** Purchase price for templates without simulator numbers. */
+  fee?: number;
+  /** Message key under Accounts.template_note, shown with a link to `sourceUrl`. */
+  note?: "vest_1step" | "bulenox_master_eod" | "bulenox_fasttrack" | "bulenox_momentum";
+  sourceUrl?: string;
 }
+
+// Source: bulenox-help-2026-12-22.txt, "Dynamic Scaling Plan" (minis, by profit above the starting balance).
+export const BULENOX_SCALING: Readonly<Record<number, readonly ScalingTier[]>> = {
+  25000: [{ upTo: 1500, max: 2 }, { upTo: null, max: 3 }],
+  50000: [{ upTo: 1500, max: 2 }, { upTo: 4000, max: 4 }, { upTo: null, max: 7 }],
+  100000: [{ upTo: 2000, max: 3 }, { upTo: 3000, max: 5 }, { upTo: 5000, max: 8 }, { upTo: null, max: 12 }],
+  150000: [{ upTo: 4000, max: 5 }, { upTo: 8000, max: 8 }, { upTo: 12000, max: 10 }, { upTo: null, max: 15 }],
+};
+
+/** Minis allowed now, and the profit still needed for the next step. Null without a usable scaling table. */
+export function contractLimit(
+  scaling: AccountRules["scaling"],
+  profit: number,
+): { max: number; next: { max: number; need: number } | null } | null {
+  if (!Array.isArray(scaling) || scaling.length === 0 || !Number.isFinite(profit)) return null;
+  const found = scaling.findIndex((tier) => tier.upTo === null || profit <= tier.upTo);
+  const i = found === -1 ? scaling.length - 1 : found;
+  const { upTo, max } = scaling[i];
+  const above = scaling[i + 1];
+  // Tables step in whole dollars ("Up to $1,500", then "$1,501+").
+  const next = above && upTo !== null ? { max: above.max, need: Math.ceil(upTo + 1 - profit) } : null;
+  return { max, next };
+}
+
+const VEST_DOCS = "https://docs.vestmarkets.com/vest-capital/account-tiers";
+const BULENOX_SITE = "https://bulenox.com";
+
+// Source: vest-loss-limits.md, vest-account-tiers.md. Static floor, no hard daily limit, day ends 18:00 ET.
+const VEST_RULES: AccountRules = {
+  drawdownMode: "Static",
+  trailingMaxDrawdown: 0,
+  trailingLockMode: "none",
+  maxPositions: 10,
+  consistencyPercent: 0,
+  consistencyResetOnPayout: false,
+  maxDailyLossType: "$",
+  resetTime: "18:00",
+  resetTz: "America/New_York",
+  defaultRiskType: "%",
+  defaultRiskValue: 5,
+  riskBase: "drawdown",
+  enableHardStop: false,
+  dailyLossAlertThreshold: 80,
+  quickAssets: ["NAS100-PERP", "BTC-PERP", "ETH-PERP", "SOL-PERP", "XAU-PERP"],
+};
+
+// Source: bulenox-help-2026-12-22.txt. Master-level: drawdown locks at start + $100.
+const BULENOX_FUNDED_RULES: AccountRules = {
+  trailingMaxDrawdown: 2500,
+  trailingLockMode: "starting_balance_plus",
+  trailingLockOffset: 100,
+  profitTarget: 0,
+  maxPositions: 7,
+  consistencyPercent: 40,
+  consistencyResetOnPayout: true,
+  maxDailyLossType: "$",
+  resetTime: "17:00",
+  resetTz: "America/Chicago",
+  defaultRiskType: "%",
+  defaultRiskValue: 5,
+  riskBase: "drawdown",
+  enableHardStop: false,
+  dailyLossAlertThreshold: 80,
+  quickAssets: ["MNQ", "NQ", "MES", "ES", "MGC", "GC"],
+};
 
 export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
   {
@@ -69,9 +147,11 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     platform: "Vest",
     status: "Challenge",
     initialBalance: 5000,
+    note: "vest_1step",
+    sourceUrl: VEST_DOCS,
     rules: {
       drawdownMode: "Static",
-      trailingMaxDrawdown: 500,
+      trailingMaxDrawdown: 300,
       trailingLockMode: "none",
       profitTarget: 500,
       maxPositions: 10,
@@ -79,7 +159,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       consistencyResetOnPayout: false,
       maxDailyLoss: undefined,
       maxDailyLossType: "$",
-      resetTime: "20:00",
+      resetTime: "18:00",
       resetTz: "America/New_York",
       defaultRiskType: "%",
       defaultRiskValue: 5,
@@ -92,7 +172,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       payoutTarget: 500,
       payoutSize: 500,
       minDays: 5,
-      evalFee: 49,
+      evalFee: 90,
     },
   },
   {
@@ -102,9 +182,11 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     platform: "Vest",
     status: "Challenge",
     initialBalance: 25000,
+    note: "vest_1step",
+    sourceUrl: VEST_DOCS,
     rules: {
       drawdownMode: "Static",
-      trailingMaxDrawdown: 2000,
+      trailingMaxDrawdown: 1500,
       trailingLockMode: "none",
       profitTarget: 2500,
       maxPositions: 10,
@@ -112,7 +194,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       consistencyResetOnPayout: false,
       maxDailyLoss: undefined,
       maxDailyLossType: "$",
-      resetTime: "20:00",
+      resetTime: "18:00",
       resetTz: "America/New_York",
       defaultRiskType: "%",
       defaultRiskValue: 5,
@@ -125,8 +207,30 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       payoutTarget: 2000,
       payoutSize: 2000,
       minDays: 5,
-      evalFee: 150,
+      evalFee: 430,
     },
+  },
+  {
+    id: "vest_1step_10k",
+    name: "Vest 1-Step $10K",
+    firm: "Vest",
+    platform: "Vest",
+    status: "Challenge",
+    initialBalance: 10000,
+    fee: 180,
+    note: "vest_1step",
+    sourceUrl: VEST_DOCS,
+    rules: { ...VEST_RULES, trailingMaxDrawdown: 600, profitTarget: 1000 },
+  },
+  {
+    id: "vest_instant_5k",
+    name: "Vest Instant $5K",
+    firm: "Vest",
+    platform: "Vest",
+    status: "Funded",
+    initialBalance: 5000,
+    fee: 200,
+    rules: { ...VEST_RULES, trailingMaxDrawdown: 200, profitTarget: 0 },
   },
   {
     id: "vest_instant_25k",
@@ -137,7 +241,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     initialBalance: 25000,
     rules: {
       drawdownMode: "Static",
-      trailingMaxDrawdown: 1500,
+      trailingMaxDrawdown: 1000,
       trailingLockMode: "none",
       profitTarget: 0,
       maxPositions: 10,
@@ -145,7 +249,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       consistencyResetOnPayout: false,
       maxDailyLoss: undefined,
       maxDailyLossType: "$",
-      resetTime: "20:00",
+      resetTime: "18:00",
       resetTz: "America/New_York",
       defaultRiskType: "%",
       defaultRiskValue: 5,
@@ -158,7 +262,7 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
       payoutTarget: 1500,
       payoutSize: 1500,
       minDays: 5,
-      evalFee: 300,
+      evalFee: 1000,
     },
   },
   {
@@ -243,12 +347,11 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     rules: {
       drawdownMode: "Intraday",
       trailingMaxDrawdown: 2500,
-      trailingLockMode: "starting_balance_plus",
-      trailingLockOffset: 100,
+      trailingLockMode: "none",
       profitTarget: 3000,
       maxPositions: 7,
-      consistencyPercent: 40,
-      consistencyResetOnPayout: true,
+      consistencyPercent: 0,
+      consistencyResetOnPayout: false,
       maxDailyLoss: undefined,
       maxDailyLossType: "$",
       resetTime: "17:00",
@@ -262,12 +365,13 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     },
     simulator: {
       payoutTarget: 3000,
-      payoutSize: 2000,
+      payoutSize: 1500,
       minDays: 10,
       evalFee: 85,
       consistencyPayoutTarget: 3000,
-      consistencyPayoutSize: 3000,
+      consistencyPayoutSize: 1500,
       consistencyMinDays: 10,
+      consistencyPercent: 40,
     },
   },
   {
@@ -280,14 +384,14 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     rules: {
       drawdownMode: "End of Day",
       trailingMaxDrawdown: 2500,
-      trailingLockMode: "starting_balance_plus",
-      trailingLockOffset: 100,
+      trailingLockMode: "none",
       profitTarget: 3000,
       maxPositions: 7,
-      consistencyPercent: 40,
-      consistencyResetOnPayout: true,
+      consistencyPercent: 0,
+      consistencyResetOnPayout: false,
       maxDailyLoss: 1100,
       maxDailyLossType: "$",
+      scaling: [...BULENOX_SCALING[50000]],
       resetTime: "17:00",
       resetTz: "America/Chicago",
       defaultRiskType: "%",
@@ -299,13 +403,60 @@ export const FIRM_TEMPLATES: readonly FirmTemplate[] = [
     },
     simulator: {
       payoutTarget: 3000,
-      payoutSize: 2000,
+      payoutSize: 1500,
       minDays: 10,
       evalFee: 85,
       consistencyPayoutTarget: 3000,
-      consistencyPayoutSize: 3000,
+      consistencyPayoutSize: 1500,
       consistencyMinDays: 10,
+      consistencyPercent: 40,
     },
+  },
+  {
+    id: "bulenox_master_opt1_50k",
+    name: "Bulenox Master Option 1 $50K",
+    firm: "Bulenox",
+    platform: "Bulenox",
+    status: "Funded",
+    initialBalance: 50000,
+    fee: 148,
+    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday" },
+  },
+  {
+    id: "bulenox_master_opt2_50k",
+    name: "Bulenox Master Option 2 $50K (EOD)",
+    firm: "Bulenox",
+    platform: "Bulenox",
+    status: "Funded",
+    initialBalance: 50000,
+    fee: 148,
+    note: "bulenox_master_eod",
+    sourceUrl: BULENOX_SITE,
+    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "End of Day", maxDailyLoss: 1100, scaling: [...BULENOX_SCALING[50000]] },
+  },
+  {
+    id: "bulenox_fasttrack_opt1_50k",
+    name: "Bulenox Fast Track Option 1 $50K",
+    firm: "Bulenox",
+    platform: "Bulenox",
+    status: "Funded",
+    initialBalance: 50000,
+    fee: 488,
+    note: "bulenox_fasttrack",
+    sourceUrl: BULENOX_SITE,
+    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 20 },
+  },
+  {
+    id: "bulenox_momentum_opt1_50k",
+    name: "Bulenox Momentum Master Option 1 $50K",
+    firm: "Bulenox",
+    platform: "Bulenox",
+    status: "Funded",
+    initialBalance: 50000,
+    fee: 143,
+    note: "bulenox_momentum",
+    sourceUrl: BULENOX_SITE,
+    rules: { ...BULENOX_FUNDED_RULES, drawdownMode: "Intraday", trailingMaxDrawdown: 2000, consistencyPercent: 35 },
   },
   {
     id: "apex_50k_eod",

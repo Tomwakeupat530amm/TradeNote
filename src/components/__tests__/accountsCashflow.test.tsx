@@ -239,19 +239,19 @@ describe("Accounts Real Prop Cashflow UI", () => {
     render(<AccountsPage />);
     await settle();
 
-    // New account: selecting Vest 1-Step $5K pre-fills evalFee = 49, balance = 5000, quickAssets = NAS100-PERP...
+    // New account: selecting Vest 1-Step $5K pre-fills evalFee = 90, balance = 5000, quickAssets = NAS100-PERP...
     fireEvent.click(screen.getByText("Accounts.new_account"));
     const templateSelect = screen.getByLabelText("Accounts.template_label") as HTMLSelectElement;
     fireEvent.change(templateSelect, { target: { value: "vest_1step_5k" } });
 
     expect((screen.getByLabelText("Accounts.account_name_label") as HTMLInputElement).value).toBe("Vest 1-Step $5K");
     expect((screen.getByLabelText("Accounts.initial_balance_label") as HTMLInputElement).value).toBe("5000");
-    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("49");
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("90");
     expect((screen.getByLabelText("Accounts.quick_assets_label") as HTMLInputElement).value).toContain("NAS100-PERP");
 
-    // Switching template while still creating updates purchaseCost to new template's evalFee (150)
+    // Switching template while still creating updates purchaseCost to new template's evalFee (430)
     fireEvent.change(templateSelect, { target: { value: "vest_1step_25k" } });
-    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("150");
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("430");
 
     // Cancel and edit existing account with existing purchaseCost = 200 -> applying template keeps 200
     fireEvent.click(screen.getByText("Common.cancel"));
@@ -260,12 +260,12 @@ describe("Accounts Real Prop Cashflow UI", () => {
     fireEvent.change(screen.getByLabelText("Accounts.template_label"), { target: { value: "vest_1step_5k" } });
     expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("200");
 
-    // Edit account with blank/0 purchaseCost -> applying template fills evalFee = 49
+    // Edit account with blank/0 purchaseCost -> applying template fills evalFee = 90
     fireEvent.click(screen.getByText("Common.cancel"));
     fireEvent.click(screen.getAllByText("Accounts.edit")[2]);
     expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("");
     fireEvent.change(screen.getByLabelText("Accounts.template_label"), { target: { value: "vest_1step_5k" } });
-    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("49");
+    expect((screen.getByLabelText("Accounts.purchase_cost_label") as HTMLInputElement).value).toBe("90");
   });
 });
 

@@ -8,7 +8,9 @@ import type { Trade } from "@/store/useTradeStore";
 import type { Account } from "@/store/useAccountStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
-import { accountResetOverride } from "@/lib/propRisk";
+import { accountResetOverride, computePropRiskSnapshot } from "@/lib/propRisk";
+import { contractLimit } from "@/lib/firmTemplates";
+import { usePayoutStore } from "@/store/usePayoutStore";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
 import { computeResetCountdown } from "@/lib/dashboardMath";
 import { isRatedForR, rMultiple } from "@/lib/risk";
@@ -46,6 +48,7 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   const t = useTranslations("Cockpit");
   const fmt = useFormat();
   const tradingDay = useTradingDay();
+  const { payouts } = usePayoutStore();
   const [, setTick] = useState(0);
 
   // Refresh the reset countdown every minute while mounted.
@@ -88,6 +91,14 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   const maxTradesCap = hardStop.maxTradesPerDay;
   const capExceeded = Boolean(todayTrades && maxTradesCap !== null && hardStop.tradeCountExceeded);
   const highFreq = Boolean(todayTrades && maxTradesCap === null && count >= 5);
+
+  const contracts =
+    account.rules.scaling && tradingDay.tz
+      ? contractLimit(
+          account.rules.scaling,
+          computePropRiskSnapshot(trades, account, { tz: tradingDay.tz, payouts }).currentBalance - account.initialBalance,
+        )
+      : null;
 
   const shown = viewUnit === "R" ? totalR : pnl;
   const pnlText = !todayTrades
@@ -151,6 +162,14 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
           )}
         </div>
       ) : null}
+
+      {contracts && (
+        <p data-testid="contract-limit" className="text-xs text-gray-300">
+          {t("contracts_today", { max: contracts.max, micro: contracts.max * 10 })}
+          {contracts.next &&
+            ` ${t("contracts_next", { need: fmt.money(contracts.next.need, { decimals: 0 }), max: contracts.next.max })}`}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5">

@@ -103,7 +103,7 @@ function presetFromTemplate(tpl: FirmTemplate): Preset {
     ? {
         tp: sim.consistencyPayoutTarget ?? sim.payoutTarget,
         ps: sim.consistencyPayoutSize ?? sim.payoutSize,
-        fc: tpl.rules.consistencyPercent ?? 0,
+        fc: sim.consistencyPercent ?? tpl.rules.consistencyPercent ?? 0,
         md: sim.consistencyMinDays ?? sim.minDays,
       }
     : undefined;

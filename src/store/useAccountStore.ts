@@ -40,7 +40,14 @@ export type DrawdownMode = "Static" | "Intraday" | "End of Day";
 export type TrailingLockMode = "none" | "starting_balance" | "starting_balance_plus";
 export type DailyLossBasis = "initial_balance" | "sod_balance";
 
+/** One step of a contract scaling plan: up to `upTo` profit (null = no ceiling), `max` minis. */
+export interface ScalingTier {
+  upTo: number | null;
+  max: number;
+}
+
 export interface AccountRules {
+  scaling?: ScalingTier[];
   maxPositions?: number;
   /** Optional soft daily trade-count cap (warns prominently when reached, does not block saves). */
   maxTradesPerDay?: number;
