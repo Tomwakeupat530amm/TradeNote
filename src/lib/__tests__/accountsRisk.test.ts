@@ -149,6 +149,12 @@ describe("buildAccountsRisk", () => {
     // 4 days before NOW -> silent
     const [recent] = build([master], [trade("m", 100, "2026-03-07T12:00:00Z")]);
     expect(recent.inactiveDays).toBeNull();
+
+    // Missing account.type (e.g. partial fixtures) does not throw
+    const untyped = { ...master, id: "u", type: undefined as unknown as string };
+    const [untypedRow] = build([untyped], [trade("u", 100, "2026-03-06T12:00:00Z")]);
+    expect(untypedRow.inactiveDays).toBeNull();
+    expect(untypedRow.payoutAvailable).toBe(0);
   });
 
   it("forwards now to computePropRiskSnapshot (EOD drawdown depends on whether today has closed)", () => {

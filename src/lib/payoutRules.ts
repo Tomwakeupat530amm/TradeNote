@@ -71,7 +71,7 @@ export function tradingDaysSince(date: Date, tz: string, override: ResetOverride
 export function isBulenoxMasterAccount(account: Account): boolean {
   return (
     account.rules?.archived !== true &&
-    account.type.endsWith(" - Funded") &&
+    Boolean(account.type?.endsWith(" - Funded")) &&
     (account.rules?.payoutProgram?.startsWith("bulenox") ?? false)
   );
 }
@@ -170,7 +170,7 @@ export function computePayoutStatus(
   { tz, now = new Date() }: { tz: string; now?: Date },
 ): PayoutStatus | null {
   const program = account.rules?.payoutProgram;
-  if (!program || !account.type.endsWith(" - Funded")) return null;
+  if (!program || !account.type?.endsWith(" - Funded")) return null;
   const size = account.initialBalance as Size;
   // Vest has no per-size table; every Bulenox table does, and is never interpolated.
   if (program !== "vest_funded" && !(size in MASTER.reserve)) return null;
