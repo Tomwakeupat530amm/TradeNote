@@ -127,4 +127,52 @@ describe("AccountsRiskOverview", () => {
     db.maxRows = 300;
     expect(await fetchRiskTrades(["a", "b"])).toHaveLength(1200);
   });
+
+  it("shows today trade count, withdrawable payout, and Bulenox Master inactivity pills and hides the strip when empty", async () => {
+    const masterReady: Account = {
+      id: "ready",
+      name: "Master Ready",
+      type: "Bulenox - Funded",
+      initialBalance: 50_000,
+      rules: {
+        payoutProgram: "bulenox_master",
+        trailingMaxDrawdown: 2500,
+        drawdownMode: "Intraday",
+        trailingLockMode: "starting_balance_plus",
+      },
+    };
+    const masterIdle: Account = {
+      id: "idle",
+      name: "Master Idle",
+      type: "Bulenox - Funded",
+      initialBalance: 50_000,
+      rules: { payoutProgram: "bulenox_master", trailingMaxDrawdown: 2500 },
+    };
+    const quiet = acc("quiet");
+    const dayMs = 86_400_000;
+    const nowMs = Date.now();
+    // 10 days ending today (eligible for $1,000 + 1 trade today)
+    db.rows = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        id: `r-${i}`,
+        account_id: "ready",
+        pnl: 360,
+        date: new Date(nowMs - i * dayMs).toISOString(),
+      })),
+      // 6 days ago -> inactive warning, 0 trades today
+      { id: "idle-1", account_id: "idle", pnl: 100, date: new Date(nowMs - 6 * dayMs).toISOString() },
+    ];
+    useAccountStore.setState({ accounts: [masterReady, masterIdle, quiet], activeAccountId: "ready" });
+
+    render(<AccountsRiskOverview />);
+    const readyPills = await screen.findByTestId("account-risk-pills-ready");
+    expect(readyPills.textContent).toContain("AccountsRisk.today_trades");
+    expect(readyPills.textContent).toContain("AccountsRisk.withdraw_pill");
+
+    const idlePills = screen.getByTestId("account-risk-pills-idle");
+    expect(idlePills.textContent).toContain("AccountsRisk.inactive_pill");
+    expect(idlePills.textContent).not.toContain("AccountsRisk.today_trades");
+
+    expect(screen.queryByTestId("account-risk-pills-quiet")).toBeNull();
+  });
 });

@@ -35,6 +35,33 @@ describe("PayoutReadyCard", () => {
     expect(screen.getByTestId("payout-ready").textContent).toContain("PayoutReady.not_ready");
     expect(screen.getByTestId("payout-row-days").textContent).toContain("PayoutReady.short_days");
     expect(screen.getByTestId("payout-inactive")).toBeTruthy();
+    expect(screen.getByTestId("payout-schedule")).toBeTruthy();
+    expect(screen.queryByTestId("payout-record-link")).toBeNull();
+  });
+
+  it("shows weekly schedule for Momentum, hides it for Fast Track, and links to /accounts when eligible", () => {
+    const tenDays = Array.from({ length: 10 }, (_, i) => ({
+      id: `t-${i}`,
+      accountId: "a",
+      date: `2026-03-${String(i + 1).padStart(2, "0")}T12:00:00Z`,
+      pnl: 360,
+    })) as Trade[];
+    useTradeStore.setState({ trades: tenDays, isLoading: false, loadError: null, isFullyLoaded: true, loadedAccountId: "a" });
+
+    const { unmount } = render(<PayoutReadyCard account={account} />);
+    const link = screen.getByTestId("payout-record-link");
+    expect(link).toHaveAttribute("href", "/en/accounts");
+    expect(screen.getByTestId("payout-schedule")).toBeTruthy();
+    unmount();
+
+    const momentum = { ...account, rules: { ...account.rules, payoutProgram: "bulenox_momentum" } } as unknown as Account;
+    const m = render(<PayoutReadyCard account={momentum} />);
+    expect(screen.getByTestId("payout-schedule")).toBeTruthy();
+    m.unmount();
+
+    const fastTrack = { ...account, rules: { ...account.rules, payoutProgram: "bulenox_fast_track" } } as unknown as Account;
+    render(<PayoutReadyCard account={fastTrack} />);
+    expect(screen.queryByTestId("payout-schedule")).toBeNull();
   });
 
   it("does not conclude after a broker match", () => {
@@ -42,6 +69,7 @@ describe("PayoutReadyCard", () => {
     render(<PayoutReadyCard account={matched} />);
     expect(screen.getByTestId("payout-ready").textContent).toContain("PayoutReady.history_incomplete");
     expect(screen.getByTestId("payout-row-bestDay")).toBeTruthy();
+    expect(screen.queryByTestId("payout-record-link")).toBeNull();
   });
 
   it("renders nothing for an unknown size or before payouts load", () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computePayoutStatus, type PayoutStatus } from "@/lib/payoutRules";
+import {
+  computePayoutStatus,
+  formatShortCalendarDate,
+  nextBulenoxPayoutDates,
+  type PayoutStatus,
+} from "@/lib/payoutRules";
 import type { Account, PayoutProgram } from "@/store/useAccountStore";
 
 const account = (payoutProgram: PayoutProgram, extra: Partial<Account> = {}, rules = {}): Account => ({
@@ -127,5 +132,75 @@ describe("broker match without the history before it", () => {
   it("does not affect Vest", () => {
     const vest = account("vest_funded", {}, { brokerMatch: acc.rules.brokerMatch });
     expect(run(vest, tenDays)!.historyIncomplete).toBe(false);
+  });
+});
+
+describe("nextBulenoxPayoutDates", () => {
+  it("returns this Friday and following Wednesday on Wednesday", () => {
+    expect(nextBulenoxPayoutDates(new Date("2026-12-23T18:00:00Z"))).toEqual({
+      cutoffDate: "2026-12-25",
+      payoutDate: "2026-12-30",
+    });
+  });
+
+  it("handles Friday before and at/after the 23:59 CT cutoff (including year rollover)", () => {
+    // 2026-12-25 23:58 CST = 2026-12-26T05:58:00Z
+    expect(nextBulenoxPayoutDates(new Date("2026-12-26T05:58:00Z"))).toEqual({
+      cutoffDate: "2026-12-25",
+      payoutDate: "2026-12-30",
+    });
+    // 2026-12-25 23:59 CST = 2026-12-26T05:59:00Z
+    expect(nextBulenoxPayoutDates(new Date("2026-12-26T05:59:00Z"))).toEqual({
+      cutoffDate: "2027-01-01",
+      payoutDate: "2027-01-06",
+    });
+  });
+
+  it("advances to next week on Saturday and Sunday in Chicago", () => {
+    expect(nextBulenoxPayoutDates(new Date("2026-12-26T12:00:00Z"))).toEqual({
+      cutoffDate: "2027-01-01",
+      payoutDate: "2027-01-06",
+    });
+    expect(nextBulenoxPayoutDates(new Date("2026-12-27T18:00:00Z"))).toEqual({
+      cutoffDate: "2027-01-01",
+      payoutDate: "2027-01-06",
+    });
+  });
+
+  it("stays accurate across America/Chicago spring-forward and fall-back DST boundaries", () => {
+    // Spring forward: Sun 2026-03-08 (CST UTC-6 -> CDT UTC-5)
+    expect(nextBulenoxPayoutDates(new Date("2026-03-07T05:58:00Z"))).toEqual({
+      cutoffDate: "2026-03-06",
+      payoutDate: "2026-03-11",
+    });
+    expect(nextBulenoxPayoutDates(new Date("2026-03-07T05:59:00Z"))).toEqual({
+      cutoffDate: "2026-03-13",
+      payoutDate: "2026-03-18",
+    });
+    // Next Friday in CDT (UTC-5): 23:58 CDT is 04:58Z, 23:59 CDT is 04:59Z
+    expect(nextBulenoxPayoutDates(new Date("2026-03-14T04:58:00Z"))).toEqual({
+      cutoffDate: "2026-03-13",
+      payoutDate: "2026-03-18",
+    });
+    expect(nextBulenoxPayoutDates(new Date("2026-03-14T04:59:00Z"))).toEqual({
+      cutoffDate: "2026-03-20",
+      payoutDate: "2026-03-25",
+    });
+    // Fall back: Sun 2026-11-01 (CDT UTC-5 -> CST UTC-6)
+    expect(nextBulenoxPayoutDates(new Date("2026-10-31T04:58:00Z"))).toEqual({
+      cutoffDate: "2026-10-30",
+      payoutDate: "2026-11-04",
+    });
+    expect(nextBulenoxPayoutDates(new Date("2026-11-07T05:58:00Z"))).toEqual({
+      cutoffDate: "2026-11-06",
+      payoutDate: "2026-11-11",
+    });
+  });
+
+  it("formats short calendar dates for EN and VI without timezone drift", () => {
+    expect(formatShortCalendarDate("2026-12-25", "en")).toBe("Dec 25");
+    expect(formatShortCalendarDate("2027-01-06", "en")).toBe("Jan 6");
+    expect(formatShortCalendarDate("2026-12-25", "vi")).toBe("25/12");
+    expect(formatShortCalendarDate("2027-01-06", "vi")).toBe("6/1");
   });
 });

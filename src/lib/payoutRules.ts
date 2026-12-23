@@ -44,6 +44,19 @@ const FAST_TRACK = {
 };
 
 const BULENOX_SPLIT = 90;
+const CHICAGO_TZ = "America/Chicago";
+const FRIDAY_CUTOFF_MINUTES = 23 * 60 + 59; // 23:59 CT
+const chicagoPartsFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CHICAGO_TZ,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const SHORT_DAY_EN = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const SHORT_DAY_VI = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", timeZone: "UTC" });
 /** Summed P&L is rounded to cents so float noise never adds a dollar to a gap. */
 const cents = (n: number) => Math.round(n * 100) / 100;
 export const VEST_SPLITS = [70, 80, 90, 95] as const;
@@ -52,6 +65,74 @@ export const INACTIVITY_WARN_DAYS = 5;
 /** Calendar days between the trading day of `date` and today's. */
 export function tradingDaysSince(date: Date, tz: string, override: ResetOverride | null, now: Date): number {
   return Math.round((Date.parse(nowTradingDayKey(tz, override, now)) - Date.parse(tradingDayKey(date, tz, override))) / 86_400_000);
+}
+
+/** Non-archived Bulenox Master-tier funded account (Master, Momentum, Fast Track). */
+export function isBulenoxMasterAccount(account: Account): boolean {
+  return (
+    account.rules?.archived !== true &&
+    account.type.endsWith(" - Funded") &&
+    (account.rules?.payoutProgram?.startsWith("bulenox") ?? false)
+  );
+}
+
+/** Trading days since last logged trade for a Bulenox Master-tier account once it reaches the warning (>= 5). */
+export function bulenoxInactiveDays(
+  account: Account,
+  ownTrades: readonly Pick<PropRiskTrade, "date">[],
+  tz: string,
+  now: Date = new Date(),
+): number | null {
+  if (!isBulenoxMasterAccount(account) || ownTrades.length === 0) return null;
+  const last = Math.max(...ownTrades.map((t) => new Date(t.date).getTime()));
+  if (!Number.isFinite(last)) return null;
+  const gap = tradingDaysSince(new Date(last), tz, accountResetOverride(account), now);
+  return gap >= INACTIVITY_WARN_DAYS ? gap : null;
+}
+
+export interface BulenoxPayoutCycleDates {
+  /** YYYY-MM-DD of the upcoming Friday 23:59 CT cutoff. */
+  cutoffDate: string;
+  /** YYYY-MM-DD of the following Wednesday payout date. */
+  payoutDate: string;
+}
+
+/**
+ * Upcoming Bulenox weekly payout cutoff (Friday 23:59 CT) and following Wednesday payout date.
+ * Computed in America/Chicago via Intl.DateTimeFormat (DST-safe).
+ */
+export function nextBulenoxPayoutDates(now: Date = new Date()): BulenoxPayoutCycleDates {
+  const parts = chicagoPartsFormatter.formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  const year = get("year");
+  const month = get("month");
+  const day = get("day");
+  const hour = get("hour") % 24;
+  const minute = get("minute");
+
+  const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0=Sun..5=Fri..6=Sat
+  const pastCutoff = dow === 5 && hour * 60 + minute >= FRIDAY_CUTOFF_MINUTES;
+  const daysToFriday = pastCutoff ? 7 : (5 - dow + 7) % 7;
+
+  const isoDate = (offset: number) => {
+    const d = new Date(Date.UTC(year, month - 1, day + offset));
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${dd}`;
+  };
+
+  return {
+    cutoffDate: isoDate(daysToFriday),
+    payoutDate: isoDate(daysToFriday + 5),
+  };
+}
+
+/** Format a YYYY-MM-DD calendar date concisely without timezone shifting (EN: "Dec 25", VI: "25/12"). */
+export function formatShortCalendarDate(isoDate: string, locale: "en" | "vi"): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d, 12));
+  return (locale === "vi" ? SHORT_DAY_VI : SHORT_DAY_EN).format(utc);
 }
 
 /** Trader's share in percent of a gross payout; null when unknown. */
@@ -214,12 +295,7 @@ export function computePayoutStatus(
   const eligible = !historyIncomplete && conditions.every((c) => c.ok);
   const available = eligible ? max : 0;
 
-  let inactiveDays: number | null = null;
-  if (program === "bulenox_master" && trades.length > 0) {
-    const last = Math.max(...trades.map((t) => new Date(t.date).getTime()));
-    const gap = tradingDaysSince(new Date(last), tz, override, now);
-    if (gap >= INACTIVITY_WARN_DAYS) inactiveDays = gap;
-  }
+  const inactiveDays = bulenoxInactiveDays(account, trades, tz, now);
 
   return {
     program,

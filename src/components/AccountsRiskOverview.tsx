@@ -2,14 +2,15 @@
 
 import { AlertTriangle, Check, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Card, cn } from "@/components/ui";
+import { Badge, Card, cn } from "@/components/ui";
 import { useAccountsRisk } from "@/hooks/useAccountsRisk";
 import { useAccountStore } from "@/store/useAccountStore";
 import { EMPTY_VALUE } from "@/lib/format";
+import { INACTIVITY_WARN_DAYS } from "@/lib/payoutRules";
 import { useFormat } from "@/lib/useFormat";
 import type { RiskMetric } from "@/lib/accountsRisk";
 
-const ROW = "flex h-24 w-full flex-col justify-between rounded-control border p-3";
+const ROW = "flex min-h-24 w-full flex-col justify-between gap-2 rounded-control border p-3";
 const TEXT = { ok: "text-ink", warn: "text-warn", breach: "text-loss" } as const;
 const BAR = { ok: "bg-profit", warn: "bg-warn", breach: "bg-loss" } as const;
 
@@ -69,6 +70,8 @@ export function AccountsRiskOverview() {
         <ul className="grid gap-2 lg:grid-cols-2">
           {rows.map((row) => {
             const active = row.id === activeAccountId;
+            const showInactive = row.inactiveDays !== null && row.inactiveDays >= INACTIVITY_WARN_DAYS;
+            const hasPills = row.todayCount > 0 || row.payoutAvailable > 0 || showInactive;
             return (
               <li key={row.id} className="min-w-0">
                 <button
@@ -99,6 +102,22 @@ export function AccountsRiskOverview() {
                     <Metric label={t("daily_left")} metric={row.daily} />
                     <Metric label={t("drawdown_left")} metric={row.drawdown} />
                   </span>
+                  {hasPills && (
+                    <span data-testid={`account-risk-pills-${row.id}`} className="flex flex-wrap items-center gap-1.5">
+                      {row.todayCount > 0 && <Badge tone="neutral">{t("today_trades", { count: row.todayCount })}</Badge>}
+                      {row.payoutAvailable > 0 && (
+                        <Badge tone="profit">
+                          {t("withdraw_pill", { amount: fmt.money(Math.round(row.payoutAvailable), { decimals: 0 }) })}
+                        </Badge>
+                      )}
+                      {showInactive && (
+                        <Badge tone="warn">
+                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          {t("inactive_pill", { count: row.inactiveDays! })}
+                        </Badge>
+                      )}
+                    </span>
+                  )}
                 </button>
               </li>
             );

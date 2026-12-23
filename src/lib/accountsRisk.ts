@@ -1,6 +1,7 @@
 /** All-accounts risk rows. No formula of its own: hardStop (daily) + propRisk (drawdown). Pure. */
 import type { Account } from "@/store/useAccountStore";
 import { dailyLossLimit, evaluateHardStop, netPnlOfTradingDay, type HardStopEvaluation } from "@/lib/hardStop";
+import { bulenoxInactiveDays, computePayoutStatus } from "@/lib/payoutRules";
 import { accountResetOverride, computePropRiskSnapshot, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
 
 export const DEFAULT_DRAWDOWN_ALERT_THRESHOLD = 80;
@@ -21,6 +22,12 @@ export interface AccountRiskRow {
   daily: RiskMetric | null;
   drawdown: RiskMetric | null;
   todayPnl: number;
+  /** Number of trades logged on the current trading day. */
+  todayCount: number;
+  /** Gross withdrawable payout amount when eligible and history is complete; else 0. */
+  payoutAvailable: number;
+  /** Trading days since last logged trade for Bulenox Master-tier accounts (>= 5), else null. */
+  inactiveDays: number | null;
   /** smallest ratio of the configured limits; lower = more dangerous */
   danger: number;
 }
@@ -67,12 +74,18 @@ export function buildAccountsRisk(input: {
     let drawdown: RiskMetric | null = null;
     const max = account.rules.trailingMaxDrawdown;
     if (max > 0) {
-      const snapshot = computePropRiskSnapshot(own, account, { tz, payouts });
+      const snapshot = computePropRiskSnapshot(own, account, { tz, payouts, now });
       const left = snapshot.bufferRemaining;
       const threshold = account.rules.drawdownAlertThreshold || DEFAULT_DRAWDOWN_ALERT_THRESHOLD;
       const state = left <= 0 ? "breach" : snapshot.drawdownPercentage >= threshold ? "warn" : "ok";
       drawdown = { left, ratio: left / max, state };
     }
+
+    const payoutStatus = computePayoutStatus(account, own, payouts, { tz, now });
+    const payoutAvailable =
+      payoutStatus && payoutStatus.eligible && !payoutStatus.historyIncomplete && payoutStatus.available > 0
+        ? payoutStatus.available
+        : 0;
 
     return {
       id: account.id,
@@ -80,6 +93,9 @@ export function buildAccountsRisk(input: {
       daily,
       drawdown,
       todayPnl: netPnlOfTradingDay(own, evaluation.dayKey, tz, accountResetOverride(account)),
+      todayCount: evaluation.tradesTodayCount,
+      payoutAvailable,
+      inactiveDays: bulenoxInactiveDays(account, own, tz, now),
       danger: Math.min(daily?.ratio ?? Infinity, drawdown?.ratio ?? Infinity),
     };
   });

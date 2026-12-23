@@ -73,4 +73,104 @@ describe("buildAccountsRisk", () => {
     expect(by["warn-custom"].daily?.state).toBe("warn");
     expect(by.ok.drawdown?.state).toBe("ok");
   });
+
+  it("exposes todayCount for current trading day only", () => {
+    const account = acc("copy", { maxDailyLoss: 500 });
+    const trades = [
+      trade("copy", 100, "2026-03-10T10:00:00Z"),
+      trade("copy", 150, "2026-03-11T09:00:00Z"),
+      trade("copy", -50, "2026-03-11T11:00:00Z"),
+    ];
+    const [row] = build([account], trades);
+    expect(row.todayCount).toBe(2);
+    expect(build([account], [trade("copy", 100, "2026-03-10T10:00:00Z")])[0].todayCount).toBe(0);
+  });
+
+  it("computes payoutAvailable and suppresses it when historyIncomplete", () => {
+    const master: Account = {
+      id: "m",
+      name: "Master 50K",
+      type: "Bulenox - Funded",
+      initialBalance: 50_000,
+      rules: {
+        payoutProgram: "bulenox_master",
+        trailingMaxDrawdown: 2500,
+        drawdownMode: "Intraday",
+        trailingLockMode: "starting_balance_plus",
+      },
+    };
+    const tenDays = Array.from({ length: 10 }, (_, i) =>
+      trade("m", 360, `2026-03-${String(i + 1).padStart(2, "0")}T12:00:00Z`),
+    );
+    const [eligibleRow] = build([master], tenDays);
+    expect(eligibleRow.payoutAvailable).toBe(1000);
+
+    const matchedMaster: Account = {
+      ...master,
+      rules: { ...master.rules, brokerMatch: { at: "2026-03-05T00:00:00Z", balance: 53_600 } },
+    };
+    const [incompleteRow] = build([matchedMaster], tenDays);
+    expect(incompleteRow.payoutAvailable).toBe(0);
+  });
+
+  it("tracks inactiveDays for Bulenox Master-tier accounts only, starting at 5 days", () => {
+    const master: Account = {
+      id: "m",
+      name: "Master",
+      type: "Bulenox - Funded",
+      initialBalance: 50_000,
+      rules: { payoutProgram: "bulenox_master", trailingMaxDrawdown: 2500 },
+    };
+    const qual: Account = {
+      id: "q",
+      name: "Qual",
+      type: "Bulenox - Challenge",
+      initialBalance: 50_000,
+      rules: { payoutProgram: "bulenox_master", trailingMaxDrawdown: 2500 },
+    };
+    const vest: Account = {
+      id: "v",
+      name: "Vest",
+      type: "Vest - Funded",
+      initialBalance: 5_000,
+      rules: { payoutProgram: "vest_funded", trailingMaxDrawdown: 200 },
+    };
+    // 5 days before NOW (2026-03-11) -> 2026-03-06
+    const oldTrades = [
+      trade("m", 100, "2026-03-06T12:00:00Z"),
+      trade("q", 100, "2026-03-06T12:00:00Z"),
+      trade("v", 100, "2026-03-06T12:00:00Z"),
+    ];
+    const byId = Object.fromEntries(build([master, qual, vest], oldTrades).map((r) => [r.id, r]));
+    expect(byId.m.inactiveDays).toBe(5);
+    expect(byId.q.inactiveDays).toBeNull();
+    expect(byId.v.inactiveDays).toBeNull();
+
+    // 4 days before NOW -> silent
+    const [recent] = build([master], [trade("m", 100, "2026-03-07T12:00:00Z")]);
+    expect(recent.inactiveDays).toBeNull();
+  });
+
+  it("forwards now to computePropRiskSnapshot (EOD drawdown depends on whether today has closed)", () => {
+    const eod = acc("eod", { trailingMaxDrawdown: 2000, drawdownMode: "End of Day" });
+    const trades = [trade("eod", 500, "2026-03-11T10:00:00Z")];
+    // Same day: EOD HWM stays at $50,000 -> buffer is $2,500
+    const [sameDay] = buildAccountsRisk({
+      accounts: [eod],
+      trades,
+      payouts: [],
+      tz: "UTC",
+      now: new Date("2026-03-11T15:00:00Z"),
+    });
+    // Next day: 2026-03-11 closed at $50,500 -> EOD HWM rises to $50,500 -> buffer is $2,000
+    const [nextDay] = buildAccountsRisk({
+      accounts: [eod],
+      trades,
+      payouts: [],
+      tz: "UTC",
+      now: new Date("2026-03-12T15:00:00Z"),
+    });
+    expect(sameDay.drawdown?.left).toBe(2500);
+    expect(nextDay.drawdown?.left).toBe(2000);
+  });
 });

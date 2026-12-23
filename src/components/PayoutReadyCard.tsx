@@ -1,9 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { AlertTriangle, ArrowRight, Check, X } from "lucide-react";
+import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useTradingDay } from "@/hooks/useTradingDay";
-import { computePayoutStatus, type PayoutCondition } from "@/lib/payoutRules";
+import {
+  computePayoutStatus,
+  formatShortCalendarDate,
+  nextBulenoxPayoutDates,
+  type PayoutCondition,
+} from "@/lib/payoutRules";
 import { resolveBrokerMatch } from "@/lib/propRisk";
 import { useFormat } from "@/lib/useFormat";
 import type { Account } from "@/store/useAccountStore";
@@ -13,6 +19,8 @@ import { isHistoryReady, useTradeStore } from "@/store/useTradeStore";
 /** "When can I withdraw, and what is missing" for a funded account with a known payout program. */
 export function PayoutReadyCard({ account }: { account: Account }) {
   const t = useTranslations("PayoutReady");
+  const rawLocale = useLocale();
+  const locale = rawLocale === "vi" ? "vi" : "en";
   const fmt = useFormat();
   const { tz } = useTradingDay();
   const { payouts, allPayoutsLoaded } = usePayoutStore();
@@ -29,6 +37,8 @@ export function PayoutReadyCard({ account }: { account: Account }) {
 
   const money = (value: number) => fmt.money(value, { decimals: 0 });
   const matchedAt = status.historyIncomplete ? resolveBrokerMatch(account)?.at : undefined;
+  const weeklyCycle =
+    status.program === "bulenox_master" || status.program === "bulenox_momentum" ? nextBulenoxPayoutDates() : null;
 
   const missing: string[] = [];
   let missingProfit = 0;
@@ -62,7 +72,19 @@ export function PayoutReadyCard({ account }: { account: Account }) {
 
   return (
     <section data-testid="payout-ready" className="rounded-2xl border border-white/5 bg-white/[0.02] px-4 py-3">
-      <h3 className="text-xs text-gray-400">{t("title")}</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs text-gray-400">{t("title")}</h3>
+        {status.eligible && !status.historyIncomplete && (
+          <Link
+            href={`/${locale}/accounts`}
+            data-testid="payout-record-link"
+            className="inline-flex items-center gap-1 rounded-control border border-line bg-surface-2 px-2 py-0.5 text-label font-medium text-accent hover:bg-surface-1"
+          >
+            {t("record_payout")}
+            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
       <p className={`text-base font-semibold ${status.eligible ? "text-emerald-300" : "text-white"}`}>
         {status.historyIncomplete
           ? t("history_incomplete")
@@ -94,7 +116,14 @@ export function PayoutReadyCard({ account }: { account: Account }) {
           );
         })}
       </ul>
-      {status.program === "bulenox_master" && <p className="mt-2 text-xs text-gray-400">{t("schedule")}</p>}
+      {weeklyCycle && (
+        <p data-testid="payout-schedule" className="mt-2 text-xs text-gray-400">
+          {t("schedule", {
+            cutoff: formatShortCalendarDate(weeklyCycle.cutoffDate, locale),
+            payout: formatShortCalendarDate(weeklyCycle.payoutDate, locale),
+          })}
+        </p>
+      )}
       {status.program === "vest_funded" && <p className="mt-2 text-xs text-gray-400">{t("open_positions")}</p>}
       {status.inactiveDays !== null && (
         <p data-testid="payout-inactive" className="mt-2 flex items-center gap-1 text-xs text-amber-300">
