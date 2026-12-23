@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** The "open trades are not counted" line shows only where the firm counts open P&L. */
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { PRIVACY_MASK } from "@/lib/format";
 import { useTradeStore } from "@/store/useTradeStore";
 import { installDomStubs } from "@/test-utils/componentMocks";
 import { memoryStorage, createSupabaseMock } from "@/store/__tests__/storeTestHarness";
@@ -60,14 +61,45 @@ describe("open trades note", () => {
     expect(screen.getAllByText("$52,345.00").length).toBeGreaterThan(0);
   });
 
-  it("measures target progress from the matched balance, not the logged sum", () => {
+  it("measures target progress and hero earned dollar from the matched balance, not the logged sum", () => {
     const brokerMatch = { at: "2026-03-10T12:00:00Z", balance: 48_500 };
     const account = { id: "a", name: "Mine", type: "Topstep - Challenge", initialBalance: 50_000, rules: { profitTarget: 3000, trailingMaxDrawdown: 2000, brokerMatch } };
     useTradeStore.setState({ trades: [{ id: "t", accountId: "a", pnl: 3000, result: "Win", date: "2026-03-11T12:00:00Z", confluences: [] } as never] });
     useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
     render(<Dashboard />);
+    expect(screen.getByTestId("profit-target-hero").textContent).toBe("$1,500");
     expect(screen.getByTestId("target-remaining").textContent).toContain("$1,500");
     expect(screen.getByText(/50\.0%/)).toBeDefined();
     expect(screen.queryByText("Dashboard.target_passed")).toBeNull();
+  });
+
+  it("shows matched balance profit on Profit Target hero even with 0 logged trades and masks in Privacy Mode", () => {
+    const brokerMatch = { at: "2026-03-10T12:00:00Z", balance: 52_400 };
+    const account = { id: "a", name: "Mine", type: "Topstep - Challenge", initialBalance: 50_000, rules: { profitTarget: 3000, trailingMaxDrawdown: 2000, brokerMatch } };
+    useTradeStore.setState({ trades: [] });
+    useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
+    const { rerender } = render(<Dashboard />);
+    expect(screen.getByTestId("profit-target-hero").textContent).toBe("$2,400");
+    expect(screen.getByTestId("target-remaining").textContent).toContain("$600");
+    expect(screen.getByText(/80\.0%/)).toBeDefined();
+
+    act(() => usePreferenceStore.setState({ preferences: { timezone: "UTC", privacyMode: true } as never, prefsLoaded: true }));
+    rerender(<Dashboard />);
+    expect(screen.getByTestId("profit-target-hero").textContent).toBe(PRIVACY_MASK);
+    act(() => usePreferenceStore.setState({ preferences: { timezone: "UTC", privacyMode: false } as never, prefsLoaded: true }));
+  });
+
+  it("uses matched balancePnL for Personal Growth hero in USD while keeping logged R in R mode", () => {
+    const brokerMatch = { at: "2026-03-10T12:00:00Z", balance: 48_500 };
+    const account = { id: "a", name: "My Personal", type: "Broker - Personal", initialBalance: 50_000, rules: { trailingMaxDrawdown: 5000, brokerMatch } };
+    useTradeStore.setState({
+      trades: [{ id: "t", accountId: "a", pnl: 3000, riskAmount: 1000, result: "Win", date: "2026-03-11T12:00:00Z", confluences: [] } as never],
+    });
+    useAccountStore.setState({ accounts: [account as unknown as Account], activeAccountId: "a" });
+    render(<Dashboard />);
+    expect(screen.getByTestId("personal-growth-hero").textContent).toBe("+$1,500.00");
+
+    fireEvent.click(screen.getByTestId("unit-toggle-r"));
+    expect(screen.getByTestId("personal-growth-hero").textContent).toBe("+3.00R");
   });
 });

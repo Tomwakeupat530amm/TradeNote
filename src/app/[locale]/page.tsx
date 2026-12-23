@@ -694,8 +694,11 @@ export default function Dashboard() {
               </div>
 
               <div className="mt-4 flex items-baseline gap-2">
-                <span className={clsx("text-4xl font-bold tracking-tight font-mono", totalPnL >= 0 ? "text-emerald-400" : "text-rose-400")}>
-                  {viewUnit === "R" ? fmt.r(totalR, { sign: "always" }) : fmt.money(totalPnL, { sign: "always" })}
+                <span
+                  data-testid="personal-growth-hero"
+                  className={clsx("text-4xl font-bold tracking-tight font-mono", balancePnL >= 0 ? "text-emerald-400" : "text-rose-400")}
+                >
+                  {viewUnit === "R" ? fmt.r(totalR, { sign: "always" }) : fmt.money(balancePnL, { sign: "always" })}
                 </span>
                 <span className="text-sm text-gray-400">{t('personal_growth_desc')}</span>
               </div>
@@ -742,8 +745,11 @@ export default function Dashboard() {
                 <>
                   <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
                     <div className="flex items-baseline gap-2">
-                      <span className="text-4xl font-bold tracking-tight text-white font-mono">
-                        {fmt.money(Math.max(0, totalPnL), { decimals: 0 })}
+                      <span
+                        data-testid="profit-target-hero"
+                        className="text-4xl font-bold tracking-tight text-white font-mono"
+                      >
+                        {fmt.money(Math.max(0, balancePnL), { decimals: 0 })}
                       </span>
                       <span className="text-sm text-gray-400">{t('earned')}</span>
                     </div>

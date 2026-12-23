@@ -534,7 +534,7 @@ export default function AccountsPage() {
               })()}
             </dd>
           </div>
-          {(account.purchaseCost ?? 0) > 0 && (
+          {((account.purchaseCost ?? 0) > 0 || (payoutsByAccount[account.id] ?? 0) > 0) && (
             <div className="sm:col-span-2" data-testid="account-card-cashflow">
               <dt className="text-sm font-medium text-gray-400">{t("card_cashflow_label")}</dt>
               <dd className="mt-1 flex items-center gap-2 text-xs font-mono">

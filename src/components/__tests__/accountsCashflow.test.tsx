@@ -234,6 +234,51 @@ describe("Accounts Real Prop Cashflow UI", () => {
     expect(cardLines[0]).not.toHaveTextContent("$200");
   });
 
+  it("shows the account cashflow row when purchaseCost is 0 but net payouts are > 0, and respects Privacy Mode", async () => {
+    const { useAccountStore } = await import("@/store/useAccountStore");
+    const { usePayoutStore } = await import("@/store/usePayoutStore");
+    const { usePreferenceStore } = await import("@/store/usePreferenceStore");
+
+    const fundedNoCost: Account = {
+      id: "acc-vest-funded",
+      name: "Vest 1-Step Funded",
+      type: "Vest - Funded",
+      initialBalance: 25_000,
+      purchaseCost: 0,
+      rules: {
+        trailingMaxDrawdown: 1500,
+        consistencyPercent: 0,
+        payoutProgram: "vest_funded",
+        profitSplit: 80,
+      },
+    };
+    useAccountStore.setState({ accounts: [fundedNoCost], activeAccountId: fundedNoCost.id });
+    usePayoutStore.setState({
+      payouts: [{ id: "p-vest", accountId: fundedNoCost.id, amount: 2000, date: "2026-12-10T10:00:00Z" }],
+      allPayoutsLoaded: true,
+    });
+
+    const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
+    const { rerender } = render(<AccountsPage />);
+    await settle();
+
+    const row = screen.getByTestId("account-card-cashflow");
+    expect(row).toHaveTextContent("Accounts.card_cashflow_label");
+    expect(row).toHaveTextContent("$0");
+    // $2,000 gross * 80% split = +$1,600 net share
+    expect(row).toHaveTextContent("+$1,600");
+
+    usePreferenceStore.setState({
+      preferences: { timezone: "UTC", baseCurrency: "USD", privacyMode: true } as never,
+      prefsLoaded: true,
+    });
+    rerender(<AccountsPage />);
+    await settle();
+
+    expect(row).toHaveTextContent(PRIVACY_MASK);
+    expect(row).not.toHaveTextContent("$1,600");
+  });
+
   it("pre-fills purchaseCost from template evalFee on new account and preserves non-empty cost when editing", async () => {
     const { default: AccountsPage } = await import("@/app/[locale]/accounts/page");
     render(<AccountsPage />);
