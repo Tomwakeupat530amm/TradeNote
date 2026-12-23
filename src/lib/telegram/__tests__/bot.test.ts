@@ -353,6 +353,33 @@ describe("alerts", () => {
     await deliver(message("MNQ +50"));
     expect(replies().join("\n")).not.toContain("daily trade limit reached");
   });
+
+  it("alerts once per day when dailyProfitTarget is reached and shows target line in summaryLines", async () => {
+    expect(pickAlerts([trade("1", 500)], "ok", { day: "d" }, false, true)).toMatchObject({
+      kinds: ["daily_target"],
+      next: { day: "d", dailyTarget: true },
+    });
+    expect(pickAlerts([trade("1", 500)], "ok", { day: "d", dailyTarget: true }, false, true).kinds).toEqual([]);
+
+    db.tables.accounts[0] = {
+      ...db.tables.accounts[0],
+      rules: { ...rules, dailyProfitTarget: 500, dailyProfitTargetType: "$" },
+    };
+    await deliver(message("MNQ +200"));
+    expect(replies()[0]).toContain("Daily profit target left: +$300.00");
+    expect(replies().join("\n")).not.toContain("Daily profit target reached (Apex)");
+
+    sent.length = 0;
+    await deliver(message("MNQ +350"));
+    expect(replies()[0]).toContain("Daily profit target reached (+$500.00) — done for today");
+    expect(replies()[1]).toContain("Daily profit target reached (Apex): +$550.00 / +$500.00.");
+
+    // Subsequent trade the same day does NOT re-send the daily target alert (deduped in alert_keys)
+    sent.length = 0;
+    await deliver(message("MNQ +50"));
+    expect(replies()).toHaveLength(1);
+    expect(replies()[0]).toContain("Daily profit target reached (+$500.00) — done for today");
+  });
 });
 
 describe("broker-match double-count guard", () => {

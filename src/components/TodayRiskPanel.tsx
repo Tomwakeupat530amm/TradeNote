@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Clock, Coffee, Flame, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Coffee, Flame, ShieldAlert } from "lucide-react";
 import clsx from "clsx";
 import { useTranslations } from "next-intl";
 import type { Trade } from "@/store/useTradeStore";
 import type { Account } from "@/store/useAccountStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
-import { evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
+import { dailyProfitTargetStatus, evaluateHardStop, tradesOfTradingDay } from "@/lib/hardStop";
 import { dailyLimitReached, dailyLossLeft } from "@/lib/accountsRisk";
 import { accountResetOverride, computePropRiskSnapshot } from "@/lib/propRisk";
 import { contractLimit } from "@/lib/firmTemplates";
@@ -130,6 +130,10 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
       : viewUnit === "R" && oneR > 0
         ? fmt.r(buffer / oneR)
         : fmt.money(Math.round(buffer), { decimals: 0 });
+
+  const profitTarget = todayTrades ? dailyProfitTargetStatus(pnl, account.rules, account.initialBalance) : null;
+  const targetPnlText = fmt.money(Math.round(pnl), { decimals: 0, sign: "always" });
+  const targetAmountText = profitTarget ? fmt.money(Math.round(profitTarget.target), { decimals: 0, sign: "always" }) : "";
 
   return (
     <div data-testid="today-risk-panel" className="mb-6 pb-6 border-b border-white/5 space-y-4">
@@ -294,6 +298,47 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
           )}
         </div>
       </div>
+
+      {profitTarget && (
+        profitTarget.reached ? (
+          <div
+            data-testid="daily-profit-target-strip"
+            className="px-4 py-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2 text-xs font-semibold text-emerald-300"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>{t("daily_profit_target_reached", { target: targetAmountText })}</span>
+          </div>
+        ) : (
+          <div
+            data-testid="daily-profit-target-strip"
+            className="px-4 py-2.5 rounded-lg border border-white/5 bg-white/[0.02] space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-gray-300 font-medium">
+              <span>
+                {t("daily_profit_target_progress", {
+                  pnl: targetPnlText,
+                  target: targetAmountText,
+                  pct: profitTarget.pct,
+                })}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={t("daily_profit_target_label")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={profitTarget.pct}
+              data-testid="daily-profit-target-bar"
+              className="w-full bg-gray-950/60 rounded-full h-1.5 overflow-hidden border border-white/5"
+            >
+              <div
+                style={{ width: `${profitTarget.pct}%` }}
+                className="h-full bg-emerald-500 transition-all duration-500"
+              />
+            </div>
+          </div>
+        )
+      )}
     </div>
   );
 }

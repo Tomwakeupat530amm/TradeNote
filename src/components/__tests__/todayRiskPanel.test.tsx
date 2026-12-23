@@ -293,3 +293,35 @@ describe("TodayRiskPanel Bulenox 15:59 CT cutoff badge", () => {
     expect(screen.queryByTestId("bulenox-flat-countdown")).toBeNull();
   });
 });
+
+describe("TodayRiskPanel Daily Profit Target strip", () => {
+  const WITH_TARGET = {
+    ...ACC,
+    rules: { ...ACC.rules, dailyProfitTarget: 500, dailyProfitTargetType: "$" as const },
+  } as Account;
+
+  it("renders nothing when dailyProfitTarget is unset", () => {
+    panel(trades(300));
+    expect(screen.queryByTestId("daily-profit-target-strip")).toBeNull();
+  });
+
+  it("renders emerald progress bar when below target (clamped at 0% on negative PnL)", () => {
+    const view = panel(trades(250), WITH_TARGET);
+    const strip = screen.getByTestId("daily-profit-target-strip");
+    expect(strip.textContent).toContain("Cockpit.daily_profit_target_progress");
+    const bar = screen.getByTestId("daily-profit-target-bar");
+    expect(bar).toHaveAttribute("aria-valuenow", "50");
+    view.unmount();
+
+    panel(trades(-100), WITH_TARGET);
+    expect(screen.getByTestId("daily-profit-target-bar")).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("renders calm emerald reached badge when today PnL >= target", () => {
+    panel(trades(500), WITH_TARGET);
+    const strip = screen.getByTestId("daily-profit-target-strip");
+    expect(strip.textContent).toContain("Cockpit.daily_profit_target_reached");
+    expect(strip.className).toContain("emerald");
+    expect(screen.queryByTestId("daily-profit-target-bar")).toBeNull();
+  });
+});

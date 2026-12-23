@@ -116,6 +116,42 @@ export function dailyLossLimit(rules: HardStopRules | null | undefined, initialB
   return max;
 }
 
+export interface DailyProfitTargetStatus {
+  target: number;
+  remaining: number;
+  pct: number;
+  reached: boolean;
+}
+
+/** Daily profit target in $ from the rules (soft discipline reminder; never locks); null when not configured. */
+export function dailyProfitTargetAmount(rules: HardStopRules | null | undefined, initialBalance: number): number | null {
+  const raw = positiveNumber(rules?.dailyProfitTarget);
+  if (raw === null) return null;
+  if (rules?.dailyProfitTargetType === "%") {
+    const base = Number(initialBalance);
+    if (!Number.isFinite(base) || base <= 0) return null;
+    const amount = (base * raw) / 100;
+    return amount > 0 ? amount : null;
+  }
+  return raw;
+}
+
+export function dailyProfitTargetStatus(
+  todayPnl: number,
+  rules: HardStopRules | null | undefined,
+  initialBalance: number,
+): DailyProfitTargetStatus | null {
+  const target = dailyProfitTargetAmount(rules, initialBalance);
+  if (target === null) return null;
+  const pnl = Number.isFinite(todayPnl) ? todayPnl : 0;
+  return {
+    target,
+    remaining: Math.max(0, target - pnl),
+    pct: Math.min(100, Math.max(0, Math.round((pnl / target) * 100))),
+    reached: pnl >= target,
+  };
+}
+
 /** SHARED D6: NULL unless enableHardStop is true AND maxDailyLoss is a number > 0. */
 export function effectiveLimit(rules: HardStopRules | null | undefined, initialBalance: number): number | null {
   if (rules?.enableHardStop !== true) return null;

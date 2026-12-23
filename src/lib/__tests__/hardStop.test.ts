@@ -10,6 +10,8 @@ import {
   isAccountConfigChangeRelevant,
   effectiveLimit,
   dailyLossLimit,
+  dailyProfitTargetAmount,
+  dailyProfitTargetStatus,
   tradesOfTradingDay,
   netPnlOfTradingDay,
   isFieldEditable,
@@ -305,5 +307,83 @@ describe("config-change wrappers and relevance (E-19)", () => {
   });
   it("prefs not loaded -> fail OPEN for config changes too", () => {
     expect(evaluatePrefsConfigChange({ accounts: [ACC], oldTz: null, newTz: "Asia/Tokyo", trades: [LOSS], now: NOW, prefsLoaded: false }).allowed).toBe(true);
+  });
+});
+
+describe("dailyProfitTarget helpers (soft discipline reminder)", () => {
+  it("dailyProfitTargetAmount supports $ and % and returns null for unset/0/negative/invalid", () => {
+    expect(dailyProfitTargetAmount(null, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount(undefined, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({}, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 0 }, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: -200 }, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: Number.NaN }, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: "500" as unknown as number }, 50000)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 500 }, 50000)).toBe(500);
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 500, dailyProfitTargetType: "$" }, 50000)).toBe(500);
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 1.5, dailyProfitTargetType: "%" }, 50000)).toBe(750);
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 2, dailyProfitTargetType: "%" }, 0)).toBeNull();
+    expect(dailyProfitTargetAmount({ dailyProfitTarget: 2, dailyProfitTargetType: "%" }, -1000)).toBeNull();
+  });
+
+  it("dailyProfitTargetStatus handles unset, below, at, above, and negative todayPnl", () => {
+    expect(dailyProfitTargetStatus(300, {}, 50000)).toBeNull();
+    expect(dailyProfitTargetStatus(0, { dailyProfitTarget: 500, dailyProfitTargetType: "$" }, 50000)).toEqual({
+      target: 500,
+      remaining: 500,
+      pct: 0,
+      reached: false,
+    });
+    expect(dailyProfitTargetStatus(250, { dailyProfitTarget: 500, dailyProfitTargetType: "$" }, 50000)).toEqual({
+      target: 500,
+      remaining: 250,
+      pct: 50,
+      reached: false,
+    });
+    expect(dailyProfitTargetStatus(500, { dailyProfitTarget: 1, dailyProfitTargetType: "%" }, 50000)).toEqual({
+      target: 500,
+      remaining: 0,
+      pct: 100,
+      reached: true,
+    });
+    expect(dailyProfitTargetStatus(820, { dailyProfitTarget: 500, dailyProfitTargetType: "$" }, 50000)).toEqual({
+      target: 500,
+      remaining: 0,
+      pct: 100,
+      reached: true,
+    });
+    expect(dailyProfitTargetStatus(-200, { dailyProfitTarget: 500, dailyProfitTargetType: "$" }, 50000)).toEqual({
+      target: 500,
+      remaining: 700,
+      pct: 0,
+      reached: false,
+    });
+  });
+
+  it("never locks trading or restricts Hard Stop config checks", () => {
+    const withTarget: HardStopAccount = {
+      ...ACC,
+      rules: { ...ACC.rules, dailyProfitTarget: 500, dailyProfitTargetType: "$" },
+    };
+    const bigWin: HardStopTrade = { id: "w1", accountId: "acc-A", pnl: 900, date: "2026-03-10T10:00:00Z" };
+    const ev = evaluateHardStop({ trades: [bigWin], account: withTarget, now: NOW, tz: "UTC" });
+    expect(ev.locked).toBe(false);
+    expect(assertMutationAllowed({ op: "add", accountId: "acc-A", account: withTarget, trades: [bigWin], tz: "UTC", now: NOW }).allowed).toBe(true);
+    expect(assertMutationAllowed({ op: "update", accountId: "acc-A", account: withTarget, trades: [bigWin], before: bigWin, after: { pnl: 950 }, tz: "UTC", now: NOW }).allowed).toBe(true);
+    expect(assertMutationAllowed({ op: "delete", accountId: "acc-A", account: withTarget, trades: [bigWin], before: bigWin, tz: "UTC", now: NOW }).allowed).toBe(true);
+
+    // Changing dailyProfitTarget is ignored by Hard Stop D6 config-lock even on a locked day
+    expect(
+      isAccountConfigChangeRelevant(withTarget, { rules: { ...withTarget.rules, dailyProfitTarget: 1000, dailyProfitTargetType: "$" } }),
+    ).toBe(false);
+    expect(
+      evaluateAccountConfigChange({
+        oldAccount: withTarget,
+        updates: { rules: { ...withTarget.rules, dailyProfitTarget: undefined } },
+        trades: [LOSS],
+        tz: "UTC",
+        now: NOW,
+      }).allowed,
+    ).toBe(true);
   });
 });

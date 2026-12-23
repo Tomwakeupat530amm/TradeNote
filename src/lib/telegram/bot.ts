@@ -1,7 +1,7 @@
 /** Handles one Telegram update. Everything in it is untrusted. */
 import { preMatchDate } from "@/lib/brokerMatch";
 import { formatMoney, formatR } from "@/lib/format";
-import { assertMutationAllowed } from "@/lib/hardStop";
+import { assertMutationAllowed, dailyProfitTargetStatus } from "@/lib/hardStop";
 import { suggestedRiskInput } from "@/lib/risk";
 import { buildNewTrade } from "@/lib/tradeForm";
 import { toTradeInsertRow } from "@/lib/tradeRow";
@@ -101,11 +101,19 @@ async function handleStart(chatId: number, code: string): Promise<void> {
 
 function formatSummaryLines(account: Account, s: Summary, locale: BotLocale): string[] {
   const line = (key: BotKey, values: Record<string, string | number>) => botText(locale, key, values);
+  const targetStatus = dailyProfitTargetStatus(s.todayPnl, account.rules, account.initialBalance);
   const lines = [
     line("account", { account: account.name }),
     line("today", { pnl: formatMoney(s.todayPnl, { sign: "always" }) }),
     ...(s.dailyLeft === null ? [] : [line("daily_left", { left: formatMoney(s.dailyLeft) })]),
     ...(s.drawdownLeft === null ? [] : [line("drawdown_left", { left: formatMoney(s.drawdownLeft) })]),
+    ...(targetStatus === null
+      ? []
+      : [
+          targetStatus.reached
+            ? line("daily_target_hit", { target: formatMoney(targetStatus.target, { sign: "always" }) })
+            : line("daily_target_left", { remaining: formatMoney(targetStatus.remaining, { sign: "always" }) }),
+        ]),
   ];
   if (s.consistency.status === "safe" && s.consistency.safeTodayHeadroom !== null) {
     lines.push(

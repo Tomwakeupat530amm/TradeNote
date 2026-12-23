@@ -14,6 +14,8 @@ const old: Account = {
   rules: {
     trailingMaxDrawdown: 2500,
     defaultRiskValue: 5,
+    dailyProfitTarget: 500,
+    dailyProfitTargetType: "$",
     quickAssets: ["MNQ"],
     brokerMatch: { at: "2026-12-01T00:00:00Z", balance: 48000 },
   },
@@ -35,7 +37,7 @@ describe("buildBulenoxResetAccount", () => {
       type: old.type,
       initialBalance: 50000,
       purchaseCost: 78,
-      rules: { trailingMaxDrawdown: 2500, defaultRiskValue: 5, quickAssets: ["MNQ"] },
+      rules: { trailingMaxDrawdown: 2500, defaultRiskValue: 5, dailyProfitTarget: 500, dailyProfitTargetType: "$", quickAssets: ["MNQ"] },
     });
     expect(next.rules.quickAssets).not.toBe(old.rules.quickAssets);
     expect(old.rules.brokerMatch).toBeDefined();

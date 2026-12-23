@@ -239,4 +239,37 @@ describe("Quick Log with several accounts", () => {
     await settle();
     expect(screen.getByTestId("after-limit-note-b").textContent).toContain("B:");
   });
+
+  it("room line appends daily profit target suffix (below, reached, and Privacy Mode)", async () => {
+    const { useTradeStore } = await import("@/store/useTradeStore");
+    const { usePayoutStore } = await import("@/store/usePayoutStore");
+    const { usePreferenceStore } = await import("@/store/usePreferenceStore");
+    usePreferenceStore.setState({ preferences: { timezone: "UTC", privacyMode: false } as never, prefsLoaded: true });
+    usePayoutStore.setState({ allPayoutsLoaded: true, lastError: null });
+    const loaded = { isLoading: false, loadError: null, isFullyLoaded: true, loadedAccountId: "a" };
+    const nowIso = new Date().toISOString();
+    useTradeStore.setState({ ...loaded, trades: [{ id: "t1", accountId: "a", pnl: 200, date: nowIso }] } as never);
+    const withTarget = acc("a", { maxDailyLoss: 500, maxDailyLossType: "$", dailyProfitTarget: 500, dailyProfitTargetType: "$" });
+
+    await open([withTarget]);
+    expect(screen.getByTestId("quicklog-daily-target").textContent).toBe(
+      'QuickLog.room_daily_target_left {"amount":"+$300"}',
+    );
+
+    // Privacy Mode masks the remaining dollar amount
+    await act(async () =>
+      usePreferenceStore.setState({ preferences: { timezone: "UTC", privacyMode: true } as never, prefsLoaded: true }),
+    );
+    expect(screen.getByTestId("quicklog-daily-target").textContent).toBe(
+      'QuickLog.room_daily_target_left {"amount":"••••"}',
+    );
+
+    // Reached target shows emerald hit badge
+    await act(async () =>
+      useTradeStore.setState({ ...loaded, trades: [{ id: "t1", accountId: "a", pnl: 500, date: nowIso }] } as never),
+    );
+    const hit = screen.getByTestId("quicklog-daily-target");
+    expect(hit.textContent).toBe("QuickLog.room_daily_target_hit");
+    expect(hit.className).toContain("text-emerald-400");
+  });
 });

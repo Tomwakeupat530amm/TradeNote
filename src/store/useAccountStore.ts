@@ -77,6 +77,8 @@ export interface AccountRules {
   profitTarget?: number;
   maxDailyLoss?: number;
   maxDailyLossType?: "%" | "$";
+  dailyProfitTarget?: number;
+  dailyProfitTargetType?: "%" | "$";
   dailyLossBasis?: DailyLossBasis;
   dailyLossAlertThreshold?: number; // e.g. 80 (%)
   drawdownAlertThreshold?: number; // e.g. 80 (%)

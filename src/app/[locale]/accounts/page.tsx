@@ -97,6 +97,8 @@ export default function AccountsPage() {
   const [resetTz, setResetTz] = useState("");
   const [maxDailyLoss, setMaxDailyLoss] = useState("500");
   const [maxDailyLossType, setMaxDailyLossType] = useState<"%" | "$">("$");
+  const [dailyProfitTarget, setDailyProfitTarget] = useState("");
+  const [dailyProfitTargetType, setDailyProfitTargetType] = useState<"%" | "$">("$");
   const [defaultRiskType, setDefaultRiskType] = useState<"%" | "$">("%");
   const [defaultRiskValue, setDefaultRiskValue] = useState("5");
   const [riskBase, setRiskBase] = useState<"drawdown" | "balance">("drawdown");
@@ -153,6 +155,8 @@ export default function AccountsPage() {
     setResetTz(tpl.rules.resetTz ?? "");
     setMaxDailyLoss(tpl.rules.maxDailyLoss !== undefined ? String(tpl.rules.maxDailyLoss) : "");
     setMaxDailyLossType(tpl.rules.maxDailyLossType || "$");
+    setDailyProfitTarget(tpl.rules.dailyProfitTarget !== undefined ? String(tpl.rules.dailyProfitTarget) : "");
+    setDailyProfitTargetType(tpl.rules.dailyProfitTargetType || "$");
     setDefaultRiskType(tpl.rules.defaultRiskType || "%");
     setDefaultRiskValue(String(tpl.rules.defaultRiskValue ?? 5));
     setRiskBase(tpl.rules.riskBase || "drawdown");
@@ -183,6 +187,8 @@ export default function AccountsPage() {
     setResetTz("");
     setMaxDailyLoss("500");
     setMaxDailyLossType("$");
+    setDailyProfitTarget("");
+    setDailyProfitTargetType("$");
     setDefaultRiskType("%");
     setDefaultRiskValue("5");
     setRiskBase("drawdown");
@@ -273,6 +279,8 @@ export default function AccountsPage() {
     setResetTz(rules.resetTz ?? "");
     setMaxDailyLoss(rules.maxDailyLoss?.toString() || "");
     setMaxDailyLossType(rules.maxDailyLossType || "$");
+    setDailyProfitTarget(rules.dailyProfitTarget ? String(rules.dailyProfitTarget) : "");
+    setDailyProfitTargetType(rules.dailyProfitTargetType || "$");
     setDefaultRiskType(rules.defaultRiskType || "%");
     setDefaultRiskValue((rules.defaultRiskValue ?? 5).toString());
     setRiskBase(rules.riskBase || "drawdown");
@@ -356,6 +364,13 @@ export default function AccountsPage() {
       }
       brokerMatch = built.match;
     }
+    const trimmedDailyProfitTarget = dailyProfitTarget.trim();
+    const parsedDailyProfitTarget =
+      trimmedDailyProfitTarget !== "" &&
+      Number.isFinite(Number(trimmedDailyProfitTarget)) &&
+      Number(trimmedDailyProfitTarget) > 0
+        ? Number(trimmedDailyProfitTarget)
+        : undefined;
     const accountData = {
       name,
       type: `${platform} - ${status}`,
@@ -379,6 +394,8 @@ export default function AccountsPage() {
         resetTz: trimmedResetTz !== "" ? trimmedResetTz : undefined,
         maxDailyLoss: maxDailyLoss.trim() !== "" ? Number(maxDailyLoss) : undefined,
         maxDailyLossType,
+        dailyProfitTarget: parsedDailyProfitTarget,
+        dailyProfitTargetType: parsedDailyProfitTarget !== undefined ? dailyProfitTargetType : undefined,
         defaultRiskType,
         defaultRiskValue: defaultRiskValue ? Number(defaultRiskValue) : 5,
         riskBase,
@@ -1027,6 +1044,33 @@ export default function AccountsPage() {
                     placeholder="e.g. 500"
                   />
                 </div>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label htmlFor="dailyProfitTarget" className="block text-sm font-medium leading-6 text-white">{t('daily_profit_target_label')}</label>
+                <div className="mt-2 flex rounded-md shadow-sm">
+                  <select
+                    aria-label={t('daily_profit_target_label')}
+                    value={dailyProfitTargetType}
+                    onChange={(e) => setDailyProfitTargetType(e.target.value as "%" | "$")}
+                    className="inline-flex items-center rounded-l-md border-0 bg-white/5 py-1.5 pl-3 pr-8 text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6"
+                  >
+                    <option className="bg-gray-800" value="$">{t('amount_usd')}</option>
+                    <option className="bg-gray-800" value="%">{t('percent')}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    name="dailyProfitTarget"
+                    id="dailyProfitTarget"
+                    value={dailyProfitTarget}
+                    onChange={(e) => setDailyProfitTarget(e.target.value)}
+                    className="block w-full min-w-0 flex-1 rounded-none rounded-r-md border-0 bg-white/5 py-1.5 px-3 text-white ring-1 ring-inset ring-white/10 focus:ring-2 focus:ring-inset focus:ring-green-500 sm:text-sm sm:leading-6"
+                    placeholder={t('daily_profit_target_placeholder')}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">{t('daily_profit_target_hint')}</p>
               </div>
 
               {/* Enhanced 1R Risk Base & Bullets Engine */}

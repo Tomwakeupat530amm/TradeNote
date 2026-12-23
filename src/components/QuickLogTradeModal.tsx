@@ -10,7 +10,9 @@ import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRi
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { preMatchDate } from "@/lib/brokerMatch";
 import { buildAccountsRisk, dailyLimitReached, eligibleRiskAccounts } from "@/lib/accountsRisk";
+import { dailyProfitTargetAmount, dailyProfitTargetStatus, netPnlOfTradingDay } from "@/lib/hardStop";
 import { accountResetOverride, computeConsistency } from "@/lib/propRisk";
+import { tradingDayKey } from "@/lib/tradingDay";
 import { computeConsistencyGuidance } from "@/lib/dashboardMath";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
@@ -73,13 +75,19 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const payouts = usePayoutStore((s) => s.payouts);
   const payoutsReady = usePayoutStore((s) => s.schemaUnavailable || (s.allPayoutsLoaded && !s.lastError));
   const hasLimits = activeAccount
-    ? eligibleRiskAccounts([activeAccount]).length > 0 || (activeAccount.rules?.consistencyPercent ?? 0) > 0
+    ? eligibleRiskAccounts([activeAccount]).length > 0 ||
+      (activeAccount.rules?.consistencyPercent ?? 0) > 0 ||
+      dailyProfitTargetAmount(activeAccount.rules, activeAccount.initialBalance) !== null
     : false;
   const limitReached = dailyLimitReached(hardStop);
   const roomInfo = useMemo(() => {
     // `hardStop` is a dependency so the 30 s tick also rolls the day over here.
     if (!activeAccount || !historyReady || !payoutsReady || !tz || dailyLimitReached(hardStop)) {
-      return { base: "", consistency: null as { text: string; warn: boolean } | null };
+      return {
+        base: "",
+        consistency: null as { text: string; warn: boolean } | null,
+        profitTarget: null as { text: string; reached: boolean } | null,
+      };
     }
     const row = buildAccountsRisk({ accounts: [activeAccount], trades: accountTrades, payouts, tz })[0];
     const money = (n: number) => fmt.money(Math.round(n), { decimals: 0 });
@@ -88,9 +96,9 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       row?.drawdown && t("room_drawdown", { amount: money(row.drawdown.left) }),
     ].filter(Boolean).join(" · ");
 
+    const override = accountResetOverride(activeAccount);
     let consistencyNote: { text: string; warn: boolean } | null = null;
     if ((activeAccount.rules?.consistencyPercent ?? 0) > 0) {
-      const override = accountResetOverride(activeAccount);
       const consistency = computeConsistency(accountTrades, activeAccount, tz, override, payouts);
       const guidance = computeConsistencyGuidance(consistency, accountTrades, tz, override);
       if (guidance.status === "safe" && guidance.safeTodayHeadroom !== null && Number.isFinite(guidance.safeTodayHeadroom)) {
@@ -109,7 +117,22 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
       }
     }
 
-    return { base, consistency: consistencyNote };
+    let profitTargetNote: { text: string; reached: boolean } | null = null;
+    const todayKey = tradingDayKey(new Date(), tz, override);
+    const todayPnl = netPnlOfTradingDay(accountTrades, todayKey, tz, override);
+    const targetStatus = dailyProfitTargetStatus(todayPnl, activeAccount.rules, activeAccount.initialBalance);
+    if (targetStatus) {
+      profitTargetNote = targetStatus.reached
+        ? { text: t("room_daily_target_hit"), reached: true }
+        : {
+            text: t("room_daily_target_left", {
+              amount: fmt.money(Math.round(targetStatus.remaining), { decimals: 0, sign: "always" }),
+            }),
+            reached: false,
+          };
+    }
+
+    return { base, consistency: consistencyNote, profitTarget: profitTargetNote };
   }, [activeAccount, accountTrades, historyReady, payouts, payoutsReady, tz, hardStop, fmt, t]);
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("quick-log", isOpen);
@@ -539,6 +562,17 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                             className={roomInfo.consistency.warn ? "text-amber-400 font-medium" : undefined}
                           >
                             {roomInfo.consistency.text}
+                          </span>
+                        </>
+                      )}
+                      {roomInfo.profitTarget && (
+                        <>
+                          {roomInfo.base || roomInfo.consistency ? " · " : ""}
+                          <span
+                            data-testid="quicklog-daily-target"
+                            className={roomInfo.profitTarget.reached ? "text-emerald-400 font-medium" : undefined}
+                          >
+                            {roomInfo.profitTarget.text}
                           </span>
                         </>
                       )}
