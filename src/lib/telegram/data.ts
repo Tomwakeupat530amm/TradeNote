@@ -1,7 +1,8 @@
 /** Service-role reads. EVERY query filters by the verified user_id. */
 import { buildAccountsRisk } from "@/lib/accountsRisk";
+import { computeConsistencyGuidance, type ConsistencyGuidance } from "@/lib/dashboardMath";
 import { netPnlOfTradingDay, tradingDayOf } from "@/lib/telegram/day";
-import type { PropRiskPayout } from "@/lib/propRisk";
+import { computeConsistency, computePropRiskSnapshot, type PropRiskPayout } from "@/lib/propRisk";
 import { adminDb } from "@/lib/telegram/server";
 import type { Account, AccountRules } from "@/store/useAccountStore";
 
@@ -98,6 +99,8 @@ export interface Summary {
   todayPnl: number;
   dailyLeft: number | null;
   drawdownLeft: number | null;
+  currentBalance: number;
+  consistency: ConsistencyGuidance;
 }
 
 export async function accountSummary(userId: string, account: Account, now: Date = new Date()): Promise<Summary> {
@@ -108,9 +111,13 @@ export async function accountSummary(userId: string, account: Account, now: Date
   ]);
   const { dayKey, zone, override } = tradingDayOf(account, tz, now);
   const [row] = buildAccountsRisk({ accounts: [account], trades, payouts, tz: zone, now });
+  const snapshot = computePropRiskSnapshot(trades, account, { tz: zone, override, payouts, now });
+  const consistency = computeConsistency(trades, account, zone, override, payouts);
   return {
     todayPnl: netPnlOfTradingDay(trades, dayKey, zone, override),
     dailyLeft: row?.daily?.left ?? null,
     drawdownLeft: row?.drawdown?.left ?? null,
+    currentBalance: snapshot.currentBalance,
+    consistency: computeConsistencyGuidance(consistency, trades, zone, override, now),
   };
 }

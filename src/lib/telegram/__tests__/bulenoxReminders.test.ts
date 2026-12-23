@@ -62,4 +62,10 @@ describe("Friday payout cutoff", () => {
     expect(run("2026-12-23T14:00:00Z", account(), trades, { bulenox_inactive: "2026-12-23" })).toEqual([]);
     expect(keys(run("2026-12-24T14:00:00Z", account(), trades, { bulenox_inactive: "2026-12-23" }))).toEqual(["bulenox_inactive"]);
   });
+
+  it("excludes Fast Track from Friday cutoff but keeps it in inactivity warnings", () => {
+    const fastTrack = account({ name: "Fast Track 50K" }, "bulenox_fast_track");
+    expect(run("2026-12-18T14:00:00Z", fastTrack, trades)).toEqual([]);
+    expect(keys(run("2026-12-23T14:00:00Z", fastTrack, trades))).toEqual(["bulenox_inactive"]);
+  });
 });

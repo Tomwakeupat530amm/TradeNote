@@ -24,6 +24,11 @@ export function isBulenoxMaster(account: Account): boolean {
   );
 }
 
+/** Fast Track pays Mon-Fri same day before 12:01 PM CT, not on the Friday 23:59 CT -> Wednesday cycle. */
+export function hasFridayPayoutCutoff(account: Account): boolean {
+  return isBulenoxMaster(account) && account.rules?.payoutProgram !== "bulenox_fast_track";
+}
+
 export function isFridayInChicago(now: Date): boolean {
   return new Date(tradingDayKey(now, "America/Chicago")).getUTCDay() === 5;
 }
@@ -51,7 +56,7 @@ export function bulenoxReminders(input: {
       const days = tradingDaysSince(new Date(last), zone, override, now);
       if (days >= INACTIVITY_WARN_DAYS) idle.push(botText(locale, "bulenox_inactive_line", { account: account.name, days }));
     }
-    if (!friday) continue;
+    if (!friday || !hasFridayPayoutCutoff(account)) continue;
     const status = computePayoutStatus(account, own, payouts, { tz: zone, now });
     if (!status?.eligible || status.available <= 0) continue;
     ready.push(

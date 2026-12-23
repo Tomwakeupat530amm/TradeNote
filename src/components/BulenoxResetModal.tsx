@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button, Modal } from "@/components/ui";
 import { BULENOX_RESET_FEE, buildBulenoxResetAccount } from "@/lib/bulenoxReset";
 import { evaluateHardStop } from "@/lib/hardStop";
+import { moveTelegramAccount } from "@/lib/telegram/notify";
 import { useAccountStore, type Account } from "@/store/useAccountStore";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { loadHardStopTrades } from "@/store/useTradeStore";
@@ -40,9 +41,11 @@ export default function BulenoxResetModal({ account, onClose }: { account: Accou
       } else {
         const next = buildBulenoxResetAccount(account, accounts.map((a) => a.name), feeValue);
         // Create first (it also becomes the active account): a failure leaves the old one untouched.
-        await addAccount(next);
+        const added = await addAccount(next);
         created = true;
+        const moveTelegram = added ? moveTelegramAccount(account.id, added.id) : Promise.resolve();
         await updateAccount(account.id, { rules: { ...account.rules, archived: true } });
+        await moveTelegram;
         toast.success(t("reset.done_toast", { name: next.name }));
       }
     } catch (err) {

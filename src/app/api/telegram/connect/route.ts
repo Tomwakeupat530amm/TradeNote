@@ -93,3 +93,43 @@ export async function POST(req: NextRequest) {
     return errorResponse("UNAVAILABLE", 502);
   }
 }
+
+/** Moves the linked account from `fromAccountId` to `toAccountId` (e.g. after a reset) if still pointing to it. */
+export async function PATCH(req: NextRequest) {
+  if (!telegramEnv()) return errorResponse("NOT_CONFIGURED", 503);
+  try {
+    const userId = await userIdFromRequest(req);
+    if (!userId) return errorResponse("UNAUTHORIZED", 401);
+    const body = await readJsonBody(req, 1024);
+    if (!body) return errorResponse("BAD_REQUEST", 400);
+    const fromAccountId = typeof body.fromAccountId === "string" ? body.fromAccountId.trim() : "";
+    const toAccountId = typeof body.toAccountId === "string" ? body.toAccountId.trim() : "";
+    if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) {
+      return errorResponse("BAD_REQUEST", 400);
+    }
+
+    const db = adminDb();
+    const [fromRes, toRes] = await Promise.all([
+      db.from("accounts").select("id").eq("user_id", userId).eq("id", fromAccountId).maybeSingle(),
+      db.from("accounts").select("id, rules").eq("user_id", userId).eq("id", toAccountId).maybeSingle(),
+    ]);
+    const fromRow = check(fromRes) as { id: string } | null;
+    const toRow = check(toRes) as { id: string; rules: { archived?: boolean } | null } | null;
+    if (!fromRow || !toRow || toRow.rules?.archived === true) {
+      return errorResponse("BAD_REQUEST", 400);
+    }
+
+    const updated = check(
+      await db
+        .from("telegram_links")
+        .update({ account_id: toAccountId })
+        .eq("user_id", userId)
+        .eq("account_id", fromAccountId)
+        .select("account_id"),
+    ) as { account_id: string }[] | null;
+    return NextResponse.json({ moved: (updated?.length ?? 0) > 0 });
+  } catch (err) {
+    console.error("[telegram] move failed:", err instanceof Error ? err.name : typeof err);
+    return errorResponse("UNAVAILABLE", 502);
+  }
+}

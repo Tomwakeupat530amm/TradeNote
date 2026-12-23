@@ -150,7 +150,7 @@ interface AccountState {
   isLoading: boolean;
   setActiveAccount: (id: string) => void;
   fetchAccounts: () => Promise<void>;
-  addAccount: (account: Omit<Account, 'id'>) => Promise<void>;
+  addAccount: (account: Omit<Account, 'id'>) => Promise<Account | null>;
   updateAccount: (id: string, updates: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
 }
@@ -211,7 +211,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
 
   addAccount: async (account) => {
     const user = useAuthStore.getState().user;
-    if (!user) return;
+    if (!user) return null;
 
     const baseRow = {
       user_id: user.id,
@@ -257,7 +257,9 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       const currentAccounts = get().accounts;
       set({ accounts: [...currentAccounts, newAccount] });
       get().setActiveAccount(newAccount.id);
+      return newAccount;
     }
+    return null;
   },
 
   updateAccount: async (id, updates) => {

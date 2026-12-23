@@ -1,4 +1,5 @@
 /** Handles one Telegram update. Everything in it is untrusted. */
+import { preMatchDate } from "@/lib/brokerMatch";
 import { formatMoney, formatR } from "@/lib/format";
 import { assertMutationAllowed } from "@/lib/hardStop";
 import { suggestedRiskInput } from "@/lib/risk";
@@ -6,7 +7,8 @@ import { buildNewTrade } from "@/lib/tradeForm";
 import { toTradeInsertRow } from "@/lib/tradeRow";
 import { sendAlerts } from "@/lib/telegram/alerts";
 import {
-  accountSummary, accountTrades, check, DbError, LINK_COLUMNS, listAccounts, targetAccount, userTimeZone, type Link,
+  accountSummary, accountTrades, check, DbError, LINK_COLUMNS, listAccounts, targetAccount, userTimeZone,
+  type Link, type Summary,
 } from "@/lib/telegram/data";
 import { parseTradeMessage, type ParsedTrade } from "@/lib/telegram/parse";
 import { adminDb, sendMessage, sha256Hex, telegramApi, type Buttons } from "@/lib/telegram/server";
@@ -97,15 +99,34 @@ async function handleStart(chatId: number, code: string): Promise<void> {
   await sendMessage(chatId, account ? botText(locale, "linked", { account: account.name }) : botText(locale, "no_account"));
 }
 
-async function summaryLines(userId: string, account: Account, locale: BotLocale): Promise<string[]> {
-  const s = await accountSummary(userId, account);
-  const line = (key: BotKey, values: Record<string, string>) => botText(locale, key, values);
-  return [
+function formatSummaryLines(account: Account, s: Summary, locale: BotLocale): string[] {
+  const line = (key: BotKey, values: Record<string, string | number>) => botText(locale, key, values);
+  const lines = [
     line("account", { account: account.name }),
     line("today", { pnl: formatMoney(s.todayPnl, { sign: "always" }) }),
     ...(s.dailyLeft === null ? [] : [line("daily_left", { left: formatMoney(s.dailyLeft) })]),
     ...(s.drawdownLeft === null ? [] : [line("drawdown_left", { left: formatMoney(s.drawdownLeft) })]),
   ];
+  if (s.consistency.status === "safe" && s.consistency.safeTodayHeadroom !== null) {
+    lines.push(
+      line("consistency_headroom", {
+        headroom: formatMoney(Math.floor(s.consistency.safeTodayHeadroom), { decimals: 0 }),
+        limit: s.consistency.limit,
+      }),
+    );
+  } else if (s.consistency.status === "violated" && s.consistency.profitNeededToClear !== null) {
+    lines.push(
+      line("consistency_violated", {
+        need: formatMoney(Math.ceil(s.consistency.profitNeededToClear), { decimals: 0 }),
+        limit: s.consistency.limit,
+      }),
+    );
+  }
+  return lines;
+}
+
+async function summaryLines(userId: string, account: Account, locale: BotLocale): Promise<string[]> {
+  return formatSummaryLines(account, await accountSummary(userId, account), locale);
 }
 
 async function sendToday(link: Link, locale: BotLocale): Promise<void> {
@@ -173,12 +194,15 @@ async function logTrade(link: Link, locale: BotLocale, parsed: ParsedTrade, mess
   const r = saved.r_multiple === null ? "" : ` · ${formatR(Number(saved.r_multiple), { sign: "always" })}`;
   const head = botText(locale, "saved", { asset: saved.asset, pnl: formatMoney(Number(saved.pnl), { sign: "always" }), r });
   const buttons: Buttons = [[{ text: botText(locale, "btn_delete"), callback_data: `d:${saved.id}` }]];
+  const recentMatch = preMatchDate(account, at) !== null;
+  if (recentMatch) buttons.push([{ text: botText(locale, "btn_pre_match"), callback_data: `b:${saved.id}` }]);
   const others = copyTargets(accounts, saved.account_id);
   if (others.length > 0) buttons.push([{ text: botText(locale, "btn_copy", { n: others.length }), callback_data: `c:${saved.id}` }]);
   if (accounts.length > 1) {
     buttons.push([{ text: botText(locale, "btn_account"), callback_data: "m" }]);
   }
   const lines = [head, ...(await summaryLines(link.user_id, account, locale))];
+  if (recentMatch) lines.push(botText(locale, "pre_match_warn"));
   if (others.length > 0) {
     const names = others.slice(0, 3).map((a) => a.name).join(", ") + (others.length > 3 ? "…" : "");
     lines.push(botText(locale, "other_accounts", { names }));
@@ -245,6 +269,71 @@ async function handleCallback(query: NonNullable<TelegramUpdate["callback_query"
   if (UUID.test(id) && data.startsWith("c:")) {
     return copyTrade(link, locale, id, query.message?.message_id, query.message?.reply_markup?.inline_keyboard ?? []);
   }
+  if (UUID.test(id) && data.startsWith("b:")) {
+    return markPreMatch(link, locale, id, query.message?.message_id, query.message?.reply_markup?.inline_keyboard ?? []);
+  }
+}
+
+async function markPreMatch(
+  link: Link,
+  locale: BotLocale,
+  tradeId: string,
+  messageId: number | undefined,
+  keyboard: Buttons,
+): Promise<void> {
+  const db = adminDb();
+  const trade = check(
+    await db.from("trades").select("id, account_id, date, external_id").eq("user_id", link.user_id).eq("id", tradeId).maybeSingle(),
+  ) as { id: string; account_id: string; date: string; external_id: string | null } | null;
+  const accounts = trade ? await listAccounts(link.user_id) : [];
+  const account = trade && accounts.find((a) => a.id === trade.account_id);
+  if (!trade || !account || !trade.external_id?.startsWith("tg:")) {
+    return sendMessage(link.chat_id, botText(locale, "not_found"));
+  }
+
+  const now = new Date();
+  const targetDate = preMatchDate(account, now);
+  if (!targetDate) {
+    if (messageId !== undefined) {
+      const inline_keyboard = keyboard.filter((row) => !row.some((b) => b.callback_data === `b:${tradeId}`));
+      await telegramApi("editMessageReplyMarkup", {
+        chat_id: link.chat_id,
+        message_id: messageId,
+        reply_markup: { inline_keyboard },
+      }).catch(() => {});
+    }
+    return sendMessage(link.chat_id, botText(locale, "not_found"));
+  }
+
+  // The DB trigger lets service_role through, so THIS check is what enforces Hard Stop.
+  const [trades, tz] = await Promise.all([accountTrades(link.user_id, account.id), userTimeZone(link.user_id)]);
+  const decision = assertMutationAllowed({
+    op: "update",
+    accountId: account.id,
+    account,
+    before: { date: trade.date },
+    after: { date: targetDate.toISOString() },
+    trades,
+    tz,
+    now,
+  });
+  if (!decision.allowed) return sendMessage(link.chat_id, botText(locale, "pre_match_locked"));
+
+  check(await db.from("trades").update({ date: targetDate.toISOString() }).eq("user_id", link.user_id).eq("id", trade.id));
+  if (messageId !== undefined) {
+    const inline_keyboard = keyboard.filter((row) => !row.some((b) => b.callback_data === `b:${tradeId}`));
+    await telegramApi("editMessageReplyMarkup", {
+      chat_id: link.chat_id,
+      message_id: messageId,
+      reply_markup: { inline_keyboard },
+    }).catch(() => {});
+  }
+  const summary = await accountSummary(link.user_id, account, now);
+  const lines = [
+    botText(locale, "pre_match_done", { balance: formatMoney(summary.currentBalance) }),
+    ...formatSummaryLines(account, summary, locale),
+  ];
+  await sendMessage(link.chat_id, lines.join("\n"));
 }
 
 async function chooseAccount(link: Link, locale: BotLocale, accountId: string): Promise<void> {

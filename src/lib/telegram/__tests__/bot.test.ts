@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as webhook } from "@/app/api/telegram/webhook/route";
-import { GET as status, POST as connect } from "@/app/api/telegram/connect/route";
+import { GET as status, PATCH as moveLink, POST as connect } from "@/app/api/telegram/connect/route";
 import { POST as alert } from "@/app/api/telegram/alert/route";
 import { POST as disconnect } from "@/app/api/telegram/disconnect/route";
 import { pickAlerts } from "@/lib/telegram/alerts";
@@ -27,6 +27,8 @@ const rules = { trailingMaxDrawdown: 2000, maxDailyLoss: 500, maxDailyLossType: 
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost/api/telegram/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+const patch = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  new NextRequest(`http://localhost/api/telegram/${path}`, { method: "PATCH", headers, body: JSON.stringify(body) });
 const deliver = (update: unknown, secret: string = webhookSecret("tok")) =>
   webhook(post("webhook", update, { "x-telegram-bot-api-secret-token": secret }));
 let messageId = 0;
@@ -79,6 +81,7 @@ describe("webhook guard", () => {
       await deliver(message("MNQ -1")),
       await status(new NextRequest("http://localhost/api/telegram/connect")),
       await connect(post("connect", {})),
+      await moveLink(patch("connect", {})),
       await disconnect(post("disconnect", {})),
       await alert(post("alert", {})),
     ]) {
@@ -332,5 +335,137 @@ describe("alerts", () => {
     await call(ACCOUNT_A);
     await call(ACCOUNT_A);
     expect(replies()).toEqual([expect.stringContaining("90% of daily loss used")]);
+  });
+
+  it("alerts once per day when maxTradesPerDay is reached", async () => {
+    expect(pickAlerts([trade("1", 10)], "ok", { day: "d" }, true)).toMatchObject({
+      kinds: ["max_trades"],
+      next: { day: "d", maxTrades: true },
+    });
+    expect(pickAlerts([trade("1", 10)], "ok", { day: "d", maxTrades: true }, true).kinds).toEqual([]);
+
+    db.tables.accounts[0] = { ...db.tables.accounts[0], rules: { ...rules, maxTradesPerDay: 2 } };
+    await deliver(message("MNQ +50"));
+    expect(replies().join("\n")).not.toContain("daily trade limit reached");
+    await deliver(message("MNQ +50"));
+    expect(replies().join("\n")).toContain("Apex: daily trade limit reached (2/2)");
+    sent.length = 0;
+    await deliver(message("MNQ +50"));
+    expect(replies().join("\n")).not.toContain("daily trade limit reached");
+  });
+});
+
+describe("broker-match double-count guard", () => {
+  type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
+  const lastKeyboard = () =>
+    (sent.filter((s) => s.method === "sendMessage" && s.body.reply_markup).at(-1)!.body.reply_markup as Keyboard).inline_keyboard;
+  const matchButton = () => lastKeyboard().flat().find((b) => b.callback_data.startsWith("b:"));
+  const matchAt = new Date(NOW.getTime() - 15 * 60 * 1000).toISOString();
+
+  it("adds no warning or button without a recent balance match", async () => {
+    db.tables.accounts[0] = { ...db.tables.accounts[0], rules: { ...rules, brokerMatch: { at: matchAt, threshold: 48500 } } };
+    await deliver(message("MNQ +400"));
+    expect(matchButton()).toBeUndefined();
+    expect(replies()[0]).not.toContain("recently matched");
+  });
+
+  it("warns and shifts trade date before match.at when tapped, refreshing balance and room", async () => {
+    db.tables.accounts[0] = {
+      ...db.tables.accounts[0],
+      rules: { ...rules, drawdownMode: "Static", brokerMatch: { at: matchAt, balance: 50400 } },
+    };
+    await deliver(message("MNQ +400", 100, 11));
+    expect(replies()[0]).toContain("recently matched");
+    expect(replies()[0]).toContain("Drawdown left: $2,800.00");
+    const btn = matchButton()!;
+    expect(btn.text).toBe("Already in matched balance");
+    expect(Buffer.byteLength(btn.callback_data)).toBeLessThanOrEqual(64);
+
+    const kb = lastKeyboard();
+    sent.length = 0;
+    await deliver({
+      callback_query: {
+        id: "q", from: {}, data: btn.callback_data,
+        message: { chat: { id: 100, type: "private" }, message_id: 77, reply_markup: { inline_keyboard: kb } },
+      },
+    });
+    expect(trades()[0].date).toBe(new Date(new Date(matchAt).getTime() - 1000).toISOString());
+    const edited = sent.find((s) => s.method === "editMessageReplyMarkup")!.body;
+    expect(edited.message_id).toBe(77);
+    expect(JSON.stringify(edited.reply_markup)).not.toContain('"b:');
+    expect(replies()[0]).toContain("Balance: $50,400.00");
+    expect(replies()[0]).toContain("Drawdown left: $2,400.00");
+  });
+
+  it("refuses another user's trade and blocks when Hard Stop locked", async () => {
+    db.tables.accounts[0] = { ...db.tables.accounts[0], rules: { ...rules, brokerMatch: { at: matchAt, balance: 49400 } } };
+    db.tables.trades = [{ id: ACCOUNT_B, user_id: "user-b", account_id: ACCOUNT_B, date: NOW.toISOString(), external_id: "tg:5:5" }];
+    await deliver(press(`b:${ACCOUNT_B}`));
+    expect(replies()).toEqual(["Not found."]);
+
+    await deliver(message("MNQ -600", 100, 12));
+    const lockedId = trades()[1].id;
+    const origDate = trades()[1].date;
+    sent.length = 0;
+    await deliver(press(`b:${lockedId}`));
+    expect(trades()[1].date).toBe(origDate);
+    expect(replies()).toEqual([expect.stringContaining("Locked")]);
+  });
+});
+
+describe("consistency headroom in summaryLines", () => {
+  it("shows safeTodayHeadroom when in profit and violation guidance when over limit", async () => {
+    db.tables.accounts[0] = { ...db.tables.accounts[0], rules: { ...rules, consistencyPercent: 20 } };
+    await deliver(message("MNQ -200"));
+    expect(replies()[0]).not.toContain("Safe profit headroom");
+    expect(replies()[0]).not.toContain("Consistency over");
+
+    db.tables.trades = [];
+    sent.length = 0;
+    await deliver(message("MNQ +400"));
+    expect(replies()[0]).toContain("Consistency over 20%: earn $1,600 more on other days");
+
+    db.tables.trades = [
+      { id: "d1", user_id: "user-a", account_id: ACCOUNT_A, pnl: 400, date: "2026-03-04T15:00:00Z" },
+      { id: "d2", user_id: "user-a", account_id: ACCOUNT_A, pnl: 400, date: "2026-03-05T15:00:00Z" },
+      { id: "d3", user_id: "user-a", account_id: ACCOUNT_A, pnl: 400, date: "2026-03-06T15:00:00Z" },
+      { id: "d4", user_id: "user-a", account_id: ACCOUNT_A, pnl: 400, date: "2026-03-08T15:00:00Z" },
+      { id: "d5", user_id: "user-a", account_id: ACCOUNT_A, pnl: 400, date: "2026-03-09T15:00:00Z" },
+    ];
+    sent.length = 0;
+    await deliver(message("MNQ +400"));
+    expect(replies()[0]).toContain("Safe profit headroom today: +$100 (≤ 20%)");
+  });
+});
+
+describe("PATCH /api/telegram/connect", () => {
+  it("moves link atomically only when user owns both accounts and link points to fromAccountId", async () => {
+    db.tables.accounts.push({ id: ACCOUNT_A2, user_id: "user-a", name: "Apex #2", type: "Funded", initial_balance: 50000, rules });
+    const call = (body: unknown, auth = "Bearer jwt-a") =>
+      moveLink(patch("connect", body, auth ? { authorization: auth } : {}));
+
+    expect((await call({ fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_A2 }, "")).status).toBe(401);
+    expect((await call({ fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_B })).status).toBe(400);
+    expect((await call({ fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_A })).status).toBe(400);
+
+    const moved = await call({ fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_A2 });
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toEqual({ moved: true });
+    expect(db.tables.telegram_links[0].account_id).toBe(ACCOUNT_A2);
+
+    // Link now points to ACCOUNT_A2: repeating from ACCOUNT_A is a safe no-op.
+    const noop = await call({ fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_A2 });
+    expect(noop.status).toBe(200);
+    expect(await noop.json()).toEqual({ moved: false });
+    expect(db.tables.telegram_links[0].account_id).toBe(ACCOUNT_A2);
+  });
+
+  it("rejects moving to an archived account", async () => {
+    db.tables.accounts.push({
+      id: ACCOUNT_A2, user_id: "user-a", name: "Old", type: "Funded", initial_balance: 50000, rules: { ...rules, archived: true },
+    });
+    const res = await moveLink(patch("connect", { fromAccountId: ACCOUNT_A, toAccountId: ACCOUNT_A2 }, { authorization: "Bearer jwt-a" }));
+    expect(res.status).toBe(400);
+    expect(db.tables.telegram_links[0].account_id).toBe(ACCOUNT_A);
   });
 });
