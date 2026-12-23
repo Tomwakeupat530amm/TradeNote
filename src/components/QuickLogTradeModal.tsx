@@ -10,6 +10,8 @@ import { formRMultiple, suggestedRiskInput, finiteOrZero, hasConfiguredAccountRi
 import { buildNewTrade, signedPnl, type TradeFormError } from "@/lib/tradeForm";
 import { preMatchDate } from "@/lib/brokerMatch";
 import { buildAccountsRisk, dailyLimitReached, eligibleRiskAccounts } from "@/lib/accountsRisk";
+import { accountResetOverride, computeConsistency } from "@/lib/propRisk";
+import { computeConsistencyGuidance } from "@/lib/dashboardMath";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useFormat } from "@/lib/useFormat";
@@ -70,17 +72,44 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
   const historyReady = useTradeStore((s) => isHistoryReady(s, activeAccount?.id));
   const payouts = usePayoutStore((s) => s.payouts);
   const payoutsReady = usePayoutStore((s) => s.schemaUnavailable || (s.allPayoutsLoaded && !s.lastError));
-  const hasLimits = activeAccount ? eligibleRiskAccounts([activeAccount]).length > 0 : false;
+  const hasLimits = activeAccount
+    ? eligibleRiskAccounts([activeAccount]).length > 0 || (activeAccount.rules?.consistencyPercent ?? 0) > 0
+    : false;
   const limitReached = dailyLimitReached(hardStop);
-  const roomText = useMemo(() => {
+  const roomInfo = useMemo(() => {
     // `hardStop` is a dependency so the 30 s tick also rolls the day over here.
-    if (!activeAccount || !historyReady || !payoutsReady || !tz || dailyLimitReached(hardStop)) return "";
+    if (!activeAccount || !historyReady || !payoutsReady || !tz || dailyLimitReached(hardStop)) {
+      return { base: "", consistency: null as { text: string; warn: boolean } | null };
+    }
     const row = buildAccountsRisk({ accounts: [activeAccount], trades: accountTrades, payouts, tz })[0];
     const money = (n: number) => fmt.money(Math.round(n), { decimals: 0 });
-    return [
+    const base = [
       row?.daily && t("room_today", { amount: money(row.daily.left) }),
       row?.drawdown && t("room_drawdown", { amount: money(row.drawdown.left) }),
     ].filter(Boolean).join(" · ");
+
+    let consistencyNote: { text: string; warn: boolean } | null = null;
+    if ((activeAccount.rules?.consistencyPercent ?? 0) > 0) {
+      const override = accountResetOverride(activeAccount);
+      const consistency = computeConsistency(accountTrades, activeAccount, tz, override, payouts);
+      const guidance = computeConsistencyGuidance(consistency, accountTrades, tz, override);
+      if (guidance.status === "safe" && guidance.safeTodayHeadroom !== null && Number.isFinite(guidance.safeTodayHeadroom)) {
+        const headroom = Math.floor(guidance.safeTodayHeadroom);
+        consistencyNote =
+          headroom > 0
+            ? { text: t("room_consistency_safe", { amount: fmt.money(headroom, { decimals: 0, sign: "always" }) }), warn: false }
+            : { text: t("room_consistency_cap", { limit: guidance.limit }), warn: true };
+      } else if (
+        guidance.status === "violated" &&
+        guidance.todayProfit > 0 &&
+        guidance.totalProfit > 0 &&
+        (guidance.todayProfit / guidance.totalProfit) * 100 >= guidance.limit
+      ) {
+        consistencyNote = { text: t("room_consistency_cap", { limit: guidance.limit }), warn: true };
+      }
+    }
+
+    return { base, consistency: consistencyNote };
   }, [activeAccount, accountTrades, historyReady, payouts, payoutsReady, tz, hardStop, fmt, t]);
   // Register as an open form so the global N hotkey stays a no-op while open.
   useFormOverlayRegistration("quick-log", isOpen);
@@ -167,11 +196,18 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     setInBalance(null);
   }
 
-  // Esc key to close
+  const saveAndContinueRef = useRef<() => void>(() => {});
+
+  // Esc key to close; Ctrl/Cmd + Enter to Save & continue
   useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !isCalculatorOpen) {
+      if (isCalculatorOpen) return;
+      if (e.key === "Escape") {
         onClose();
+      } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.repeat) {
+        e.preventDefault();
+        saveAndContinueRef.current();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -382,6 +418,14 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
     await submitTrade(true);
   };
 
+  useEffect(() => {
+    saveAndContinueRef.current = () => {
+      if (!isSubmitting && !isProcessingImage) {
+        void submitTrade(true);
+      }
+    };
+  });
+
   const handleSwitchToDetailed = () => {
     if (activeAccount) {
       const numericPnl = finiteOrZero(parseFloat(pnl));
@@ -486,7 +530,18 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   {/* Height is kept while empty so the amount field does not move when data arrives. */}
                   {hasLimits && (
                     <p className="min-h-4 text-[11px] text-gray-400" data-testid="quicklog-room-left">
-                      {roomText}
+                      {roomInfo.base}
+                      {roomInfo.consistency && (
+                        <>
+                          {roomInfo.base ? " · " : ""}
+                          <span
+                            data-testid="quicklog-consistency-room"
+                            className={roomInfo.consistency.warn ? "text-amber-400 font-medium" : undefined}
+                          >
+                            {roomInfo.consistency.text}
+                          </span>
+                        </>
+                      )}
                     </p>
                   )}
                 </div>
@@ -884,6 +939,8 @@ export function QuickLogTradeModal({ isOpen, onClose, onOpenDetailedDrawer }: Qu
                   <button
                     type="button"
                     data-testid="quicklog-save-and-continue"
+                    aria-keyshortcuts="Control+Enter Meta+Enter"
+                    title={t("save_and_continue_hint")}
                     onClick={handleSaveAndContinue}
                     disabled={isSubmitting || isProcessingImage}
                     className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.97] cursor-pointer whitespace-nowrap"

@@ -3,6 +3,8 @@ import {
   computeConsistencyGuidance,
   computeResetCountdown,
   computeTargetProgress,
+  isBulenoxAccount,
+  minutesUntilBulenoxFlat,
 } from "@/lib/dashboardMath";
 import { computeConsistency, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
 import type { Account } from "@/store/useAccountStore";
@@ -328,5 +330,68 @@ describe("computeTargetProgress", () => {
     expect(personalRes.isChallenge).toBe(false);
     expect(personalRes.remainingDollar).toBeNull();
     expect(personalRes.remainingR).toBeNull();
+  });
+});
+
+describe("minutesUntilBulenoxFlat", () => {
+  it("computes remaining minutes on a winter weekday (CST = UTC-6)", () => {
+    // Wed 2026-01-14 14:30:00 CST = 20:30:00Z -> 89m before 15:59 CST
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T20:30:00Z"))).toBe(89);
+    // Exact 120m boundary: 13:59:00 CST = 19:59:00Z
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T19:59:00Z"))).toBe(120);
+  });
+
+  it("computes remaining minutes on a summer weekday (CDT = UTC-5)", () => {
+    // Wed 2026-07-15 14:30:00 CDT = 19:30:00Z -> 89m before 15:59 CDT
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-15T19:30:00Z"))).toBe(89);
+    // Same UTC clock as winter 14:30 CST (20:30Z) is 15:30 CDT in summer -> 29m
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-15T20:30:00Z"))).toBe(29);
+  });
+
+  it("returns null when more than 120 minutes away", () => {
+    // Wed 2026-01-14 13:58:00 CST = 19:58:00Z -> 121m away
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T19:58:00Z"))).toBeNull();
+    // Morning 09:00 CDT = 14:00Z
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-15T14:00:00Z"))).toBeNull();
+  });
+
+  it("handles <= 30m window, sub-minute rounding, and exact 15:59:00 CT cutoff", () => {
+    // 15:29:00 CST -> 30m
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T21:29:00Z"))).toBe(30);
+    // 15:30:00 CST (Fri; already Sat 04:30 in UTC+7) -> 29m
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-16T21:30:00Z"))).toBe(29);
+    // 15:58:30 CST -> 1m
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T21:58:30Z"))).toBe(1);
+    // 15:59:00 CST -> 0m
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T21:59:00Z"))).toBe(0);
+  });
+
+  it("returns null after 15:59 CT", () => {
+    // 15:59:01 CST
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T21:59:01Z"))).toBeNull();
+    // 16:00:00 CST
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-14T22:00:00Z"))).toBeNull();
+    // 16:00:00 CDT
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-15T21:00:00Z"))).toBeNull();
+  });
+
+  it("returns null on weekends (Saturday & Sunday in Chicago)", () => {
+    // Sat 2026-01-17 15:30 CST
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-17T21:30:00Z"))).toBeNull();
+    // Sun 2026-01-18 15:30 CST
+    expect(minutesUntilBulenoxFlat(new Date("2026-01-18T21:30:00Z"))).toBeNull();
+    // Sat 2026-07-18 15:30 CDT
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-18T20:30:00Z"))).toBeNull();
+    // Sun 2026-07-19 15:30 CDT
+    expect(minutesUntilBulenoxFlat(new Date("2026-07-19T20:30:00Z"))).toBeNull();
+  });
+});
+
+describe("isBulenoxAccount", () => {
+  it("matches Bulenox Challenge/Master/payoutProgram accounts and excludes Vest/Personal", () => {
+    expect(isBulenoxAccount(makeAccount({ name: "Eval 50K", type: "Bulenox - Challenge", rules: { trailingMaxDrawdown: 2500 } }))).toBe(true);
+    expect(isBulenoxAccount(makeAccount({ name: "Main", type: "Prop - Funded", rules: { trailingMaxDrawdown: 2000, payoutProgram: "bulenox_fast_track" } }))).toBe(true);
+    expect(isBulenoxAccount(makeAccount({ name: "Vest 25K", type: "Vest - Funded", rules: { trailingMaxDrawdown: 1000, payoutProgram: "vest_funded" } }))).toBe(false);
+    expect(isBulenoxAccount(makeAccount({ name: "Personal", type: "Personal", rules: { trailingMaxDrawdown: 0 } }))).toBe(false);
   });
 });

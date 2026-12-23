@@ -1036,7 +1036,9 @@
     "no_daily_limit": "No daily limit",
     "bullets_avail": "{bullets} Bullets available",
     "daily_bullets": "Daily-loss bullets:",
-    "reset_countdown": "Reset: {hours}h {minutes}m · {time}"
+    "reset_countdown": "Reset: {hours}h {minutes}m · {time}",
+    "bulenox_flat_hours": "Flat before 15:59 CT · {hours}h {minutes}m left",
+    "bulenox_flat_minutes": "Flat before 15:59 CT · {minutes}m left"
   },
   "AICoach": {
     "modal_title": "AI Trade Coach & Capital Leakage Diagnostics",
@@ -1119,9 +1121,12 @@
     "side_none": "—",
     "open_calculator": "Position Size Calculator",
     "save_and_continue_btn": "Save & Add Another",
+    "save_and_continue_hint": "Save & Add Another (Ctrl/Cmd + Enter)",
     "also_log_to": "Also log to",
     "room_today": "Today left {amount}",
     "room_drawdown": "Drawdown left {amount}",
+    "room_consistency_safe": "Safe max today {amount}",
+    "room_consistency_cap": "At {limit}% consistency cap",
     "extra_pnl_label": "Amount for {name}",
     "extra_sign_label": "Win or loss for {name}",
     "multi_logged": "{asset} logged to {count} accounts.",

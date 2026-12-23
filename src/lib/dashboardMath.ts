@@ -50,6 +50,58 @@ export interface TargetProgress {
   netCushion: number;
 }
 
+export const BULENOX_FLAT_WINDOW_MINUTES = 120;
+const BULENOX_FLAT_TZ = "America/Chicago";
+const BULENOX_FLAT_CUTOFF_SECONDS = (15 * 60 + 59) * 60; // 15:59:00 CT
+
+let chicagoTimeFormatter: Intl.DateTimeFormat | null = null;
+function getChicagoTimeFormatter(): Intl.DateTimeFormat {
+  if (!chicagoTimeFormatter) {
+    chicagoTimeFormatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: BULENOX_FLAT_TZ,
+      weekday: "short",
+      hourCycle: "h23",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+  return chicagoTimeFormatter;
+}
+
+/** True when the account belongs to Bulenox (Qualification or Master/Funded). */
+export function isBulenoxAccount(
+  account: Pick<Account, "name" | "type" | "rules"> | null | undefined,
+): boolean {
+  if (!account) return false;
+  if (account.rules?.payoutProgram?.startsWith("bulenox")) return true;
+  return /\bbulenox\b/i.test(`${account.name ?? ""} ${account.type ?? ""}`);
+}
+
+/**
+ * Minutes remaining until Bulenox's 15:59 CT weekday forced-flat cutoff (America/Chicago, DST-aware).
+ * Returns null on weekends, after 15:59 CT, or when more than 120 minutes away.
+ */
+export function minutesUntilBulenoxFlat(now: Date = new Date()): number | null {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
+  const parts = getChicagoTimeFormatter().formatToParts(now);
+  const weekday = parts.find((p) => p.type === "weekday")?.value;
+  if (!weekday || weekday === "Sat" || weekday === "Sun") return null;
+
+  const hour = Number(parts.find((p) => p.type === "hour")?.value) % 24;
+  const minute = Number(parts.find((p) => p.type === "minute")?.value);
+  const second = Number(parts.find((p) => p.type === "second")?.value);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || !Number.isFinite(second)) return null;
+
+  const nowSeconds = hour * 3600 + minute * 60 + second;
+  const diffMs = (BULENOX_FLAT_CUTOFF_SECONDS - nowSeconds) * 1000 - now.getMilliseconds();
+  if (diffMs < 0) return null;
+
+  const remainingMinutes = Math.ceil(diffMs / 60_000);
+  if (remainingMinutes > BULENOX_FLAT_WINDOW_MINUTES) return null;
+  return remainingMinutes;
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }

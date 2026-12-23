@@ -14,7 +14,7 @@ import { contractLimit } from "@/lib/firmTemplates";
 import { usePayoutStore } from "@/store/usePayoutStore";
 import { calculateAccount1RRisk, calculateRemainingBullets } from "@/lib/riskEngine";
 import { pickEdgeNudge } from "@/lib/analyticsMath";
-import { computeResetCountdown } from "@/lib/dashboardMath";
+import { computeResetCountdown, isBulenoxAccount, minutesUntilBulenoxFlat } from "@/lib/dashboardMath";
 import { isRatedForR, rMultiple } from "@/lib/risk";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useFormat } from "@/lib/useFormat";
@@ -66,6 +66,9 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
   const countdown = tradingDay.ready && tradingDay.tz
     ? computeResetCountdown(tradingDay.tz, resetOverride, now)
     : null;
+  const rawFlatMinutes = isBulenoxAccount(account) ? minutesUntilBulenoxFlat(now) : null;
+  const bulenoxFlatMinutes =
+    rawFlatMinutes !== null && rawFlatMinutes >= 0 && rawFlatMinutes <= 120 ? rawFlatMinutes : null;
   const todayTrades =
     todayKey && tradingDay.tz
       ? tradesOfTradingDay(trades, todayKey, tradingDay.tz, resetOverride).sort(
@@ -210,6 +213,25 @@ export function TodayRiskPanel({ account, trades, viewUnit }: TodayRiskPanelProp
                     minutes: countdown.minutes,
                     time: countdown.resetLabel,
                   })}
+                </span>
+              )}
+              {bulenoxFlatMinutes !== null && (
+                <span
+                  data-testid="bulenox-flat-countdown"
+                  className={clsx(
+                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono border",
+                    bulenoxFlatMinutes <= 30
+                      ? "bg-amber-500/15 border-amber-500/40 text-amber-300 font-semibold"
+                      : "bg-white/[0.04] border-white/10 text-gray-300",
+                  )}
+                >
+                  <Clock className={clsx("w-3 h-3", bulenoxFlatMinutes <= 30 ? "text-amber-400" : "text-gray-400")} aria-hidden="true" />
+                  {bulenoxFlatMinutes >= 60
+                    ? t("bulenox_flat_hours", {
+                        hours: Math.floor(bulenoxFlatMinutes / 60),
+                        minutes: bulenoxFlatMinutes % 60,
+                      })
+                    : t("bulenox_flat_minutes", { minutes: bulenoxFlatMinutes })}
                 </span>
               )}
             </div>

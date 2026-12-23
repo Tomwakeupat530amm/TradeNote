@@ -235,3 +235,61 @@ describe("dashboard", () => {
     expect(text()).toContain("Dashboard.drawdown_bullets");
   });
 });
+
+describe("TodayRiskPanel Bulenox 15:59 CT cutoff badge", () => {
+  const BULENOX = {
+    ...ACC,
+    name: "Bulenox 50K",
+    type: "Bulenox - Funded",
+    rules: { ...ACC.rules, payoutProgram: "bulenox_master", resetTime: "17:00", resetTz: "America/Chicago" },
+  } as Account;
+  const VEST = {
+    ...ACC,
+    name: "Vest 25K",
+    type: "Vest - Funded",
+    rules: { ...ACC.rules, payoutProgram: "vest_funded", resetTime: "18:00", resetTz: "America/New_York" },
+  } as Account;
+
+  it("shows neutral hours+minutes badge for Bulenox when 60-120m before 15:59 CT", () => {
+    // Wed 2026-01-14 14:30 CST = 20:30Z -> 89m left (1h 29m)
+    vi.setSystemTime(new Date("2026-01-14T20:30:00Z"));
+    panel([], BULENOX);
+    const badge = screen.getByTestId("bulenox-flat-countdown");
+    expect(badge.textContent).toContain("Cockpit.bulenox_flat_hours");
+    expect(badge.className).not.toContain("text-amber-300");
+  });
+
+  it("shows amber minutes badge for Bulenox when <= 30m before 15:59 CT (CDT summer)", () => {
+    // Wed 2026-07-15 15:30 CDT = 20:30Z -> 29m left
+    vi.setSystemTime(new Date("2026-07-15T20:30:00Z"));
+    panel([], BULENOX);
+    const badge = screen.getByTestId("bulenox-flat-countdown");
+    expect(badge.textContent).toContain("Cockpit.bulenox_flat_minutes");
+    expect(badge.className).toContain("text-amber-300");
+  });
+
+  it("hides badge earlier in the day, after 15:59 CT, on weekends, and for Vest accounts", () => {
+    // > 120m away (13:00 CST = 19:00Z)
+    vi.setSystemTime(new Date("2026-01-14T19:00:00Z"));
+    const view = panel([], BULENOX);
+    expect(screen.queryByTestId("bulenox-flat-countdown")).toBeNull();
+    view.unmount();
+
+    // After 15:59 CT (16:05 CST = 22:05Z)
+    vi.setSystemTime(new Date("2026-01-14T22:05:00Z"));
+    const after = panel([], BULENOX);
+    expect(screen.queryByTestId("bulenox-flat-countdown")).toBeNull();
+    after.unmount();
+
+    // Weekend (Sat 15:30 CST = 21:30Z)
+    vi.setSystemTime(new Date("2026-01-17T21:30:00Z"));
+    const wknd = panel([], BULENOX);
+    expect(screen.queryByTestId("bulenox-flat-countdown")).toBeNull();
+    wknd.unmount();
+
+    // Vest account during the 29m window
+    vi.setSystemTime(new Date("2026-01-14T21:30:00Z"));
+    panel([], VEST);
+    expect(screen.queryByTestId("bulenox-flat-countdown")).toBeNull();
+  });
+});
