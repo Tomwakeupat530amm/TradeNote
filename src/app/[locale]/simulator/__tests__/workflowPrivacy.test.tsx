@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, renderHook } from "@testing-library/react";
 import { useOptimizer, type OptimizerParams } from "../useOptimizer";
 import { WorkflowViewer } from "../components/WorkflowViewer";
+import { ResultsTable } from "../components/ResultsTable";
+import { StratifiedTable } from "../components/StratifiedTable";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import en from "../../../../../messages/en.json";
 
@@ -41,5 +43,22 @@ describe("workflow Privacy Mode", () => {
     usePreferenceStore.setState({ preferences: { privacyMode: false } as never });
     rerender(view());
     expect(container.textContent).toContain("$500");
+  });
+
+  it("masks the EV column and the stratified risk combo", () => {
+    usePreferenceStore.setState({ preferences: { privacyMode: true } as never });
+    const row = {
+      val: 500, eval_rate: 60, payout_rate: 30, bust_rate: 40, timeout_rate: 30,
+      eval_avg: 20, eval_min: 5, payout_avg: 40, payout_min: 10, ev: 125,
+    };
+    const { container } = render(
+      <>
+        <ResultsTable results={[row]} bestIndex={0} selectedRow={0} onRowClick={() => {}} sweepLabel="x" />
+        <StratifiedTable stratVisible isStratLoading={false} stratRows={[{ p2: 300, sv: 70, pr: 40, at: 12 }]}
+          kpiResult={row} onStratDblClick={() => {}} />
+      </>,
+    );
+    expect(container.querySelector("#optTable tbody td:last-child")?.textContent).toBe("••••");
+    expect(container.querySelector("#stratTable tbody td")?.textContent).toBe("•••• → ••••");
   });
 });

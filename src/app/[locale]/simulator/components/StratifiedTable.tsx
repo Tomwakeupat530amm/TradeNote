@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import styles from '../simulator.module.css';
+import { useFormat } from '@/lib/useFormat';
 import { type SimResult, type StratRow } from '../useOptimizer';
 
 interface StratifiedTableProps {
@@ -20,6 +21,7 @@ export function StratifiedTable({
   onStratDblClick
 }: StratifiedTableProps) {
   const t = useTranslations('Simulator');
+  const fmt = useFormat();
 
   if (!stratVisible) return null;
 
@@ -48,7 +50,7 @@ export function StratifiedTable({
                   onDoubleClick={() => onStratDblClick(s, parentR)}
                   style={{ background: combined > 0.15 ? 'rgba(63,185,80,0.03)' : '', cursor: 'pointer' }}
                 >
-                  <td><b>${kpiResult?.val}</b> → <b>${s.p2}</b></td>
+                  <td><b>{fmt.money(parentR.val, { decimals: 0 })}</b> → <b>{fmt.money(s.p2, { decimals: 0 })}</b></td>
                   <td style={{ color: s.sv > 70 ? 'var(--success)' : s.sv > 50 ? 'var(--accent-gold)' : 'var(--danger)' }}>{s.sv.toFixed(1)}%</td>
                   <td>{(combined * 100).toFixed(1)}%</td>
                   <td>{s.at}</td>

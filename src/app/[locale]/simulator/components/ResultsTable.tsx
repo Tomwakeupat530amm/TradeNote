@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import styles from '../simulator.module.css';
+import { useFormat } from '@/lib/useFormat';
 import { type SimResult } from '../useOptimizer';
 
 interface ResultsTableProps {
@@ -14,6 +15,7 @@ interface ResultsTableProps {
 
 export function ResultsTable({ results, bestIndex, selectedRow, onRowClick, sweepLabel }: ResultsTableProps) {
   const t = useTranslations('Simulator');
+  const fmt = useFormat();
 
   return (
     <div className={styles['table-container']}>
@@ -48,7 +50,7 @@ export function ResultsTable({ results, bestIndex, selectedRow, onRowClick, swee
                 <td style={{ color: r.bust_rate > 40 ? 'var(--danger)' : '' }}>{r.bust_rate.toFixed(1)}%</td>
                 <td>{r.eval_avg || '--'} | {r.eval_min || '--'}</td>
                 <td>{r.payout_avg || '--'} | {r.payout_min || '--'}</td>
-                <td style={{ color: r.ev > 0 ? 'var(--success)' : 'var(--danger)' }}>{r.ev > 0 ? '+' : ''}{r.ev.toFixed(2)}$</td>
+                <td style={{ color: r.ev > 0 ? 'var(--success)' : 'var(--danger)' }}>{fmt.money(r.ev, { sign: 'always' })}</td>
               </tr>
             ))}
           </tbody>
