@@ -111,6 +111,8 @@ function sanitizeAccountRules(rules: AccountRules | null | undefined): AccountRu
   if (rules.consistencyPercent !== undefined) clean.consistencyPercent = rules.consistencyPercent;
   if (rules.consistencyResetOnPayout !== undefined) clean.consistencyResetOnPayout = rules.consistencyResetOnPayout;
   if (rules.profitTarget !== undefined) clean.profitTarget = rules.profitTarget;
+  if (rules.dailyProfitTarget !== undefined) clean.dailyProfitTarget = rules.dailyProfitTarget;
+  if (rules.dailyProfitTargetType !== undefined) clean.dailyProfitTargetType = rules.dailyProfitTargetType;
   if (rules.maxDailyLoss !== undefined) clean.maxDailyLoss = rules.maxDailyLoss;
   if (rules.maxDailyLossType !== undefined) clean.maxDailyLossType = rules.maxDailyLossType;
   if (rules.dailyLossBasis !== undefined) clean.dailyLossBasis = rules.dailyLossBasis;

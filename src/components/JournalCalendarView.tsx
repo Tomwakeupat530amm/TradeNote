@@ -8,6 +8,7 @@ import { fallbackTimeZone, nowTradingDayKey, type ResetOverride } from "@/lib/tr
 import { useTradingDay } from "@/hooks/useTradingDay";
 import { useTagTranslation } from "@/hooks/useTagTranslation";
 import { useFormat } from "@/lib/useFormat";
+import { UNRATED } from "@/lib/psychology";
 import { formatShortAmount, maskMoney } from "@/lib/format";
 import { useTranslations } from "next-intl";
 import {
@@ -235,12 +236,14 @@ export function JournalCalendarView({
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-white font-mono">{trade.asset}</span>
                       <span className="text-[10px] text-gray-400">({trade.lotSize}L)</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium">
-                        {tTag(trade.setup)}
-                      </span>
+                      {trade.setup && trade.setup !== UNRATED && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium">
+                          {tTag(trade.setup)}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] text-gray-500 mt-1">
-                      {format(new Date(trade.date), "HH:mm")} • {trade.session || detectSession(trade.date)}
+                      {fmt.time(trade.date, effectiveTz)} • {trade.session || detectSession(trade.date)}
                     </div>
                   </div>
                   <div className="text-right font-mono">

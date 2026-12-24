@@ -328,7 +328,7 @@ export default function Dashboard() {
 
       <WeeklyRule accountId={activeAccount.id} />
 
-      <PayoutReadyCard account={activeAccount} />
+      <PayoutReadyCard account={activeAccount} onRecordPayout={() => setIsPayoutsOpen(true)} />
 
       {/* Priority Row 1: Session Survival — Today Risk Panel + Drawdown Guard + Consistency Rule */}
       <motion.div

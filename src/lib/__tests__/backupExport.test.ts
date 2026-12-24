@@ -13,7 +13,7 @@ import {
   type BackupQueryResult,
   type BackupSupabaseClient,
 } from "@/lib/backupExport";
-import type { Account } from "@/store/useAccountStore";
+import type { Account, AccountRules } from "@/store/useAccountStore";
 import type { AccountPayout } from "@/store/usePayoutStore";
 import type { Trade } from "@/store/useTradeStore";
 import type { UserPreferences } from "@/store/usePreferenceStore";
@@ -124,6 +124,16 @@ function makeRawTradeRow(overrides: Record<string, unknown> = {}): Record<string
     ...overrides,
   };
 }
+
+// A new AccountRules field fails tsc here until it is listed (then fails the test until sanitizeAccountRules keeps it).
+const EVERY_RULE: Record<keyof AccountRules, true> = {
+  trailingMaxDrawdown: true, maxPositions: true, maxTradesPerDay: true, quickAssets: true, drawdownMode: true,
+  trailingLockMode: true, trailingLockOffset: true, consistencyPercent: true, consistencyResetOnPayout: true,
+  profitTarget: true, dailyProfitTarget: true, dailyProfitTargetType: true, maxDailyLoss: true, maxDailyLossType: true,
+  dailyLossBasis: true, dailyLossAlertThreshold: true, drawdownAlertThreshold: true, enableHardStop: true,
+  defaultRiskType: true, defaultRiskValue: true, riskBase: true, resetTime: true, resetTz: true, archived: true,
+  payoutProgram: true, profitSplit: true, brokerMatch: true, scaling: true,
+};
 
 describe("backupExport", () => {
   describe("buildFullBackupPayload", () => {
@@ -241,6 +251,19 @@ describe("backupExport", () => {
   });
 
   describe("fetchAllUserTradesForBackup", () => {
+    it("keeps every account rule", () => {
+      // The values are placeholders: only key presence is checked.
+      const rules = { ...EVERY_RULE, quickAssets: ["MNQ"], brokerMatch: {}, scaling: [] } as unknown as AccountRules;
+      const payload = buildFullBackupPayload({
+        accounts: [{ id: "a", name: "A", type: "Funded", initialBalance: 50000, rules }],
+        payouts: [],
+        trades: [],
+        preferences: null,
+        exportedAt: new Date("2026-12-22T00:00:00.000Z"),
+      });
+      expect(Object.keys(payload.accounts[0].rules).sort()).toEqual(Object.keys(EVERY_RULE).sort());
+    });
+
     it("keeps the broker match of an account", () => {
       const brokerMatch = { at: "2026-12-22T00:00:00.000Z", balance: 50200, threshold: 49000 };
       const payload = buildFullBackupPayload({

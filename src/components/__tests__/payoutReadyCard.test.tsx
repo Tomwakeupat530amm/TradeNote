@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Payout card: answer line for a known program, nothing for an unknown size or unloaded payouts. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { memoryStorage } from "@/store/__tests__/storeTestHarness";
 import { usePreferenceStore } from "@/store/usePreferenceStore";
 import { useAccountStore, type Account } from "@/store/useAccountStore";
@@ -62,6 +62,19 @@ describe("PayoutReadyCard", () => {
     const fastTrack = { ...account, rules: { ...account.rules, payoutProgram: "bulenox_fast_track" } } as unknown as Account;
     render(<PayoutReadyCard account={fastTrack} />);
     expect(screen.queryByTestId("payout-schedule")).toBeNull();
+  });
+
+  it("opens the payout modal instead of linking when onRecordPayout is given", () => {
+    const trades = Array.from({ length: 10 }, (_, i) => ({
+      id: `t-${i}`, accountId: "a", date: `2026-03-${String(i + 1).padStart(2, "0")}T12:00:00Z`, pnl: 360,
+    })) as Trade[];
+    useTradeStore.setState({ trades });
+    const onRecordPayout = vi.fn();
+    render(<PayoutReadyCard account={account} onRecordPayout={onRecordPayout} />);
+    const button = screen.getByTestId("payout-record-link");
+    expect(button).not.toHaveAttribute("href");
+    fireEvent.click(button);
+    expect(onRecordPayout).toHaveBeenCalledOnce();
   });
 
   it("does not conclude after a broker match", () => {

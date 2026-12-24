@@ -131,7 +131,7 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
             {trade.riskAmount != null && (
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-400">{t("risk_amount")}</span>
-                <span className="font-mono font-medium text-white">${trade.riskAmount}</span>
+                <span className="font-mono font-medium text-white">{fmt.money(trade.riskAmount)}</span>
               </div>
             )}
 
@@ -157,9 +157,11 @@ export function TradeViewDetails({ trade, onEdit, onDelete, deleteDisabledReason
             )}
 
             <div className="border-t border-gray-800/80 pt-3 flex flex-wrap gap-2">
-              <span className="inline-flex items-center rounded-md bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 text-xs font-semibold text-blue-400">
-                {tTag(trade.setup)}
-              </span>
+              {trade.setup && trade.setup !== UNRATED && (
+                <span className="inline-flex items-center rounded-md bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 text-xs font-semibold text-blue-400">
+                  {tTag(trade.setup)}
+                </span>
+              )}
               {trade.confluences?.map(c => (
                 <span key={c} className="inline-flex items-center rounded-md bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 text-xs font-semibold text-indigo-400">
                   {tTag(c)}

@@ -266,7 +266,7 @@ describe("Journal trade list on a phone", () => {
       expect(hidden(el)).toBe(true);
     }
     for (const el of [
-      q.getByTestId("journal-select-row-t-1"), q.getByText("02/01", { exact: false }), q.getByText("MNQ"),
+      q.getByTestId("journal-select-row-t-1"), q.getByText("Jan 2, 2020", { exact: false }), q.getByText("MNQ"),
       q.getByText("+$200.00"), q.getByText("+2.00R"), q.getByTitle("Journal.edit_trade"),
     ]) {
       expect(hidden(el)).toBe(false);

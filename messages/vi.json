@@ -309,6 +309,7 @@
     "pagination_showing": "Đang hiển thị {start} - {end} trên tổng số {total} lệnh",
     "pagination_prev": "Trước",
     "pagination_next": "Sau",
+    "pagination_page": "Trang",
     "btn_new_trade_short": "Lệnh Mới",
     "mode_quick": "⚡ Ghi Nhanh (10s)",
     "mode_detailed": "Chế độ chi tiết",

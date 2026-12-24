@@ -17,7 +17,7 @@ import { usePayoutStore } from "@/store/usePayoutStore";
 import { isHistoryReady, useTradeStore } from "@/store/useTradeStore";
 
 /** "When can I withdraw, and what is missing" for a funded account with a known payout program. */
-export function PayoutReadyCard({ account }: { account: Account }) {
+export function PayoutReadyCard({ account, onRecordPayout }: { account: Account; onRecordPayout?: () => void }) {
   const t = useTranslations("PayoutReady");
   const rawLocale = useLocale();
   const locale = rawLocale === "vi" ? "vi" : "en";
@@ -70,20 +70,29 @@ export function PayoutReadyCard({ account }: { account: Account }) {
     }
   };
 
+  const recordClass =
+    "inline-flex items-center gap-1 rounded-control border border-line bg-surface-2 px-2 py-0.5 text-label font-medium text-accent hover:bg-surface-1";
+  const recordLabel = (
+    <>
+      {t("record_payout")}
+      <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+    </>
+  );
+
   return (
     <section data-testid="payout-ready" className="rounded-2xl border border-white/5 bg-white/[0.02] px-4 py-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs text-gray-400">{t("title")}</h3>
-        {status.eligible && !status.historyIncomplete && (
-          <Link
-            href={`/${locale}/accounts`}
-            data-testid="payout-record-link"
-            className="inline-flex items-center gap-1 rounded-control border border-line bg-surface-2 px-2 py-0.5 text-label font-medium text-accent hover:bg-surface-1"
-          >
-            {t("record_payout")}
-            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-          </Link>
-        )}
+        {status.eligible && !status.historyIncomplete &&
+          (onRecordPayout ? (
+            <button type="button" onClick={onRecordPayout} data-testid="payout-record-link" className={`${recordClass} cursor-pointer`}>
+              {recordLabel}
+            </button>
+          ) : (
+            <Link href={`/${locale}/accounts`} data-testid="payout-record-link" className={recordClass}>
+              {recordLabel}
+            </Link>
+          ))}
       </div>
       <p className={`text-base font-semibold ${status.eligible ? "text-emerald-300" : "text-white"}`}>
         {status.historyIncomplete

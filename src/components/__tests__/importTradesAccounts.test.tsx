@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { installDomStubs } from "@/test-utils/componentMocks";
 import { memoryStorage } from "@/store/__tests__/storeTestHarness";
 import { useAccountStore, type Account } from "@/store/useAccountStore";
@@ -138,6 +138,26 @@ describe("import: several source accounts", () => {
     upload(ninja(["APEX-1", "APEX-2"]));
     await screen.findByText(/history_error|Không tải|Could not load/);
     expect(submit().disabled).toBe(true);
+  });
+});
+
+describe("import: archived account", () => {
+  it("never preselects or offers an archived account remembered from before a reset", async () => {
+    upload(ninja(["X-1", "X-2"]));
+    await screen.findByTestId("csv-account-mapping");
+    fireEvent.change(select("X-1"), { target: { value: "acc-2" } });
+    await waitFor(() => expect(submit().disabled).toBe(false));
+    useTradeStore.setState({ importTrades: vi.fn(ok) });
+    fireEvent.click(submit());
+    await waitFor(() => expect(toastSpy.success).toHaveBeenCalled());
+    cleanup();
+
+    const archived = { ...ACCOUNTS[1], rules: { ...ACCOUNTS[1].rules, archived: true } };
+    useAccountStore.setState({ accounts: [ACCOUNTS[0], archived] });
+    upload(ninja(["X-1", "X-2"]));
+    await screen.findByTestId("csv-account-mapping");
+    expect(select("X-1").value).toBe("");
+    expect([...select("X-1").options].map((o) => o.value)).not.toContain("acc-2");
   });
 });
 

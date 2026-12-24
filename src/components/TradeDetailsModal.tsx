@@ -5,9 +5,10 @@ import { Trade, useTradeStore, HardStopError } from "@/store/useTradeStore";
 import { useHardStop } from "@/hooks/useHardStop";
 import { X, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { format } from "date-fns";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
+import { useTradingDay } from "@/hooks/useTradingDay";
 import { TradeViewDetails } from "./TradeViewDetails";
 import { AutoMistakeBadges } from "./AutoMistakeBadges";
 import { useAutoMistakes } from "@/hooks/useAutoMistakes";
@@ -40,6 +41,8 @@ export default function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: Tr
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const t = useTranslations("TradeDetailsModal");
   const c = useTranslations("Common");
+  const fmt = useFormat();
+  const tradingDay = useTradingDay();
   const tHardStop = useTranslations("HardStop");
   const hardStop = useHardStop(trade?.accountId ?? null);
   const deleteLocked = hardStop.isLockedDay(trade?.date);
@@ -123,7 +126,7 @@ export default function TradeDetailsModal({ isOpen, onClose, trade, onEdit }: Tr
                 {`${t("trade_detail")}: ${trade.asset}`}
               </h3>
               <p className="text-xs text-gray-400 mt-1">
-                {t("logged_on")} {format(new Date(trade.date), "PPP p")}
+                {t("logged_on")} {fmt.dateTime(trade.date, tradingDay.tz ?? "")}
               </p>
               <div className="flex flex-wrap gap-1 mt-2 empty:hidden">
                 <AutoMistakeBadges kinds={autoMistakes?.byTrade.get(trade.id)} />

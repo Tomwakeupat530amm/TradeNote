@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Upload, FileSpreadsheet, AlertTriangle, X } from "lucide-react";
 import { toast } from "sonner";
 import { Modal, Button } from "@/components/ui";
-import { useAccountStore, type Account } from "@/store/useAccountStore";
+import { getActiveAccounts, useAccountStore, type Account } from "@/store/useAccountStore";
 import { useTradeStore, type ImportTradesResult } from "@/store/useTradeStore";
 import { useTradingDay } from "@/hooks/useTradingDay";
 import {
@@ -65,6 +65,8 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   useFormOverlayRegistration("import-trades", isOpen);
 
   const { accounts, activeAccountId } = useAccountStore();
+  // Archived accounts (e.g. after a Bulenox Reset) are never import targets.
+  const activeAccounts = useMemo(() => getActiveAccounts(accounts), [accounts]);
   const { importTrades } = useTradeStore();
   const tradingDay = useTradingDay();
   const userTz = tradingDay.tz;
@@ -202,9 +204,9 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
   const targets = useMemo(
     () =>
       Object.fromEntries(
-        sourceNames.map((s) => [s.name, chosenTargets[s.name] ?? defaultTarget(s.name, accounts)]),
+        sourceNames.map((s) => [s.name, chosenTargets[s.name] ?? defaultTarget(s.name, activeAccounts)]),
       ),
-    [sourceNames, chosenTargets, accounts],
+    [sourceNames, chosenTargets, activeAccounts],
   );
   const targetIds = useMemo(() => {
     if (!base || base.trades.length === 0 || !activeAccount) return [];
@@ -613,7 +615,7 @@ export function ImportTradesModal({ isOpen, onClose }: ImportTradesModalProps) {
             {multi && (
               <SourceAccountMapping
                 sources={sources}
-                accounts={accounts}
+                accounts={activeAccounts}
                 targets={targets}
                 onChange={(name, target) => {
                   rememberTarget(name, target);

@@ -911,7 +911,7 @@ function JournalContent() {
                           <td className="py-3 px-1 sm:px-2 text-sm">
                             <div className="flex flex-col gap-1">
                               <span className="text-xs font-semibold text-gray-300">
-                                {format(new Date(trade.date), "dd/MM HH:mm")}
+                                {fmt.dateTime(trade.date, tradingDay.tz ?? "")}
                               </span>
                               {trade.session ? (
                                 <span className={clsx("hidden sm:inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium border w-fit", getSessionBadgeColor(trade.session))}>
@@ -935,7 +935,7 @@ function JournalContent() {
                                     // No onClick: the click (mouse or keyboard) bubbles to the row, which opens details.
                                     <button
                                       type="button"
-                                      aria-label={t('open_trade_details', { asset: trade.asset, date: format(new Date(trade.date), "dd/MM HH:mm") })}
+                                      aria-label={t('open_trade_details', { asset: trade.asset, date: fmt.dateTime(trade.date, tradingDay.tz ?? "") })}
                                       className={clsx(
                                         "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-black font-mono tracking-tight border shadow-2xs cursor-pointer",
                                         assetStyle.bg, assetStyle.text, assetStyle.border
@@ -1087,7 +1087,7 @@ function JournalContent() {
                     {t('pagination_prev')}
                   </button>
                   <div className="px-3 py-1 rounded-lg bg-white/5 border border-white/5 font-mono text-xs">
-                    Trang <strong className="text-white">{currentPage}</strong> / {totalPages}
+                    {t('pagination_page')} <strong className="text-white">{currentPage}</strong> / {totalPages}
                   </div>
                   <button
                     type="button"
@@ -1157,7 +1157,7 @@ function JournalContent() {
         size="sm"
         initialFocusRef={cancelDeleteRef}
         title={tCommon('confirm_delete')}
-        description={pendingDelete ? `${pendingDelete.asset} · ${format(new Date(pendingDelete.date), "dd/MM/yyyy HH:mm")}` : undefined}
+        description={pendingDelete ? `${pendingDelete.asset} · ${fmt.dateTime(pendingDelete.date, tradingDay.tz ?? "")}` : undefined}
         footer={
           <>
             <Button ref={cancelDeleteRef} onClick={() => setPendingDelete(null)}>

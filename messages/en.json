@@ -309,6 +309,7 @@
     "pagination_showing": "Showing {start} - {end} of {total} trades",
     "pagination_prev": "Previous",
     "pagination_next": "Next",
+    "pagination_page": "Page",
     "btn_new_trade_short": "New Trade",
     "mode_quick": "⚡ 10s Quick Entry",
     "mode_detailed": "Detailed Mode",
