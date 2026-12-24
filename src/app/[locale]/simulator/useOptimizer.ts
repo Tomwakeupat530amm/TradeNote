@@ -61,6 +61,9 @@ export interface WorkflowSlot {
   payouts: number;
 }
 
+/** Log text is built at render time so money follows the current Privacy Mode. */
+export type WorkflowLine = (money: (value: number) => string) => string;
+
 export interface WorkflowSummary {
   days: number;
   evalPassCount: number;
@@ -69,7 +72,7 @@ export interface WorkflowSummary {
   fundedEnd: number;
   conc: number;
   psize: number;
-  logRows: { day: number; blocks: string[] }[];
+  logRows: { day: number; blocks: WorkflowLine[][] }[];
 }
 
 export interface PayoutRule {
@@ -331,16 +334,16 @@ export function useOptimizer() {
       if (hit) evalPassRate = hit.eval_rate / 100;
     }
 
-    const logRows: { day: number; blocks: string[] }[] = [];
+    const logRows: WorkflowSummary['logRows'] = [];
     const MAX_DAYS = 20;
 
     for (let day = 1; day <= MAX_DAYS; day++) {
       let dayActive = false;
-      const dayBlocks: string[] = [];
+      const dayBlocks: WorkflowLine[][] = [];
       slots.forEach((s, i) => {
         if (s.phase === 'DONE') return;
         dayActive = true;
-        const lines: string[] = [];
+        const lines: WorkflowLine[] = [];
         let dayBustedOrPaid = false;
         s.pnl = 0;
         for (let t = 0; t < tpa; t++) {
@@ -348,8 +351,12 @@ export function useOptimizer() {
           const pnl = isWin ? win : -risk;
           s.bal += pnl; s.pnl += pnl;
           if (ddType === 'trailing') s.peak = Math.max(s.peak, s.bal);
-          const resultStr = isWin ? tLog('winText', { amount: win }) : tLog('lossText', { amount: risk });
-          lines.push(tLog('tradeLog', { id: i + 1, phase: s.phase, tradeNum: t + 1, result: resultStr, balance: Math.round(s.bal).toLocaleString() }));
+          const { phase, bal } = s;
+          lines.push((money) => tLog('tradeLog', {
+            id: i + 1, phase, tradeNum: t + 1,
+            result: isWin ? tLog('winText', { amount: money(win) }) : tLog('lossText', { amount: money(risk) }),
+            balance: money(bal),
+          }));
           const floor = computeSimBreachFloor(bal0, s.peak, dd, ddType, lockFloorAtStart, lockOffset);
           if (s.bal <= floor) {
             s.busts++;
@@ -362,26 +369,27 @@ export function useOptimizer() {
                 if (rng() < evalPassRate) { pendingPool++; evalPassCount++; break; }
               }
             }
-            lines.push(tLog('bustLog', { id: i + 1, src }));
-            if (hasPending) lines.push(tLog('evalPassLog', { left: pendingPool }));
+            lines.push(() => tLog('bustLog', { id: i + 1, src }));
+            const left = pendingPool;
+            if (hasPending) lines.push(() => tLog('evalPassLog', { left }));
             s.bal = bal0; s.peak = bal0; s.pnl = 0;
             dayBustedOrPaid = true;
             break;
           }
           if (tgt > 0 && s.bal >= bal0 + tgt) {
             s.payouts++;
-            lines.push(tLog('fundedTarget', { id: i + 1, amount: psize.toLocaleString() }));
+            lines.push((money) => tLog('fundedTarget', { id: i + 1, amount: money(psize) }));
             s.bal = bal0; s.peak = bal0; s.pnl = 0;
             dayBustedOrPaid = true;
             break;
           }
-          if (ds > 0 && s.pnl <= -ds) { lines.push(tLog('dailyStop', { id: i + 1, amount: ds })); break; }
-          if (dt > 0 && s.pnl >= dt) { lines.push(tLog('dailyTarget', { id: i + 1, amount: dt })); break; }
+          if (ds > 0 && s.pnl <= -ds) { lines.push((money) => tLog('dailyStop', { id: i + 1, amount: money(ds) })); break; }
+          if (dt > 0 && s.pnl >= dt) { lines.push((money) => tLog('dailyTarget', { id: i + 1, amount: money(dt) })); break; }
         }
         if (!dayBustedOrPaid && ddType === 'eod') {
           s.peak = Math.max(s.peak, s.bal);
         }
-        dayBlocks.push(lines.join('\n'));
+        dayBlocks.push(lines);
       });
       if (!dayActive) break;
       logRows.push({ day, blocks: dayBlocks });
