@@ -171,7 +171,7 @@ export function SimulatorWorkspace() {
   const chartRef = useRef<HTMLCanvasElement>(null);
   const chartInstance = useRef<Chart | null>(null);
 
-  const { isCalculating, progress, results, bestIndex, monteCarlo, isSimulating, runMonteCarlo, runOptimizer, calculateBiz, getStratified, renderWorkflow } = useOptimizer();
+  const { isCalculating, progress, results, resultsSweep, bestIndex, monteCarlo, isSimulating, runMonteCarlo, runOptimizer, calculateBiz, getStratified, renderWorkflow } = useOptimizer();
 
   // ── Biz params helper ──
   const getBizParams = useCallback((): BizParams => ({
@@ -218,6 +218,12 @@ export function SimulatorWorkspace() {
     else { setSweepMin(100); setSweepMax(1000); setSweepStep(100); }
   }, []);
 
+  // Risk sweep values are dollars, so they follow Privacy Mode; winrate and R:R do not.
+  const formatSweep = useCallback(
+    (value: number) => (resultsSweep === 'risk' ? fmtMoney.money(value, { decimals: 0 }) : String(value)),
+    [resultsSweep, fmtMoney],
+  );
+
   // ── Chart ──
   const drawChart = useCallback((res: SimResult[], type: 'area' | 'bar' = 'area') => {
     if (!chartRef.current) return;
@@ -226,7 +232,7 @@ export function SimulatorWorkspace() {
     chartInstance.current = new Chart(chartRef.current, {
       type: isArea ? 'line' : 'bar',
       data: {
-        labels: res.map(r => r.val),
+        labels: res.map(r => formatSweep(r.val)),
         datasets: [
           { label: t('charts.legendEvalPass'), data: res.map(r => r.eval_rate), backgroundColor: isArea ? 'rgba(212,175,55,0.7)' : 'rgba(212,175,55,1)', borderColor: 'rgba(212,175,55,1)', borderWidth: 2, tension: isArea ? 0.3 : 0, fill: isArea },
           { label: t('charts.legendPayoutPass'), data: res.map(r => r.payout_rate), backgroundColor: isArea ? 'rgba(63,185,80,0.7)' : 'rgba(63,185,80,1)', borderColor: 'rgba(63,185,80,1)', borderWidth: 2, tension: isArea ? 0.3 : 0, fill: isArea },
@@ -242,7 +248,12 @@ export function SimulatorWorkspace() {
         }
       }
     });
-  }, [t]);
+  }, [t, formatSweep]);
+
+  // Redraws on new results, chart type, or a Privacy Mode toggle.
+  useEffect(() => {
+    if (results.length) drawChart(results, chartType);
+  }, [results, chartType, drawChart]);
 
   // ── Cleanup Chart.js on unmount to prevent memory leak ──
   useEffect(() => {
@@ -262,7 +273,6 @@ export function SimulatorWorkspace() {
   const handleRun = async () => {
     const params = getParams();
     const { resArr, bi } = await runOptimizer(params);
-    drawChart(resArr, chartType);
 
     if (bi !== -1 && resArr[bi]) {
       const best = resArr[bi];
@@ -636,13 +646,7 @@ export function SimulatorWorkspace() {
                   <button
                     type="button"
                     onClick={() => {
-                      setChartType(prev => {
-                        const next = prev === 'area' ? 'bar' : 'area';
-                        if (results && results.length > 0) {
-                          drawChart(results, next);
-                        }
-                        return next;
-                      });
+                      setChartType(prev => (prev === 'area' ? 'bar' : 'area'));
                     }}
                     style={{ fontSize: 10, padding: '5px 10px', background: 'var(--bg-base)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold)', borderRadius: 4, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
@@ -665,6 +669,7 @@ export function SimulatorWorkspace() {
               selectedRow={selectedRow}
               onRowClick={handleRowClick}
               sweepLabel={sweepLabel}
+              formatSweep={formatSweep}
             />
 
             {/* Stratified Table */}
@@ -715,6 +720,7 @@ export function SimulatorWorkspace() {
               analysisRows={analysisRows}
               onWorkflowClick={handleWorkflow}
               riskOf={riskOf}
+              formatSweep={formatSweep}
               maxDrawdown={maxDrawdown}
             />
 

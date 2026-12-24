@@ -53,7 +53,7 @@ describe("workflow Privacy Mode", () => {
     };
     const { container } = render(
       <>
-        <ResultsTable results={[row]} bestIndex={0} selectedRow={0} onRowClick={() => {}} sweepLabel="x" />
+        <ResultsTable results={[row]} bestIndex={0} selectedRow={0} onRowClick={() => {}} sweepLabel="x" formatSweep={String} />
         <StratifiedTable stratVisible isStratLoading={false} stratRows={[{ p2: 300, sv: 70, pr: 40, at: 12 }]}
           kpiResult={row} onStratDblClick={() => {}} />
       </>,

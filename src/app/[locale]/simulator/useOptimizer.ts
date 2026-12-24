@@ -225,6 +225,8 @@ export function useOptimizer() {
   const [progress, setProgress] = useState(0);
   const [results, setResults] = useState<SimResult[]>([]);
   const [bestIndex, setBestIndex] = useState(-1);
+  // Sweep variable the current results were computed with (the select may change afterwards).
+  const [resultsSweep, setResultsSweep] = useState('risk');
   const cachedResults = useRef<SimResult[]>([]);
   const workerRef = useRef<Worker | null>(null);
 
@@ -253,6 +255,7 @@ export function useOptimizer() {
           
           setIsCalculating(false);
           setResults(resArr);
+          setResultsSweep(params.sv);
           cachedResults.current = resArr;
           setBestIndex(bi);
           
@@ -403,7 +406,7 @@ export function useOptimizer() {
   }, [tLog]);
 
   return {
-    isCalculating, progress, results, bestIndex,
+    isCalculating, progress, results, resultsSweep, bestIndex,
     monteCarlo, isSimulating, runMonteCarlo,
     runOptimizer, calculateBiz, getStratified, renderWorkflow,
     setBestIndex

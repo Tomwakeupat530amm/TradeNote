@@ -11,9 +11,10 @@ interface ResultsTableProps {
   selectedRow: number;
   onRowClick: (r: SimResult, idx: number) => void;
   sweepLabel: string;
+  formatSweep: (value: number) => string;
 }
 
-export function ResultsTable({ results, bestIndex, selectedRow, onRowClick, sweepLabel }: ResultsTableProps) {
+export function ResultsTable({ results, bestIndex, selectedRow, onRowClick, sweepLabel, formatSweep }: ResultsTableProps) {
   const t = useTranslations('Simulator');
   const fmt = useFormat();
 
@@ -44,7 +45,7 @@ export function ResultsTable({ results, bestIndex, selectedRow, onRowClick, swee
                 onClick={() => onRowClick(r, idx)}
                 style={{ cursor: 'pointer' }}
               >
-                <td><b>{r.val}</b></td>
+                <td><b>{formatSweep(r.val)}</b></td>
                 <td style={{ color: r.eval_rate > 50 ? 'var(--success)' : r.eval_rate > 30 ? 'var(--accent-gold)' : '' }}>{r.eval_rate.toFixed(1)}%</td>
                 <td style={{ color: r.payout_rate > 40 ? 'var(--success)' : r.payout_rate > 20 ? 'var(--accent-gold)' : '' }}>{r.payout_rate.toFixed(1)}%</td>
                 <td style={{ color: r.bust_rate > 40 ? 'var(--danger)' : '' }}>{r.bust_rate.toFixed(1)}%</td>

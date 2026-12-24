@@ -20,9 +20,10 @@ interface AnalysisTableProps {
   onWorkflowClick: (value: number) => void;
   riskOf: (value: number) => number;
   maxDrawdown: number;
+  formatSweep: (value: number) => string;
 }
 
-export function AnalysisTable({ analysisRows, onWorkflowClick, riskOf, maxDrawdown }: AnalysisTableProps) {
+export function AnalysisTable({ analysisRows, onWorkflowClick, riskOf, maxDrawdown, formatSweep }: AnalysisTableProps) {
   const t = useTranslations('Simulator');
   const fmt = useFormat();
 
@@ -49,7 +50,7 @@ export function AnalysisTable({ analysisRows, onWorkflowClick, riskOf, maxDrawdo
                   style={{ cursor: 'pointer' }}
                   onClick={() => onWorkflowClick(r.val)}
                 >
-                  <td><b>{r.val}</b></td>
+                  <td><b>{formatSweep(r.val)}</b></td>
                   <td style={{ fontSize: 11 }}>{t(`analysis.${riskBand(riskOf(r.val), maxDrawdown)}`)}</td>
                   <td>{row.setupEvals || '--'}</td>
                   <td>{fmt.money(row.setupCost, { decimals: 0 })}</td>
