@@ -180,3 +180,18 @@ describe("buildAccountsRisk", () => {
     expect(nextDay.drawdown?.left).toBe(2000);
   });
 });
+
+describe("dailyTargetReached", () => {
+  it("is true only when today's PnL reaches a configured target ($ or %)", () => {
+    const rows = build(
+      [
+        acc("hit", { maxDailyLoss: 500, dailyProfitTarget: 300 }),
+        acc("pct", { maxDailyLoss: 500, dailyProfitTarget: 1, dailyProfitTargetType: "%" }),
+        acc("unset", { maxDailyLoss: 500 }),
+      ],
+      [trade("hit", 300), trade("pct", 499), trade("unset", 900), trade("pct", 900, "2026-03-10T10:00:00Z")],
+    );
+    const by = Object.fromEntries(rows.map((r) => [r.id, r.dailyTargetReached]));
+    expect(by).toEqual({ hit: true, pct: false, unset: false });
+  });
+});

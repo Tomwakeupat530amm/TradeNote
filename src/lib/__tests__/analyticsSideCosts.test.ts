@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateSidePerformance, calculateCostSummary } from "@/lib/analyticsMath";
+import { calculateSidePerformance, calculateCostSummary, calculateAssetPerformance } from "@/lib/analyticsMath";
 import type { Trade } from "@/store/useTradeStore";
 
 function makeTrade(overrides: Partial<Trade> = {}): Trade {
@@ -89,5 +89,21 @@ describe("calculateCostSummary", () => {
       totalGrossPnl: 0,
       tradesWithCostData: 0,
     });
+  });
+});
+
+describe("calculateAssetPerformance", () => {
+  it("merges root symbols, sorts by net PnL, sums fees and averages only rated R", () => {
+    const rows = calculateAssetPerformance([
+      makeTrade({ asset: "BTC-PERP", pnl: -100, result: "Loss", fee: 2 }),
+      makeTrade({ asset: "BTC", pnl: 50, fee: 1.5 }),
+      makeTrade({ asset: "MNQH7", pnl: 200, riskAmount: 100 }),
+      makeTrade({ asset: "mnq", pnl: 100, riskAmount: undefined }),
+      makeTrade({ asset: "MGC", pnl: -10, result: "Loss", riskAmount: undefined }),
+    ]);
+    expect(rows.map((r) => r.asset)).toEqual(["MNQ", "MGC", "BTC"]);
+    expect(rows[0]).toEqual({ asset: "MNQ", count: 2, winRate: 100, netPnl: 300, avgR: 2, totalFees: 0 });
+    expect(rows[1].avgR).toBeNull();
+    expect(rows[2]).toEqual({ asset: "BTC", count: 2, winRate: 50, netPnl: -50, avgR: -0.5, totalFees: 3.5 });
   });
 });

@@ -30,7 +30,7 @@ import { isValidTimeZone } from "@/lib/tradingDay";
 import { Link } from "@/i18n/routing";
 import { useEstimatedRiskCounts } from "@/hooks/useEstimatedRiskCounts";
 import { toast } from "sonner";
-import { HardStopError } from "@/lib/hardStop";
+import { HardStopError, dailyProfitTargetAmount } from "@/lib/hardStop";
 import clsx from "clsx";
 import { Button, Modal } from "@/components/ui";
 
@@ -520,6 +520,14 @@ export default function AccountsPage() {
               <dt className="text-sm font-medium text-gray-400">{t('max_trades_per_day_label')}</dt>
               <dd className="mt-1 text-sm text-amber-300 font-medium">
                 {t('card_max_trades_day', { count: account.rules.maxTradesPerDay })}
+              </dd>
+            </div>
+          )}
+          {dailyProfitTargetAmount(account.rules, account.initialBalance) !== null && (
+            <div className="sm:col-span-1">
+              <dt className="text-sm font-medium text-gray-400">{t('card_daily_target')}</dt>
+              <dd className="mt-1 text-sm text-emerald-300 font-medium">
+                {fmt.money(dailyProfitTargetAmount(account.rules, account.initialBalance), { decimals: 0 })}
               </dd>
             </div>
           )}

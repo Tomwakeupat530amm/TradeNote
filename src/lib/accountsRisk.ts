@@ -1,6 +1,6 @@
 /** All-accounts risk rows. No formula of its own: hardStop (daily) + propRisk (drawdown). Pure. */
 import type { Account } from "@/store/useAccountStore";
-import { dailyLossLimit, evaluateHardStop, netPnlOfTradingDay, type HardStopEvaluation } from "@/lib/hardStop";
+import { dailyLossLimit, dailyProfitTargetStatus, evaluateHardStop, netPnlOfTradingDay, type HardStopEvaluation } from "@/lib/hardStop";
 import { bulenoxInactiveDays, computePayoutStatus } from "@/lib/payoutRules";
 import { accountResetOverride, computePropRiskSnapshot, type PropRiskPayout, type PropRiskTrade } from "@/lib/propRisk";
 
@@ -24,6 +24,8 @@ export interface AccountRiskRow {
   todayPnl: number;
   /** Number of trades logged on the current trading day. */
   todayCount: number;
+  /** Today's net PnL reached the configured daily profit target. */
+  dailyTargetReached: boolean;
   /** Gross withdrawable payout amount when eligible and history is complete; else 0. */
   payoutAvailable: number;
   /** Trading days since last logged trade for Bulenox Master-tier accounts (>= 5), else null. */
@@ -87,13 +89,16 @@ export function buildAccountsRisk(input: {
         ? payoutStatus.available
         : 0;
 
+    const todayPnl = netPnlOfTradingDay(own, evaluation.dayKey, tz, accountResetOverride(account));
+
     return {
       id: account.id,
       name: account.name,
       daily,
       drawdown,
-      todayPnl: netPnlOfTradingDay(own, evaluation.dayKey, tz, accountResetOverride(account)),
+      todayPnl,
       todayCount: evaluation.tradesTodayCount,
+      dailyTargetReached: dailyProfitTargetStatus(todayPnl, account.rules, account.initialBalance)?.reached === true,
       payoutAvailable,
       inactiveDays: bulenoxInactiveDays(account, own, tz, now),
       danger: Math.min(daily?.ratio ?? Infinity, drawdown?.ratio ?? Infinity),

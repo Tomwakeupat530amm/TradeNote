@@ -122,6 +122,15 @@ describe("AccountsRiskOverview", () => {
     await waitFor(() => expect(screen.getByTestId("account-risk-a")).toBeInTheDocument());
   });
 
+  it("shows the target-hit pill only on the account that reached its daily target", async () => {
+    const withTarget = (id: string) => ({ ...acc(id), rules: { ...acc(id).rules, dailyProfitTarget: 300 } });
+    useAccountStore.setState({ accounts: [withTarget("a"), withTarget("b")], activeAccountId: "a" });
+    db.rows = [row("1", "a", 300), row("2", "b", 100)];
+    render(<AccountsRiskOverview />);
+    expect((await screen.findByTestId("account-risk-pills-a")).textContent).toContain("AccountsRisk.target_hit");
+    expect(screen.getByTestId("account-risk-pills-b").textContent).not.toContain("AccountsRisk.target_hit");
+  });
+
   it("pages past the 1000-row server limit", async () => {
     db.rows = Array.from({ length: 1200 }, (_, i) => row(String(i), "a", 1));
     db.maxRows = 300;

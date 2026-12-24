@@ -67,6 +67,7 @@ vi.mock("recharts", () => {
     XAxis: Empty,
     YAxis: Empty,
     CartesianGrid: Empty,
+    ReferenceLine: Empty,
     Tooltip: Empty,
   };
 });

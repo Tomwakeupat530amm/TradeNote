@@ -71,7 +71,7 @@ export function AccountsRiskOverview() {
           {rows.map((row) => {
             const active = row.id === activeAccountId;
             const showInactive = row.inactiveDays !== null && row.inactiveDays >= INACTIVITY_WARN_DAYS;
-            const hasPills = row.todayCount > 0 || row.payoutAvailable > 0 || showInactive;
+            const hasPills = row.todayCount > 0 || row.payoutAvailable > 0 || showInactive || row.dailyTargetReached;
             return (
               <li key={row.id} className="min-w-0">
                 <button
@@ -105,6 +105,7 @@ export function AccountsRiskOverview() {
                   {hasPills && (
                     <span data-testid={`account-risk-pills-${row.id}`} className="flex flex-wrap items-center gap-1.5">
                       {row.todayCount > 0 && <Badge tone="neutral">{t("today_trades", { count: row.todayCount })}</Badge>}
+                      {row.dailyTargetReached && <Badge tone="profit">{t("target_hit")}</Badge>}
                       {row.payoutAvailable > 0 && (
                         <Badge tone="profit">
                           {t("withdraw_pill", { amount: fmt.money(Math.round(row.payoutAvailable), { decimals: 0 }) })}

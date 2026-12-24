@@ -1,5 +1,6 @@
 import type { Trade } from "@/store/useTradeStore";
 import { isRatedForR, rMultiple } from "@/lib/risk";
+import { rootSymbol } from "@/lib/csvImport/duplicates";
 import { avgR as statsAvgR, profitFactor as statsProfitFactor, winRate as statsWinRate } from "@/lib/stats";
 import { UNRATED } from "@/lib/psychology";
 import { fallbackTimeZone, tradingDayKey, type ResetOverride } from "@/lib/tradingDay";
@@ -654,6 +655,35 @@ export function calculateCostSummary(trades: readonly Trade[]): TradeCostSummary
     totalGrossPnl: Number(totalGrossPnl.toFixed(2)),
     tradesWithCostData,
   };
+}
+
+export interface AssetPerformance {
+  asset: string;
+  count: number;
+  winRate: number;
+  netPnl: number;
+  /** null when no trade of this asset carries a risk. */
+  avgR: number | null;
+  totalFees: number;
+}
+
+/** Results per root symbol (`MNQH7` + `MNQ`), best net PnL first. */
+export function calculateAssetPerformance(trades: readonly Trade[]): AssetPerformance[] {
+  const groups = new Map<string, Trade[]>();
+  for (const t of trades) {
+    const asset = rootSymbol(t.asset);
+    const items = groups.get(asset);
+    if (items) items.push(t);
+    else groups.set(asset, [t]);
+  }
+  return Array.from(groups, ([asset, items]) => ({
+    asset,
+    count: items.length,
+    winRate: Math.round(statsWinRate(items)),
+    netPnl: Number(items.reduce((sum, t) => sum + t.pnl, 0).toFixed(2)),
+    avgR: statsAvgR(items),
+    totalFees: calculateCostSummary(items).totalFees,
+  })).sort((a, b) => b.netPnl - a.netPnl);
 }
 
 export interface CleanEdgeComparison {

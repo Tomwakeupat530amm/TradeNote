@@ -7,7 +7,7 @@ import { winRate as statsWinRate } from "@/lib/stats";
 import { useAccountStore } from "@/store/useAccountStore";
 import { 
   BarChart, Bar, Cell, Area, AreaChart, ComposedChart, Line, Legend,
-  XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
+  XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip as RechartsTooltip, ResponsiveContainer
 } from "recharts";
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -42,6 +42,7 @@ import {
   calculateMistakeLeakage,
   calculateEmotionBreakdown,
   calculateSidePerformance,
+  calculateAssetPerformance,
   calculateCostSummary,
   calculateCleanEdgeComparison,
   calculateExecutionMatrix,
@@ -50,6 +51,8 @@ import {
   type WeekdayKey,
 } from "@/lib/analyticsMath";
 import { useFormat } from "@/lib/useFormat";
+import { formatR, EMPTY_VALUE } from "@/lib/format";
+import { dailyLossLimit, dailyProfitTargetAmount } from "@/lib/hardStop";
 import { detectSession } from "@/lib/sessionUtils";
 import clsx from "clsx";
 import { UNRATED } from "@/lib/psychology";
@@ -160,6 +163,9 @@ function AnalyticsContent() {
   // Directional (Long vs Short) & Cost (Fee / Funding) Breakdown
   const sidePerformance = useMemo(() => calculateSidePerformance(accountTrades), [accountTrades]);
   const costSummary = useMemo(() => calculateCostSummary(accountTrades), [accountTrades]);
+  const assetPerformance = useMemo(() => calculateAssetPerformance(accountTrades), [accountTrades]);
+  const profitTarget = dailyProfitTargetAmount(activeAccount?.rules, activeAccount?.initialBalance ?? 0);
+  const lossLimit = dailyLossLimit(activeAccount?.rules, activeAccount?.initialBalance ?? 0);
 
   // Clean Edge (Actual vs No Mistakes), 4-Quadrant Execution Matrix & Day-of-Week Performance
   const cleanEdge = useMemo(() => calculateCleanEdgeComparison(accountTrades), [accountTrades]);
@@ -409,7 +415,7 @@ function AnalyticsContent() {
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-20 bg-gray-900/50 backdrop-blur-md p-10 rounded-3xl border border-gray-800 shadow-2xl"
+            className="text-center py-20 bg-gray-900/50 p-10 rounded-lg border border-white/10"
           >
             <BarChart2 className="w-12 h-12 text-blue-500 mx-auto mb-4 opacity-50" />
             <h2 className="text-2xl font-bold text-white mb-2">{t('analytics_not_available')}</h2>
@@ -424,7 +430,7 @@ function AnalyticsContent() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           className={clsx(
-            "p-4 rounded-3xl border flex items-center justify-between gap-4 backdrop-blur-xl shadow-lg",
+            "p-4 rounded-lg border flex items-center justify-between gap-4",
             quickCoachDiagnosis.containerBg
           )}
         >
@@ -454,7 +460,7 @@ function AnalyticsContent() {
       {accountTrades.length === 0 ? (
         <motion.div 
           initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-          className="rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-12 text-center shadow-2xl"
+          className="rounded-lg bg-gray-900/50 border border-white/10 p-12 text-center"
         >
           <div className="p-4 bg-white/5 rounded-full inline-block mb-4">
             <BarChart2 className="w-8 h-8 text-gray-400" />
@@ -472,7 +478,7 @@ function AnalyticsContent() {
           {/* Row 1: Core Performance KPIs */}
           <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* 1. Net PnL */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{t('net_pnl')}</p>
               <h3 className={`text-lg sm:text-2xl font-bold font-mono ${summaryStats.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {fmt.money(summaryStats.netPnl, { sign: "always" })}
@@ -486,7 +492,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 2. Win Rate & Trade Count */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">{t('win_rate')}</p>
               <h3 className="text-lg sm:text-2xl font-bold font-mono text-white">{summaryStats.winRate}%</h3>
               <p className="text-[11px] text-gray-400 mt-1 sm:truncate">
@@ -496,7 +502,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 3. Max Win / Max Loss */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1">Max Win / Max Loss</p>
               <h3 className="text-lg sm:text-2xl font-bold font-mono text-white flex flex-wrap sm:flex-nowrap items-center gap-1 mt-1 truncate">
                 <span className="text-emerald-400">{fmt.money(extendedStats.maxWinTrade, { decimals: 0, sign: "always" })}</span>
@@ -509,7 +515,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 4. Max Historical Drawdown */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('max_hist_drawdown')}</p>
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
@@ -523,10 +529,233 @@ function AnalyticsContent() {
             </div>
           </motion.div>
 
+          {/* Row 3: Multi-View Capital Chart (col-span-1 lg:col-span-2) */}
+          <motion.div variants={itemVariants} className="col-span-1 lg:col-span-2 rounded-lg bg-gray-900/50 border border-white/10 p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div className="flex items-center gap-3">
+                <div className={clsx(
+                  "p-2.5 rounded-2xl",
+                  chartViewMode === "equity" ? "bg-emerald-500/20 text-emerald-400" :
+                  chartViewMode === "drawdown" ? "bg-rose-500/20 text-rose-400" :
+                  "bg-indigo-500/20 text-indigo-400"
+                )}>
+                  {chartViewMode === "equity" && <TrendingUp className="w-5 h-5" />}
+                  {chartViewMode === "drawdown" && <TrendingDown className="w-5 h-5" />}
+                  {chartViewMode === "daily" && <Calendar className="w-5 h-5" />}
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                    {chartViewMode === "equity" && t('chart_equity_title')}
+                    {chartViewMode === "drawdown" && t('chart_dd_title')}
+                    {chartViewMode === "daily" && t('chart_daily_title')}
+                  </h2>
+                  <p className="text-xs text-gray-400">
+                    {chartViewMode === "equity" && t('chart_equity_desc')}
+                    {chartViewMode === "drawdown" && t('chart_dd_desc')}
+                    {chartViewMode === "daily" && t('chart_daily_desc')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tab pills */}
+              <div className="flex items-center p-1 rounded-2xl bg-gray-950/60 border border-white/10 text-xs font-semibold self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setChartViewMode("equity")}
+                  className={clsx(
+                    "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
+                    chartViewMode === "equity"
+                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-500/25 font-bold"
+                      : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  {t('tab_equity')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartViewMode("drawdown")}
+                  className={clsx(
+                    "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
+                    chartViewMode === "drawdown"
+                      ? "bg-rose-600 text-white shadow-md shadow-rose-500/25 font-bold"
+                      : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <TrendingDown className="w-3.5 h-3.5" />
+                  {t('tab_dd')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartViewMode("daily")}
+                  className={clsx(
+                    "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
+                    chartViewMode === "daily"
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-bold"
+                      : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  {t('tab_daily')}
+                </button>
+              </div>
+            </div>
+
+            <div className="h-80 w-full" data-testid="equity-chart-container">
+              <ResponsiveContainer width="100%" height="100%">
+                {chartViewMode === "equity" ? (
+                  equityComparison.hasAnyMistake ? (
+                    <ComposedChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                      <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
+                      <RechartsTooltip
+                        content={({ active, payload, label }: any) => {
+                          if (!active || !payload || payload.length === 0) return null;
+                          const item = payload[0]?.payload;
+                          if (!item) return null;
+                          return (
+                            <div className="rounded-lg bg-gray-900/95 border border-white/10 p-3 text-xs shadow-xl space-y-1.5">
+                              <p className="text-gray-400 font-medium">{label}</p>
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="text-emerald-300">{t("equity_actual_label")}</span>
+                                <span className="font-mono font-bold text-white">
+                                  {fmt.money(Number(item.balance), { decimals: 0 })}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="text-sky-300">{t("equity_clean_label")}</span>
+                                <span className="font-mono font-bold text-sky-300">
+                                  {fmt.money(Number(item.cleanBalance), { decimals: 0 })}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-4 pt-1 border-t border-white/10">
+                                <span className="text-gray-400">{t("equity_gap_label")}</span>
+                                <span
+                                  className={clsx(
+                                    "font-mono font-bold",
+                                    Number(item.gap) < 0 ? "text-rose-400" : Number(item.gap) > 0 ? "text-amber-300" : "text-gray-300",
+                                  )}
+                                >
+                                  {fmt.money(Number(item.gap), { decimals: 0, sign: "always" })}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Legend wrapperStyle={{ paddingTop: "10px", fontSize: "12px" }} />
+                      <Area
+                        type="monotone"
+                        dataKey="balance"
+                        name={t("equity_actual_label")}
+                        stroke="#10b981"
+                        strokeWidth={3}
+                        fillOpacity={1}
+                        fill="url(#colorBalance)"
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="cleanBalance"
+                        name={t("equity_clean_label")}
+                        stroke="#38bdf8"
+                        strokeWidth={2.5}
+                        strokeDasharray="6 4"
+                        dot={false}
+                      />
+                    </ComposedChart>
+                  ) : (
+                    <AreaChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                      <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
+                      <RechartsTooltip 
+                        contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}
+                        itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
+                        formatter={(value: any) => [fmt.money(Number(value), { decimals: 0 }), t('balance')]}
+                      />
+                      <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" />
+                    </AreaChart>
+                  )
+                ) : chartViewMode === "drawdown" ? (
+                  <AreaChart data={drawdownData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorDrawdown" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4}/>
+                        <stop offset="95%" stopColor="#ef4444" stopOpacity={0.05}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                    <XAxis dataKey="formattedDate" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                    <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => `${value}%`} />
+                    <RechartsTooltip 
+                      contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
+                      formatter={(_val: any, _name: any, props: any) => {
+                        const item = props?.payload;
+                        const ddDollar = fmt.money(-Math.abs(Number(item?.drawdownDollar || 0)), { decimals: 0 });
+                        return [
+                          `-${item?.drawdownPercent || 0}% (${ddDollar})`,
+                          t('tip_drawdown')
+                        ];
+                      }}
+                    />
+                    <Area type="monotone" dataKey="underwaterPercent" stroke="#ef4444" strokeWidth={2.5} fillOpacity={1} fill="url(#colorDrawdown)" />
+                  </AreaChart>
+                ) : (
+                  <BarChart data={dailyPnLData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                    <XAxis dataKey="formattedDate" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
+                    <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
+                    <RechartsTooltip 
+                      cursor={{ fill: '#ffffff05' }}
+                      contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
+                      formatter={(value: any, _name: any, props: any) => {
+                        const item = props?.payload;
+                        const val = Number(value);
+                        return [
+                          t('tip_trades_breakdown', { amount: fmt.money(val, { decimals: 0, sign: "always" }), count: item?.tradeCount, wins: item?.wins, losses: item?.losses }),
+                          t('tip_daily_pnl')
+                        ];
+                      }}
+                    />
+                    {profitTarget !== null && (
+                      <ReferenceLine y={profitTarget} stroke="#10b981" strokeDasharray="6 4" ifOverflow="extendDomain" />
+                    )}
+                    {lossLimit !== null && (
+                      <ReferenceLine y={-lossLimit} stroke="#f43f5e" strokeDasharray="6 4" ifOverflow="extendDomain" />
+                    )}
+                    <Bar dataKey="pnl" radius={[4, 4, 0, 0]}>
+                      {dailyPnLData.map((entry, index) => (
+                        <Cell key={`daily-cell-${index}`} fill={entry.pnl >= 0 ? '#10b981' : '#ef4444'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+            {chartViewMode === "equity" && equityComparison.hasAnyMistake && executionMatrix.unratedCount > 0 && (
+              <p data-testid="equity-unrated-note" className="mt-2 text-xs text-gray-500">
+                {t("equity_unrated_note", { count: executionMatrix.unratedCount })}
+              </p>
+            )}
+          </motion.div>
+
           {/* Row 2: Deep Strategy KPIs */}
           <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* 5. Profit Factor */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg relative overflow-hidden">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg relative overflow-hidden">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Profit Factor</p>
                 <Scale className={clsx("w-4 h-4", extendedStats.profitFactor >= 2 ? "text-emerald-400" : extendedStats.profitFactor >= 1.5 ? "text-blue-400" : "text-amber-400")} />
@@ -540,7 +769,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 6. Average R-Multiple */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Avg R-Multiple</p>
                 <Compass className="w-4 h-4 text-indigo-400" />
@@ -554,7 +783,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 7. Max Streaks */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('win_loss_streaks')}</p>
                 <Flame className="w-4 h-4 text-orange-400" />
@@ -570,7 +799,7 @@ function AnalyticsContent() {
             </div>
 
             {/* 8. Mathematical Expectancy */}
-            <div className="bg-gray-900/40 backdrop-blur-xl border border-white/5 p-3 sm:p-6 rounded-3xl shadow-lg">
+            <div className="bg-gray-900/50 border border-white/10 p-3 sm:p-6 rounded-lg">
               <div className="flex items-center justify-between mb-1">
                 <p className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{t('expectancy_per_trade')}</p>
                 <Award className="w-4 h-4 text-purple-400" />
@@ -660,6 +889,44 @@ function AnalyticsContent() {
               </p>
             </div>
           </motion.div>
+
+          {/* Per-asset results; hidden for single-symbol accounts */}
+          {assetPerformance.length > 1 && (
+            <motion.div variants={itemVariants} data-testid="asset-performance" className="bg-gray-900/50 border border-white/10 p-5 rounded-lg space-y-3">
+              <div>
+                <h3 className="text-base font-bold text-white">{t("asset_section_title")}</h3>
+                <p className="text-xs text-gray-400">{t("asset_section_desc")}</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs whitespace-nowrap">
+                  <thead className="text-gray-400">
+                    <tr className="text-right">
+                      <th className="py-2 pr-3 text-left font-medium">{t("asset_col_symbol")}</th>
+                      <th className="py-2 px-3 font-medium">{t("asset_col_trades")}</th>
+                      <th className="py-2 px-3 font-medium">{t("win_rate")}</th>
+                      <th className="py-2 px-3 font-medium">{t("asset_col_avg_r")}</th>
+                      <th className="py-2 px-3 font-medium">{t("costs_total_fees")}</th>
+                      <th className="py-2 pl-3 font-medium">{t("net_pnl")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono text-gray-200">
+                    {assetPerformance.map((row) => (
+                      <tr key={row.asset} data-testid={`asset-row-${row.asset}`} className="border-t border-white/5 text-right">
+                        <td className="py-2 pr-3 text-left font-semibold text-white">{row.asset}</td>
+                        <td className="py-2 px-3">{row.count}</td>
+                        <td className="py-2 px-3">{row.winRate}%</td>
+                        <td className="py-2 px-3">{row.avgR === null ? EMPTY_VALUE : formatR(row.avgR)}</td>
+                        <td className="py-2 px-3">{fmt.money(row.totalFees)}</td>
+                        <td className={clsx("py-2 pl-3 font-bold", row.netPnl >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                          {fmt.money(row.netPnl, { sign: "always" })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </motion.div>
+          )}
 
           {/* Row 2c: Clean Edge (Actual vs No Mistakes) & Day-of-Week Performance */}
           <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -982,225 +1249,8 @@ function AnalyticsContent() {
           </motion.div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Row 3: Multi-View Capital Chart (col-span-1 lg:col-span-2) */}
-            <motion.div variants={itemVariants} className="col-span-1 lg:col-span-2 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                <div className="flex items-center gap-3">
-                  <div className={clsx(
-                    "p-2.5 rounded-2xl",
-                    chartViewMode === "equity" ? "bg-emerald-500/20 text-emerald-400" :
-                    chartViewMode === "drawdown" ? "bg-rose-500/20 text-rose-400" :
-                    "bg-indigo-500/20 text-indigo-400"
-                  )}>
-                    {chartViewMode === "equity" && <TrendingUp className="w-5 h-5" />}
-                    {chartViewMode === "drawdown" && <TrendingDown className="w-5 h-5" />}
-                    {chartViewMode === "daily" && <Calendar className="w-5 h-5" />}
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      {chartViewMode === "equity" && t('chart_equity_title')}
-                      {chartViewMode === "drawdown" && t('chart_dd_title')}
-                      {chartViewMode === "daily" && t('chart_daily_title')}
-                    </h2>
-                    <p className="text-xs text-gray-400">
-                      {chartViewMode === "equity" && t('chart_equity_desc')}
-                      {chartViewMode === "drawdown" && t('chart_dd_desc')}
-                      {chartViewMode === "daily" && t('chart_daily_desc')}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Tab pills */}
-                <div className="flex items-center p-1 rounded-2xl bg-gray-950/60 border border-white/10 text-xs font-semibold self-start sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => setChartViewMode("equity")}
-                    className={clsx(
-                      "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
-                      chartViewMode === "equity"
-                        ? "bg-emerald-600 text-white shadow-md shadow-emerald-500/25 font-bold"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    {t('tab_equity')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChartViewMode("drawdown")}
-                    className={clsx(
-                      "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
-                      chartViewMode === "drawdown"
-                        ? "bg-rose-600 text-white shadow-md shadow-rose-500/25 font-bold"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    <TrendingDown className="w-3.5 h-3.5" />
-                    {t('tab_dd')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChartViewMode("daily")}
-                    className={clsx(
-                      "px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5",
-                      chartViewMode === "daily"
-                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-bold"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    {t('tab_daily')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="h-80 w-full" data-testid="equity-chart-container">
-                <ResponsiveContainer width="100%" height="100%">
-                  {chartViewMode === "equity" ? (
-                    equityComparison.hasAnyMistake ? (
-                      <ComposedChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                        <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                        <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
-                        <RechartsTooltip
-                          content={({ active, payload, label }: any) => {
-                            if (!active || !payload || payload.length === 0) return null;
-                            const item = payload[0]?.payload;
-                            if (!item) return null;
-                            return (
-                              <div className="rounded-lg bg-gray-900/95 border border-white/10 p-3 text-xs shadow-xl space-y-1.5">
-                                <p className="text-gray-400 font-medium">{label}</p>
-                                <div className="flex items-center justify-between gap-4">
-                                  <span className="text-emerald-300">{t("equity_actual_label")}</span>
-                                  <span className="font-mono font-bold text-white">
-                                    {fmt.money(Number(item.balance), { decimals: 0 })}
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between gap-4">
-                                  <span className="text-sky-300">{t("equity_clean_label")}</span>
-                                  <span className="font-mono font-bold text-sky-300">
-                                    {fmt.money(Number(item.cleanBalance), { decimals: 0 })}
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between gap-4 pt-1 border-t border-white/10">
-                                  <span className="text-gray-400">{t("equity_gap_label")}</span>
-                                  <span
-                                    className={clsx(
-                                      "font-mono font-bold",
-                                      Number(item.gap) < 0 ? "text-rose-400" : Number(item.gap) > 0 ? "text-amber-300" : "text-gray-300",
-                                    )}
-                                  >
-                                    {fmt.money(Number(item.gap), { decimals: 0, sign: "always" })}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          }}
-                        />
-                        <Legend wrapperStyle={{ paddingTop: "10px", fontSize: "12px" }} />
-                        <Area
-                          type="monotone"
-                          dataKey="balance"
-                          name={t("equity_actual_label")}
-                          stroke="#10b981"
-                          strokeWidth={3}
-                          fillOpacity={1}
-                          fill="url(#colorBalance)"
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="cleanBalance"
-                          name={t("equity_clean_label")}
-                          stroke="#38bdf8"
-                          strokeWidth={2.5}
-                          strokeDasharray="6 4"
-                          dot={false}
-                        />
-                      </ComposedChart>
-                    ) : (
-                      <AreaChart data={equityData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                        <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                        <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} domain={['auto', 'auto']} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
-                        <RechartsTooltip 
-                          contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}
-                          itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
-                          formatter={(value: any) => [fmt.money(Number(value), { decimals: 0 }), t('balance')]}
-                        />
-                        <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" />
-                      </AreaChart>
-                    )
-                  ) : chartViewMode === "drawdown" ? (
-                    <AreaChart data={drawdownData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorDrawdown" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4}/>
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0.05}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                      <XAxis dataKey="formattedDate" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => `${value}%`} />
-                      <RechartsTooltip 
-                        contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
-                        formatter={(_val: any, _name: any, props: any) => {
-                          const item = props?.payload;
-                          const ddDollar = fmt.money(-Math.abs(Number(item?.drawdownDollar || 0)), { decimals: 0 });
-                          return [
-                            `-${item?.drawdownPercent || 0}% (${ddDollar})`,
-                            t('tip_drawdown')
-                          ];
-                        }}
-                      />
-                      <Area type="monotone" dataKey="underwaterPercent" stroke="#ef4444" strokeWidth={2.5} fillOpacity={1} fill="url(#colorDrawdown)" />
-                    </AreaChart>
-                  ) : (
-                    <BarChart data={dailyPnLData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
-                      <XAxis dataKey="formattedDate" stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dy={10} />
-                      <YAxis stroke="#9ca3af" fontSize={12} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => fmt.money(Number(value), { decimals: 0 })} />
-                      <RechartsTooltip 
-                        cursor={{ fill: '#ffffff05' }}
-                        contentStyle={{ backgroundColor: '#111827E6', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem', color: '#fff' }}
-                        formatter={(value: any, _name: any, props: any) => {
-                          const item = props?.payload;
-                          const val = Number(value);
-                          return [
-                            t('tip_trades_breakdown', { amount: fmt.money(val, { decimals: 0, sign: "always" }), count: item?.tradeCount, wins: item?.wins, losses: item?.losses }),
-                            t('tip_daily_pnl')
-                          ];
-                        }}
-                      />
-                      <Bar dataKey="pnl" radius={[4, 4, 0, 0]}>
-                        {dailyPnLData.map((entry, index) => (
-                          <Cell key={`daily-cell-${index}`} fill={entry.pnl >= 0 ? '#10b981' : '#ef4444'} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  )}
-                </ResponsiveContainer>
-              </div>
-              {chartViewMode === "equity" && equityComparison.hasAnyMistake && executionMatrix.unratedCount > 0 && (
-                <p data-testid="equity-unrated-note" className="mt-2 text-xs text-gray-500">
-                  {t("equity_unrated_note", { count: executionMatrix.unratedCount })}
-                </p>
-              )}
-            </motion.div>
-
             {/* Row 4: Performance by Session */}
-            <motion.div variants={itemVariants} className="col-span-1 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl">
+            <motion.div variants={itemVariants} className="col-span-1 rounded-lg bg-gray-900/50 border border-white/10 p-6">
               <div className="flex items-center gap-2 mb-6">
                 <div className="p-2 bg-indigo-500/20 rounded-xl">
                   <Activity className="w-5 h-5 text-indigo-400" />
@@ -1234,7 +1284,7 @@ function AnalyticsContent() {
 
             {/* Row 5: Discipline Impact vs Mistake Leakage (50/50 Side-by-Side) */}
             {/* 5a. Emotion Discipline Comparison */}
-            <motion.div variants={itemVariants} className="col-span-1 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl flex flex-col">
+            <motion.div variants={itemVariants} className="col-span-1 rounded-lg bg-gray-900/50 border border-white/10 p-6 flex flex-col">
               <div className="flex items-center gap-2 mb-4">
                 <div className="p-2 bg-purple-500/20 rounded-xl">
                   <Brain className="w-5 h-5 text-purple-400" />
@@ -1247,7 +1297,7 @@ function AnalyticsContent() {
 
               <div className="grid grid-cols-2 gap-3 mb-5">
                 {/* Calm Box */}
-                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
                   <div className="flex items-center justify-between text-xs text-emerald-400 font-semibold mb-1">
                     <span>{t('tag_calm')}</span>
                     <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded-md">{t('trades_count_unit', { count: emotionBreakdown.calm.totalTrades })}</span>
@@ -1261,7 +1311,7 @@ function AnalyticsContent() {
                 </div>
 
                 {/* Emotional Box */}
-                <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20">
+                <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20">
                   <div className="flex items-center justify-between text-xs text-rose-400 font-semibold mb-1">
                     <span>{t('tag_emotional')}</span>
                     <span className="text-[10px] bg-rose-500/20 px-1.5 py-0.5 rounded-md">{t('trades_count_unit', { count: emotionBreakdown.emotional.totalTrades })}</span>
@@ -1297,7 +1347,7 @@ function AnalyticsContent() {
             </motion.div>
 
             {/* 5b. Mistake Leakage Breakdown */}
-            <motion.div variants={itemVariants} className="col-span-1 rounded-3xl bg-gray-900/40 backdrop-blur-xl border border-white/5 p-6 shadow-2xl flex flex-col">
+            <motion.div variants={itemVariants} className="col-span-1 rounded-lg bg-gray-900/50 border border-white/10 p-6 flex flex-col">
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2">
                   <div className="p-2 bg-rose-500/20 rounded-xl">
@@ -1322,7 +1372,7 @@ function AnalyticsContent() {
                       ? Math.min(100, Math.max(8, (item.totalLoss / mistakeLeakage.totalLeaked) * 100))
                       : 0;
                     return (
-                      <div key={item.mistake} className="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-2">
+                      <div key={item.mistake} className="p-3.5 rounded-lg bg-white/5 border border-white/5 space-y-2">
                         <div className="flex items-center justify-between text-sm">
                           <span className="font-semibold text-white flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
