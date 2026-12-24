@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { winRate as statsWinRate } from '@/lib/stats';
 import { useFormat } from '@/lib/useFormat';
@@ -18,6 +18,9 @@ import {
   type WorkflowSummary,
 } from '../useOptimizer';
 import type { SimDrawdownType } from '../optimizerMath';
+import { DEFAULT_MC_SEED, nextSeed } from '../monteCarloStats';
+import type { MonteCarloInput, MonteCarloSizingMode, MonteCarloSource } from '../monteCarloEngine';
+import { MonteCarloPanel } from './MonteCarloPanel';
 import { DEFAULT_TRAILING_LOCK_OFFSET } from '@/lib/propRisk';
 import { GuideModal } from './GuideModal';
 import { KPIGrid } from './KPIGrid';
@@ -41,7 +44,7 @@ export function SimulatorWorkspace() {
   // P6 B4: simulator runs only on the full history of the active account.
   const historyReady = useHistoryReady();
   const activeAccount = accounts.find(a => a.id === activeAccountId) || getActiveAccounts(accounts)[0] || accounts[0];
-  const accountTrades = trades.filter(t => t.accountId === activeAccountId);
+  const accountTrades = useMemo(() => trades.filter(t => t.accountId === activeAccountId), [trades, activeAccountId]);
 
   // ── Fund Rules ──
   const [preset, setPreset] = useState('topstep_50k');
@@ -61,7 +64,16 @@ export function SimulatorWorkspace() {
   const [maxTrades, setMaxTrades] = useState(500);
   const [dailyStop, setDailyStop] = useState(1000);
   const [dailyTarget, setDailyTarget] = useState(1500);
-  const [hiddenRisk] = useState(500);
+  const [riskValue, setRiskValue] = useState(500);
+  const [sizingMode, setSizingMode] = useState<MonteCarloSizingMode>('fixed');
+  // Sweep and workflow use fixed dollars; % mode converts on the starting balance.
+  const riskDollar = sizingMode === 'percent' ? balance * riskValue / 100 : riskValue;
+
+  // ── Monte Carlo ──
+  const [runs, setRuns] = useState(1000);
+  const [seed, setSeed] = useState(DEFAULT_MC_SEED);
+  const [source, setSource] = useState<MonteCarloSource>('parametric');
+  const [useBlocks, setUseBlocks] = useState(false);
 
   // ── Sync from Active Account ──
   const handleSyncFromAccount = () => {
@@ -73,7 +85,14 @@ export function SimulatorWorkspace() {
       if (activeAccount.initialBalance) setBalance(activeAccount.initialBalance);
       if (activeAccount.rules?.trailingMaxDrawdown) setMaxDrawdown(activeAccount.rules.trailingMaxDrawdown);
       if (activeAccount.rules?.profitTarget !== undefined) setEvalTarget(activeAccount.rules.profitTarget);
-      if (activeAccount.rules?.maxDailyLoss !== undefined) setDailyStop(activeAccount.rules.maxDailyLoss);
+      const dailyLoss = activeAccount.rules?.maxDailyLoss;
+      if (dailyLoss !== undefined) {
+        setDailyStop(
+          activeAccount.rules?.maxDailyLossType === '%'
+            ? (activeAccount.initialBalance || balance) * dailyLoss / 100
+            : dailyLoss,
+        );
+      }
       if (activeAccount.rules?.consistencyPercent !== undefined) setEvalConsistency(activeAccount.rules.consistencyPercent);
       const mode = activeAccount.rules?.drawdownMode;
       setDdType(mode === 'Static' ? 'static' : mode === 'End of Day' ? 'eod' : 'trailing');
@@ -92,8 +111,8 @@ export function SimulatorWorkspace() {
       return;
     }
 
-    const wins = accountTrades.filter(t => t.result === 'Win');
-    const losses = accountTrades.filter(t => t.result === 'Loss');
+    const wins = accountTrades.filter(t => t.pnl > 0);
+    const losses = accountTrades.filter(t => t.pnl < 0);
     // P7 (winrate-display-sweep): single win rate from @/lib/stats (break-even excluded).
     const actualWinrate = Math.round(statsWinRate(accountTrades));
 
@@ -133,7 +152,8 @@ export function SimulatorWorkspace() {
   const [concurrent, setConcurrent] = useState(5);
   const [pending, setPending] = useState(5);
   const [evalFee, setEvalFee] = useState(85);
-  const [actFee] = useState(0);
+  const [actFee, setActFee] = useState(0);
+  const [profitSplit, setProfitSplit] = useState(90);
   const [payoutSize, setPayoutSize] = useState(2000);
   const [minDays, setMinDays] = useState(5);
 
@@ -151,12 +171,13 @@ export function SimulatorWorkspace() {
   const chartRef = useRef<HTMLCanvasElement>(null);
   const chartInstance = useRef<Chart | null>(null);
 
-  const { isCalculating, progress, results, bestIndex, runOptimizer, calculateBiz, computeProfit, getStratified, renderWorkflow } = useOptimizer();
+  const { isCalculating, progress, results, bestIndex, monteCarlo, isSimulating, runMonteCarlo, runOptimizer, calculateBiz, getStratified, renderWorkflow } = useOptimizer();
 
   // ── Biz params helper ──
   const getBizParams = useCallback((): BizParams => ({
-    tpd, conc: concurrent, fee: evalFee, psize: payoutSize, minD: minDays, pending
-  }), [tpd, concurrent, evalFee, payoutSize, minDays, pending]);
+    tpd, conc: concurrent, fee: evalFee, psize: payoutSize, minD: minDays, pending,
+    activationFee: actFee, profitSplit: profitSplit / 100,
+  }), [tpd, concurrent, evalFee, payoutSize, minDays, pending, actFee, profitSplit]);
 
   // ── Load preset ──
   const loadPreset = useCallback((v: string) => {
@@ -165,6 +186,8 @@ export function SimulatorWorkspace() {
     setBalance(p.b);
     setEvalTarget(p.te);
     setMaxDrawdown(p.dd);
+    setSizingMode('fixed');
+    setRiskValue(Math.round(p.dd * 0.25));
     setDdType(p.dt);
     setLockFloorAtStart(p.lockFloorAtStart);
     setLockOffset(p.lockOffset);
@@ -232,21 +255,12 @@ export function SimulatorWorkspace() {
 
   // ── Biz display ──
   const bizResult = kpiResult
-    ? calculateBiz(kpiResult.eval_rate / 100, kpiResult.payout_rate / 100, kpiResult.eval_avg, kpiResult.payout_avg, getBizParams())
+    ? calculateBiz(kpiResult.eval_rate / 100, kpiResult.payout_rate / 100, kpiResult.payout_avg, getBizParams())
     : null;
 
   // ── Run ──
   const handleRun = async () => {
-    const params: OptimizerParams = {
-      bal: balance, tgtE: evalTarget, tgtP: payoutTarget, dd: maxDrawdown,
-      ddType,
-      lockFloorAtStart: ddType !== 'static' && lockFloorAtStart,
-      lockOffset: ddType !== 'static' && lockFloorAtStart ? lockOffset : 0,
-      ec: evalConsistency / 100,
-      wr: winrate / 100, rrv: rr, dRisk: hiddenRisk,
-      maxT: maxTrades, ds: dailyStop, dt: dailyTarget,
-      tpd, conc: concurrent, sv: sweepVar, smn: sweepMin, smx: sweepMax, sst: sweepStep
-    };
+    const params = getParams();
     const { resArr, bi } = await runOptimizer(params);
     drawChart(resArr, chartType);
 
@@ -265,9 +279,8 @@ export function SimulatorWorkspace() {
     const bp = getBizParams();
     const rows: AnalysisRow[] = resArr.map(r => {
       const er = r.eval_rate / 100;
-      const setupEvals = Math.ceil((concurrent + pending) / er) || (concurrent + pending);
-      const pr2 = computeProfit(r, bp);
-      return { r, setupEvals, setupCost: setupEvals * evalFee, pr2 };
+      const { setupEvals, setupCost, pr2, annual } = calculateBiz(er, r.payout_rate / 100, r.payout_avg, bp);
+      return { r, setupEvals, setupCost, pr2, annual };
     }).sort((a, b) => b.pr2 - a.pr2);
     setAnalysisRows(rows);
     if (rows.length) {
@@ -280,7 +293,9 @@ export function SimulatorWorkspace() {
     ddType,
     lockFloorAtStart: ddType !== 'static' && lockFloorAtStart,
     lockOffset: ddType !== 'static' && lockFloorAtStart ? lockOffset : 0,
-    ec: evalConsistency / 100, wr: winrate / 100, rrv: rr, dRisk: hiddenRisk,
+    ec: evalConsistency / 100, wr: winrate / 100, rrv: rr, dRisk: riskDollar,
+    fundedConsistency: payoutRule === 'consistency' ? (PRESETS[preset]?.payoutRule?.consistency?.fc ?? 0) / 100 : 0,
+    seed,
     maxT: maxTrades, ds: dailyStop, dt: dailyTarget,
     tpd, conc: concurrent, sv: sweepVar, smn: sweepMin, smx: sweepMax, sst: sweepStep
   });
@@ -307,17 +322,46 @@ export function SimulatorWorkspace() {
       ...parentR,
       payout_rate: combined * 100,
       bust_rate: 100 - combined * 100,
+      timeout_rate: 0,
       payout_avg: stratRow.at,
       payout_min: stratRow.at,
     };
     setKpiResult(synth);
   };
 
-  const handleWorkflow = (risk: number) => {
+  const riskOf = (value: number) => (sweepVar === 'risk' ? value : riskDollar);
+
+  const handleWorkflow = (value: number) => {
+    const risk = riskOf(value);
     const wf = renderWorkflow(risk, getParams(), getBizParams());
     setWorkflow(wf);
     setWorkflowRisk(risk);
   };
+
+  // ── Monte Carlo input (re-simulates, debounced, whenever it changes) ──
+  const historicalPnls = useMemo(
+    () => [...accountTrades].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(tr => tr.pnl),
+    [accountTrades],
+  );
+  const mcInput = useMemo<MonteCarloInput>(() => ({
+    initialBalance: balance, profitTarget: evalTarget, maxDrawdown, ddType,
+    lockFloorAtStart: ddType !== 'static' && lockFloorAtStart,
+    lockOffset: ddType !== 'static' && lockFloorAtStart ? lockOffset : 0,
+    consistency: evalConsistency / 100, dailyStop, dailyTarget,
+    tradesPerDay: Math.ceil(tpd / Math.max(1, concurrent)),
+    horizonTrades: maxTrades, runs, seed, source,
+    winRate: winrate / 100, rewardRisk: rr, sizingMode, riskAmount: riskValue, riskPercent: riskValue,
+    historicalPnls: source === 'empirical' && historyReady ? historicalPnls : [],
+    bootstrapMode: useBlocks ? 'block' : 'iid',
+    evalFee, activationFee: actFee, profitSplit: profitSplit / 100, payoutAmount: payoutSize,
+  }), [balance, evalTarget, maxDrawdown, ddType, lockFloorAtStart, lockOffset, evalConsistency, dailyStop,
+    dailyTarget, tpd, concurrent, maxTrades, runs, seed, source, winrate, rr, sizingMode, riskValue,
+    historyReady, historicalPnls, useBlocks, evalFee, actFee, profitSplit, payoutSize]);
+
+  useEffect(() => {
+    const id = setTimeout(() => runMonteCarlo(mcInput), 300);
+    return () => clearTimeout(id);
+  }, [mcInput, runMonteCarlo]);
 
   // ── CSV Export ──
   const exportCSV = () => {
@@ -326,9 +370,9 @@ export function SimulatorWorkspace() {
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     const balFormatted = fmtMoney.money(balance, { decimals: 0, respectPrivacy: false });
     const evalFormatted = fmtMoney.money(evalTarget, { decimals: 0, respectPrivacy: false });
-    let csv = `=== CONFIG ===\nTimestamp,${ts}\nBalance,"${balFormatted}"\nEval Target,"${evalFormatted}"\nWinrate,${winrate}%\nR:R,${rr}\n\n=== RESULTS ===\nParameter,Eval Pass%,Payout Pass%,Bust Rate%,Eval Avg,Eval Min,Payout Avg,Payout Min,EV\n`;
+    let csv = `=== CONFIG ===\nTimestamp,${ts}\nBalance,"${balFormatted}"\nEval Target,"${evalFormatted}"\nWinrate,${winrate}%\nR:R,${rr}\n\n=== RESULTS ===\nParameter,Eval Pass%,Payout Pass%,Bust Rate%,Timeout%,Eval Avg,Eval Min,Payout Avg,Payout Min,EV\n`;
     results.forEach(r => {
-      csv += `${r.val},${r.eval_rate.toFixed(1)},${r.payout_rate.toFixed(1)},${r.bust_rate.toFixed(1)},${r.eval_avg},${r.eval_min},${r.payout_avg},${r.payout_min},${r.ev.toFixed(2)}\n`;
+      csv += `${r.val},${r.eval_rate.toFixed(1)},${r.payout_rate.toFixed(1)},${r.bust_rate.toFixed(1)},${r.timeout_rate.toFixed(1)},${r.eval_avg},${r.eval_min},${r.payout_avg},${r.payout_min},${r.ev.toFixed(2)}\n`;
     });
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -471,6 +515,25 @@ export function SimulatorWorkspace() {
               <input type="number" value={rr} step={0.1} onChange={e => setRr(+e.target.value)} />
             </div>
             <div className={styles['input-group']}>
+              <label htmlFor="sim-risk"><span>{t('mc.riskPerTrade')}</span></label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input id="sim-risk" type="number" min={0} value={riskValue} onChange={e => setRiskValue(Math.max(0, +e.target.value || 0))} />
+                <select
+                  aria-label={t('mc.sizingMode')}
+                  style={{ width: 72 }}
+                  value={sizingMode}
+                  onChange={e => {
+                    const mode = e.target.value as MonteCarloSizingMode;
+                    setSizingMode(mode);
+                    setRiskValue(mode === 'percent' ? 1 : Math.round(maxDrawdown * 0.25));
+                  }}
+                >
+                  <option value="fixed">$</option>
+                  <option value="percent">%</option>
+                </select>
+              </div>
+            </div>
+            <div className={styles['input-group']}>
               <label><span>{t('strategy.maxTrades')}</span></label>
               <input type="number" value={maxTrades} onChange={e => setMaxTrades(+e.target.value)} />
             </div>
@@ -519,7 +582,11 @@ export function SimulatorWorkspace() {
             </div>
             <div className={styles['input-group']}>
               <label><span>{t('business.activationFee')}</span><span>$</span></label>
-              <input type="number" value={actFee} readOnly />
+              <input type="number" min={0} value={actFee} onChange={e => setActFee(+e.target.value)} />
+            </div>
+            <div className={styles['input-group']}>
+              <label><span>{t('mc.profitSplit')}</span><span>%</span></label>
+              <input type="number" min={0} max={100} value={profitSplit} onChange={e => setProfitSplit(+e.target.value)} />
             </div>
             <div className={styles['input-group']}>
               <label><span>{t('business.payoutSize')}</span><span>$</span></label>
@@ -543,6 +610,18 @@ export function SimulatorWorkspace() {
 
           {/* ── Dashboard ── */}
           <div className={styles['dashboard']}>
+            <MonteCarloPanel
+              output={monteCarlo}
+              isSimulating={isSimulating}
+              runs={runs}
+              onRunsChange={setRuns}
+              source={source}
+              onSourceChange={setSource}
+              useBlocks={useBlocks}
+              onUseBlocksChange={setUseBlocks}
+              onRunAgain={() => setSeed(nextSeed)}
+            />
+
             {/* KPI Grid */}
             <KPIGrid kpiResult={kpiResult} />
 
@@ -606,7 +685,7 @@ export function SimulatorWorkspace() {
               <div className={styles['biz-funnel']}>
                 <div className={styles['funnel-step']}><span className={styles['f-label']}>{t('biz.setupEvals')}</span><span className={styles['f-value']}>{bizResult?.setupEvals ?? '--'}</span></div>
                 <div className={styles['funnel-arrow']}>→</div>
-                <div className={styles['funnel-step']}><span className={styles['f-label']}>{t('biz.refillEvals')}</span><span className={styles['f-value']}>{bizResult?.en ?? '--'}</span></div>
+                <div className={styles['funnel-step']}><span className={styles['f-label']}>{t('biz.refillEvals')}</span><span className={styles['f-value']}>{bizResult?.en.toFixed(1) ?? '--'}</span></div>
                 <div className={styles['funnel-arrow']}>→</div>
                 <div className={styles['funnel-step']}><span className={styles['f-label']}>{t('biz.fundedSurvival')}</span><span className={`${styles['f-value']} ${styles['val-gold']}`}>{bizResult ? (bizResult.fs * 100).toFixed(1) + '%' : '--'}</span></div>
                 <div className={styles['funnel-arrow']}>→</div>
@@ -635,6 +714,8 @@ export function SimulatorWorkspace() {
             <AnalysisTable
               analysisRows={analysisRows}
               onWorkflowClick={handleWorkflow}
+              riskOf={riskOf}
+              maxDrawdown={maxDrawdown}
             />
 
             {/* Workflow */}

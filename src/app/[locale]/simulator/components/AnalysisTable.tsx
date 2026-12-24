@@ -2,23 +2,29 @@
 
 import { useTranslations } from 'next-intl';
 import styles from '../simulator.module.css';
+import { useFormat } from '@/lib/useFormat';
 import { type AnalysisRow } from '../useOptimizer';
 
-function riskType(r: number, t: (k: string) => string) {
-  if (r <= 200) return t('analysis.typeSafe');
-  if (r <= 300) return t('analysis.typeBalance');
-  if (r <= 500) return t('analysis.typeRisky');
-  if (r <= 600) return t('analysis.typeHighRisk');
-  return t('analysis.typeViolent');
+/** Bands by risk as a share of max drawdown, so $200 is not "safe" on a $300 account. */
+export function riskBand(risk: number, maxDrawdown: number) {
+  const ratio = maxDrawdown > 0 ? risk / maxDrawdown : Infinity;
+  if (ratio <= 0.1) return 'typeSafe';
+  if (ratio <= 0.15) return 'typeBalance';
+  if (ratio <= 0.25) return 'typeRisky';
+  if (ratio <= 0.3) return 'typeHighRisk';
+  return 'typeViolent';
 }
 
 interface AnalysisTableProps {
   analysisRows: AnalysisRow[];
-  onWorkflowClick: (risk: number) => void;
+  onWorkflowClick: (value: number) => void;
+  riskOf: (value: number) => number;
+  maxDrawdown: number;
 }
 
-export function AnalysisTable({ analysisRows, onWorkflowClick }: AnalysisTableProps) {
+export function AnalysisTable({ analysisRows, onWorkflowClick, riskOf, maxDrawdown }: AnalysisTableProps) {
   const t = useTranslations('Simulator');
+  const fmt = useFormat();
 
   return (
     <div className={styles['biz-container']}>
@@ -43,13 +49,13 @@ export function AnalysisTable({ analysisRows, onWorkflowClick }: AnalysisTablePr
                   style={{ cursor: 'pointer' }}
                   onClick={() => onWorkflowClick(r.val)}
                 >
-                  <td><b>${r.val}</b></td>
-                  <td style={{ fontSize: 11 }}>{riskType(r.val, t)}</td>
-                  <td>{row.setupEvals}</td>
-                  <td>${row.setupCost.toLocaleString()}</td>
+                  <td><b>{r.val}</b></td>
+                  <td style={{ fontSize: 11 }}>{t(`analysis.${riskBand(riskOf(r.val), maxDrawdown)}`)}</td>
+                  <td>{row.setupEvals || '--'}</td>
+                  <td>{fmt.money(row.setupCost, { decimals: 0 })}</td>
                   <td style={{ color: fs > 70 ? 'var(--success)' : fs > 50 ? 'var(--accent-gold)' : 'var(--danger)' }}>{fs.toFixed(1)}%</td>
-                  <td style={{ color: 'var(--success)', fontWeight: 'bold' }}>${Math.round(row.pr2).toLocaleString()}</td>
-                  <td>${Math.round(row.pr2 * 12).toLocaleString()}</td>
+                  <td style={{ color: 'var(--success)', fontWeight: 'bold' }}>{fmt.money(row.pr2, { decimals: 0 })}</td>
+                  <td>{fmt.money(row.annual, { decimals: 0 })}</td>
                   <td style={{ color: 'var(--accent-gold)', fontSize: 11 }}>{best ? t('analysis.best') : t('analysis.pick')}</td>
                 </tr>
               );

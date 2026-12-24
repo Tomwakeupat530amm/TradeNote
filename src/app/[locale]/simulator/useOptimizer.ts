@@ -3,13 +3,16 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { FIRM_TEMPLATES, type FirmTemplate } from '@/lib/firmTemplates';
-import { computeSimBreachFloor, type SimDrawdownType } from './optimizerMath';
+import { calculateBiz as calculateBizPure, computeSimBreachFloor, type SimDrawdownType } from './optimizerMath';
+import { createSeededRng, DEFAULT_MC_SEED } from './monteCarloStats';
+import { runMonteCarloSimulation, type MonteCarloInput, type MonteCarloOutput } from './monteCarloEngine';
 
 export interface SimResult {
   val: number;
   eval_rate: number;
   payout_rate: number;
   bust_rate: number;
+  timeout_rate: number;
   eval_avg: number;
   eval_min: number | string;
   payout_avg: number;
@@ -19,6 +22,7 @@ export interface SimResult {
 
 export interface BizResult {
   setupEvals: number;
+  setupCost: number;
   en: number;
   fs: number;
   np: number;
@@ -45,6 +49,7 @@ export interface AnalysisRow {
   setupEvals: number;
   setupCost: number;
   pr2: number;
+  annual: number;
 }
 
 export interface WorkflowSlot {
@@ -201,10 +206,14 @@ export interface OptimizerParams {
   ec: number;
   wr: number; rrv: number; dRisk: number; maxT: number; ds: number; dt: number;
   tpd: number; conc: number; sv: string; smn: number; smx: number; sst: number;
+  fundedConsistency?: number;
+  seed?: number;
+  nSim?: number;
 }
 
 export interface BizParams {
   tpd: number; conc: number; fee: number; psize: number; minD: number; pending: number;
+  activationFee?: number; profitSplit?: number;
 }
 
 export function useOptimizer() {
@@ -253,33 +262,34 @@ export function useOptimizer() {
     });
   }, []);
 
-  const calculateBiz = useCallback((er: number, pr: number, ae: number, ap: number, bizParams: BizParams): BizResult => {
-    const { tpd, conc, fee, psize, minD, pending } = bizParams;
-    const TRAD = 22;
-    const tpa = Math.max(1, Math.ceil(tpd / conc));
-    const fs = er > 0 ? Math.min(1, pr / er) : 0;
-    const rawFd = ap > 0 ? ap / tpa : 0, fd = rawFd > 0 ? Math.max(rawFd, minD) : minD;
-    const fc = TRAD / fd;
-    const nb = conc * fc * (1 - fs), np = conc * fc * fs;
-    const ev2 = Math.ceil(1 / er) || 1, br = Math.ceil(nb), en = br * ev2;
-    const setupEvals = Math.ceil((conc + pending) / er) || (conc + pending);
-    const totalEvals = setupEvals + en;
-    const ex = totalEvals * fee, rv = np * psize, pr2 = rv - ex, roi = ex > 0 ? pr2 / ex * 100 : 0;
-    return {
-      setupEvals, en, fs, np, fd, ex, rv, pr2, roi,
-      breakeven: Math.ceil(ex / psize) || 0,
-      costFunded: Math.ceil(totalEvals * fee / conc) || 0,
-      multiplier: ex > 0 ? rv / ex : 0,
-      annual: pr2 * 12
-    };
-  }, []);
+  const calculateBiz = useCallback(
+    (er: number, pr: number, ap: number, bizParams: BizParams): BizResult => calculateBizPure(er, pr, ap, bizParams),
+    [],
+  );
 
-  const computeProfit = useCallback((r: SimResult, bizParams: BizParams): number => {
-    const er = r.eval_rate / 100, pp = r.payout_rate / 100;
-    const ae = r.eval_avg || 0, ap = r.payout_avg || 0;
-    const biz = calculateBiz(er, pp, ae, ap, bizParams);
-    return biz.pr2;
-  }, [calculateBiz]);
+  const [monteCarlo, setMonteCarlo] = useState<MonteCarloOutput | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const mcRequest = useRef(0);
+
+  // Only the newest request may publish; older worker replies are dropped.
+  const runMonteCarlo = useCallback((input: MonteCarloInput) => {
+    const msgId = `mc_${++mcRequest.current}`;
+    const worker = workerRef.current;
+    if (!worker) {
+      setMonteCarlo(runMonteCarloSimulation(input));
+      return;
+    }
+    setIsSimulating(true);
+    const handleMessage = (e: MessageEvent) => {
+      if (e.data.msgId !== msgId) return;
+      worker.removeEventListener('message', handleMessage);
+      if (msgId !== `mc_${mcRequest.current}`) return;
+      setMonteCarlo(e.data.output);
+      setIsSimulating(false);
+    };
+    worker.addEventListener('message', handleMessage);
+    worker.postMessage({ type: 'RUN_MONTE_CARLO', payload: input, msgId });
+  }, []);
 
   const getStratified = useCallback((
     r: SimResult,
@@ -304,7 +314,8 @@ export function useOptimizer() {
     params: OptimizerParams,
     bizParams: BizParams
   ): WorkflowSummary => {
-    const { bal: bal0, dd, ddType = 'trailing', lockFloorAtStart = false, lockOffset = 0, tgtE: tgt, wr, rrv, ds, dt } = params;
+    const { bal: bal0, dd, ddType = 'trailing', lockFloorAtStart = false, lockOffset = 0, tgtP: tgt, wr, rrv, ds, dt, seed = DEFAULT_MC_SEED } = params;
+    const rng = createSeededRng(seed);
     const { tpd: total_tpd, conc, psize, pending } = bizParams;
     const tpa = Math.max(1, Math.ceil(total_tpd / conc));
     const win = risk * rrv;
@@ -333,7 +344,7 @@ export function useOptimizer() {
         let dayBustedOrPaid = false;
         s.pnl = 0;
         for (let t = 0; t < tpa; t++) {
-          const isWin = Math.random() < wr;
+          const isWin = rng() < wr;
           const pnl = isWin ? win : -risk;
           s.bal += pnl; s.pnl += pnl;
           if (ddType === 'trailing') s.peak = Math.max(s.peak, s.bal);
@@ -348,7 +359,7 @@ export function useOptimizer() {
             else { src = tLog('bustNoPending'); }
             if (evalPassRate > 0) {
               for (let k = 0; k < 6; k++) {
-                if (Math.random() < evalPassRate) { pendingPool++; evalPassCount++; break; }
+                if (rng() < evalPassRate) { pendingPool++; evalPassCount++; break; }
               }
             }
             lines.push(tLog('bustLog', { id: i + 1, src }));
@@ -385,7 +396,8 @@ export function useOptimizer() {
 
   return {
     isCalculating, progress, results, bestIndex,
-    runOptimizer, calculateBiz, computeProfit, getStratified, renderWorkflow,
+    monteCarlo, isSimulating, runMonteCarlo,
+    runOptimizer, calculateBiz, getStratified, renderWorkflow,
     setBestIndex
   };
 }
